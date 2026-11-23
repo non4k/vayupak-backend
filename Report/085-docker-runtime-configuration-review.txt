@@ -1,0 +1,519 @@
+================================================================================
+85 — Vayupak Task 85: Docker Runtime Configuration Review
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 85 — Docker Runtime Configuration Review (READ-ONLY)
+Report number: 85
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: STRICT READ-ONLY — NO CONTAINER START
+Verdict: PASS
+
+================================================================================
+1. Date/Time
+================================================================================
+
+Review performed: 2026-11-21
+Report generated: 2026-11-21
+
+================================================================================
+2. Workspace / Branch
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Workspace | C:\dev\ministry-monorepo | PASS |
+| Branch | feature/vayupak-monorepo | PASS |
+| Base commit | d902f6b | PASS |
+
+================================================================================
+3. Docker / Compose Version
+================================================================================
+
+| Tool | Version | Status |
+|------|---------|--------|
+| Docker Engine | 29.9.3, build 5457199 | PASS |
+| Docker Compose | v5.7.0 | PASS |
+
+Both tools are available and functional. No containers were started, stopped, or
+modified during this review.
+
+================================================================================
+4. Image IDs (from Task 84D2)
+================================================================================
+
+| Service | Image Tag | Image ID | Size | Match Task 84D2? |
+|---------|-----------|----------|------|------------------|
+| backend | ministry-monorepo-backend:latest | sha256:d90cfeadfa369858b266c81afe97066841829f0407594664b83253bfb1f30d38 | ~261 MB | YES |
+| frontend | ministry-monorepo-frontend:latest | sha256:4ec1ff37f93a11c7fa1b43a96547a3f26ccc1c670929e0be4688481ae73374cc | ~710 MB | YES |
+
+Both images exist locally and match the Image IDs recorded in Report 84D2. No new
+build was performed in this task (per restriction: ห้าม Build ใหม่ใน Task นี้).
+
+================================================================================
+5. Compose Validation Results
+================================================================================
+
+Two `docker compose config --quiet` validations were run with inline placeholder
+environment variables (`DB_PASSWORD=build-placeholder`, `STORAGE_HOST_PATH=/build-placeholder`, `SNAPSHOT_HOST_PATH=/build-placeholder`). No `.env` file was created or modified.
+
+| Validation | Command | Exit Code | Result |
+|------------|---------|-----------|--------|
+| Main compose file | `docker compose -f docker-compose.yml config --quiet` | 0 | PASS — valid |
+| Main + import override | `docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet` | 0 | PASS — valid |
+
+Both compose files are syntactically valid and all required environment variable
+interpolations resolve with placeholder values.
+
+================================================================================
+6. Docker Compose Services Review
+================================================================================
+
+Source: C:\dev\ministry-monorepo\docker-compose.yml
+Source: C:\dev\ministry-monorepo\docker-compose.import.yml
+
+| # | Service | Image / Build | Purpose | Status |
+|---|---------|---------------|---------|--------|
+| 1 | db | image: postgres:18-alpine | PostgreSQL 18 database | PASS |
+| 2 | backend | build: context `.`, dockerfile `backend/Dockerfile` | Node.js 24 Express API | PASS |
+| 3 | frontend | build: context `.`, dockerfile `frontend/Dockerfile` | PHP 8.2 + Apache web server | PASS |
+
+No unnecessary services are declared. Exactly three services: db, backend,
+frontend.
+
+docker-compose.import.yml overrides only the `backend` service to add a
+read-only snapshot volume mount (`${SNAPSHOT_HOST_PATH}:/app/snapshot:ro`).
+It is used exclusively for the separate snapshot import step, not for normal
+startup.
+
+================================================================================
+7. Network Review
+================================================================================
+
+| Network | Driver | Services Connected | Status |
+|---------|--------|-------------------|--------|
+| vayupak-dev | bridge | db, backend, frontend | PASS |
+
+- Backend reaches Database via service name `db` on the `vayupak-dev` network
+  (NOT via `127.0.0.1:5432` or `localhost:5432` or host PostgreSQL). PASS
+- Frontend reaches Backend via service name `backend` on the `vayupak-dev`
+  network, through the Apache reverse proxy. PASS
+- The `db` service publishes NO host port. PostgreSQL is reachable only by the
+  `backend` service via `db:5432` on the internal bridge network. PASS
+
+================================================================================
+8. Port Mapping Review
+================================================================================
+
+| Service | Host:Container | Target | Match? | Status |
+|---------|---------------|--------|--------|--------|
+| frontend | 127.0.0.1:8080:80 | 127.0.0.1:8080:80 | YES | PASS |
+| backend | 127.0.0.1:3000:3000 | 127.0.0.1:3000:3000 | YES | PASS |
+| db | (none published) | none | N/A | PASS |
+
+All host bindings use `127.0.0.1` (localhost only), not `0.0.0.0`. The `db`
+service publishes no host port, preventing direct host access to PostgreSQL.
+
+================================================================================
+9. Database Isolation Review (Critical)
+================================================================================
+
+Source: docker-compose.yml, backend service environment
+
+| Setting | Value | Required | Match? | Status |
+|---------|-------|----------|--------|--------|
+| DB_TARGET_MODE | docker | docker | YES | PASS |
+| DB_HOST | db | db (service name) | YES | PASS |
+| DB_PORT | 5432 | 5432 | YES | PASS |
+| DB_NAME | vayupak_db | vayupak_db | YES | PASS |
+| DB_USER | vayupak_app | vayupak_app | YES | PASS |
+
+No references found to:
+- `127.0.0.1:5432` — ABSENT (PASS)
+- `localhost:5432` — ABSENT (PASS)
+- `127.0.0.1:5433` — ABSENT (PASS)
+- `localhost:5433` — ABSENT (PASS)
+- Host PostgreSQL service or host database volume — ABSENT (PASS)
+
+Database volume is a Docker named volume only (`vayupak_db_data`), mounted at
+`/var/lib/postgresql` inside the `db` container. No host PostgreSQL data
+directory is mounted.
+
+================================================================================
+10. Persistent Database Volume Review
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Named volume | vayupak_db_data | PASS |
+| Container mount target | /var/lib/postgresql | PASS |
+| Host PostgreSQL data directory mounted? | NO | PASS |
+| Volume persists across down/up cycles? | YES (per DEPLOYMENT.md Section 11-12) | PASS |
+
+The `vayupak_db_data` named volume is the only persistence mechanism for
+PostgreSQL data. It matches the official `postgres:18-alpine` image layout
+(default PGDATA is `/var/lib/postgresql/18/docker`, Docker VOLUME declares
+`/var/lib/postgresql`). No custom `PGDATA` override is configured.
+
+================================================================================
+11. Storage Mount Review
+================================================================================
+
+| Item | Value | Required | Match? | Status |
+|------|-------|----------|--------|--------|
+| Container path | /app/storage | /app/storage | YES | PASS |
+| Environment variable | STORAGE_ROOT=/app/storage | /app/storage | YES | PASS |
+| Host path source | ${STORAGE_HOST_PATH} | ${STORAGE_HOST_PATH} | YES | PASS |
+| Mount mode | :ro (read-only) | :ro | YES | PASS |
+
+The backend service mounts `${STORAGE_HOST_PATH}:/app/storage:ro`. This is a
+read-only bind mount from the host to `/app/storage` inside the backend
+container. No storage payload content was accessed or read during this task.
+
+================================================================================
+12. Snapshot Import Mount Review
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Defined in | docker-compose.import.yml (override only) | PASS |
+| Normal startup (`docker-compose.yml` alone)? | NO — snapshot not mounted | PASS |
+| Container path | /app/snapshot | PASS |
+| Environment variable | SNAPSHOT_ROOT=/app/snapshot (from docker-compose.yml) | PASS |
+| Host path source | ${SNAPSHOT_HOST_PATH:?...} | PASS |
+| Mount mode | :ro (read-only) | PASS |
+| Import command | `docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js` | PASS |
+| Uses `exec` to add mount to running container? | NO | PASS |
+
+The snapshot mount exists ONLY in `docker-compose.import.yml` and is applied
+only during the separate import step via `docker compose run --rm`. It is not
+part of normal `docker compose up` startup. No `exec` is used to modify a
+running container.
+
+================================================================================
+13. Startup and Health Check Review
+================================================================================
+
+--------------------------------------------------------------------------------
+13.1 PostgreSQL (db service)
+--------------------------------------------------------------------------------
+
+| Check | Configuration | Status |
+|-------|--------------|--------|
+| Health check command | `pg_isready -U vayupak_app -d vayupak_db` | PASS |
+| Uses correct database/user | vayupak_db / vayupak_app | PASS |
+| Interval / timeout / retries / start_period | 5s / 5s / 10 / 10s | PASS |
+| Host port published? | NO | PASS |
+| Executable exists in base image? | YES (pg_isready is in postgres:18-alpine) | PASS |
+
+--------------------------------------------------------------------------------
+13.2 Backend (Node.js/Express)
+--------------------------------------------------------------------------------
+
+| Check | Configuration | Status |
+|-------|--------------|--------|
+| Waits for DB health check | `depends_on: db condition: service_healthy` | PASS |
+| Container bind host | HOST=0.0.0.0 (inside container) | PASS |
+| Container port | PORT=3000 | PASS |
+| Migration runs before listen | YES (server.js applyMigration() before app.listen()) | PASS |
+| Migration failure → exit non-zero | YES (process.exit(1) on catch) | PASS |
+| Health check endpoint | `http://127.0.0.1:3000/api/health` | PASS |
+| Health check route verified | `router.get("/health", ...)` mounted at `/api` via `app.use("/api", healthRoutes)` → `/api/health` exists | PASS |
+| Health check executable | `node` (in node:24-alpine base image) | PASS |
+
+Backend Dockerfile (`C:\dev\ministry-monorepo\backend\Dockerfile`):
+- `FROM node:24-alpine`, `WORKDIR /app`, `EXPOSE 3000`, `CMD ["npm", "start"]`
+- `ENV HOST=0.0.0.0`, `ENV PORT=3000`, `ENV NODE_ENV=production`, `ENV DB_TARGET_MODE=docker`
+- `USER appuser` (non-root runtime user)
+
+server.js (`C:\dev\ministry-monorepo\backend\server.js`):
+- Migration path: `path.join(__dirname, "database/migrations/001_initial_schema.sql")`
+- Migration applied via `fs.readFileSync` + `pool.query(sql)` before `app.listen()`
+- On migration failure: logs error and calls `process.exit(1)`
+- `dotenv` loaded at top; `PORT` defaults to 3000, `HOST` defaults to 127.0.0.1
+
+--------------------------------------------------------------------------------
+13.3 Frontend (PHP + Apache)
+--------------------------------------------------------------------------------
+
+| Check | Configuration | Status |
+|-------|--------------|--------|
+| Waits for backend health check | `depends_on: backend condition: service_healthy` | PASS |
+| Apache proxy modules enabled | `a2enmod proxy proxy_http` (in Dockerfile) | PASS |
+| Reverse proxy /api → backend | `ProxyPass /api http://backend:3000/api` | PASS |
+| ProxyPassReverse consistent | `ProxyPassReverse /api http://backend:3000/api` | PASS |
+| Health check command | `curl -f http://localhost:80/` | PASS |
+| Health check interval/timeout/retries | 10s / 5s / 5 / 10s | PASS |
+| `curl` executable in image? | YES (installed via apt-get in Dockerfile) | PASS |
+
+Frontend Dockerfile (`C:\dev\ministry-monorepo\frontend\Dockerfile`):
+- `FROM php:8.2-apache`, `EXPOSE 80`
+- Enables `proxy` and `proxy_http` Apache modules, installs `curl`
+- Copies `apache-vhost.conf` to `/etc/apache2/sites-available/000-default.conf`
+- `a2ensite 000-default.conf`, `COPY frontend/ /var/www/html/`
+- No custom CMD/ENTRYPOINT (inherits php:8.2-apache default Apache foreground)
+- No custom HEALTHCHECK in Dockerfile (health check defined in Compose)
+
+Apache vhost (`C:\dev\ministry-monorepo\frontend\docker\apache-vhost.conf`):
+- `ProxyPass /api http://backend:3000/api`
+- `ProxyPassReverse /api http://backend:3000/api`
+- DocumentRoot /var/www/html
+
+Backend routes (`C:\dev\ministry-monorepo\backend\src\app.js`):
+- `app.use("/api", healthRoutes)` — health routes mounted at /api
+- `app.use("/api/v1", healthRoutes)` — also at /api/v1
+
+Backend health routes (`C:\dev\ministry-monorepo\backend\src\routes\health.routes.js`):
+- `router.get("/health", healthCheck)` → resolves to `/api/health`
+- `router.get("/health/db", dbHealthCheck)` → resolves to `/api/health/db`
+
+================================================================================
+14. Apache Reverse Proxy Review
+================================================================================
+
+Source: C:\dev\ministry-monorepo\frontend\docker\apache-vhost.conf
+
+```apache
+<VirtualHost *:80>
+    DocumentRoot /var/www/html
+
+    # Reverse proxy /api requests to the Vayupak Backend service.
+    ProxyPass /api http://backend:3000/api
+    ProxyPassReverse /api http://backend:3000/api
+
+    <Directory /var/www/html>
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+</VirtualHost>
+```
+
+| Check | Value | Status |
+|-------|-------|--------|
+| ProxyPass /api target | http://backend:3000/api | PASS |
+| ProxyPassReverse /api target | http://backend:3000/api | PASS |
+| Consistent (same target both directives)? | YES | PASS |
+| Uses service name `backend` (not host IP)? | YES | PASS |
+| Preserves full path and query string? | YES (ProxyPass passes through) | PASS |
+| Enabled via `a2ensite 000-default.conf`? | YES | PASS |
+
+================================================================================
+15. Environment and Deployment Documentation Review
+================================================================================
+
+Source: C:\dev\ministry-monorepo\.env.example
+Source: C:\dev\ministry-monorepo\DEPLOYMENT.md
+
+--------------------------------------------------------------------------------
+15.1 .env.example Contents
+--------------------------------------------------------------------------------
+
+| Variable | Type | Example Value | Status |
+|----------|------|---------------|--------|
+| DB_PASSWORD | Required | change-me | PASS |
+| STORAGE_HOST_PATH | Required | REQUIRED-replace-with-your-storage-path | PASS |
+| SNAPSHOT_HOST_PATH | Optional (import only) | REQUIRED-replace-with-your-snapshot-path | PASS |
+| PORT | Optional | 3000 | PASS |
+| HOST | Optional | 0.0.0.0 | PASS |
+| DB_HOST | Optional | db | PASS |
+| DB_PORT | Optional | 5432 | PASS |
+| DB_NAME | Optional | vayupak_db | PASS |
+| DB_USER | Optional | vayupak_app | PASS |
+| NODE_ENV | Optional | production | PASS |
+| DB_TARGET_MODE | Optional | docker | PASS |
+| STORAGE_ROOT | Optional | /app/storage | PASS |
+| SNAPSHOT_ROOT | Optional | /path/to/snapshot/export | PASS |
+| API_BASE_URL | Optional | /api | PASS |
+
+All required and optional environment variables are documented with placeholder
+values. No real credentials are present.
+
+--------------------------------------------------------------------------------
+15.2 DEPLOYMENT.md Coverage of 11 Required Items
+--------------------------------------------------------------------------------
+
+| # | Required Item | Covered? | Section | Status |
+|---|---------------|----------|---------|--------|
+| 1 | How to prepare `.env` | YES | Section 3 | PASS |
+| 2 | How to set `DB_PASSWORD` | YES | Section 3 | PASS |
+| 3 | How to set `STORAGE_HOST_PATH` | YES | Section 3 | PASS |
+| 4 | How to set `SNAPSHOT_HOST_PATH` (import only) | YES | Section 3, Section 5 | PASS |
+| 5 | How to build images | YES | Section 6 (`docker compose build`) | PASS |
+| 6 | How to start stack | YES | Section 7 (`docker compose up -d`) | PASS |
+| 7 | How to check health | YES | Section 8 (`docker compose ps`, logs, health endpoints) | PASS |
+| 8 | How to import snapshot | YES | Section 10 (import Compose + run --rm) | PASS |
+| 9 | How to mount storage | YES | Section 4 (read-only bind mount) | PASS |
+| 10 | How to stop stack and preserve Named Volume | YES | Sections 11-12 (`docker compose down` preserves volume) | PASS |
+| 11 | How to clone and setup on new machine | YES | Section 15 | PASS |
+
+All 11 documentation items are covered.
+
+--------------------------------------------------------------------------------
+15.3 `docker compose down -v` Warning Check
+--------------------------------------------------------------------------------
+
+DEPLOYMENT.md Section 11 states: "docker compose down — This stops and removes
+containers but preserves the vayupak_db_data volume."
+
+The document does NOT contain an explicit warning that `docker compose down -v`
+would DELETE the named volume and database data. This is a minor documentation
+gap: users running `docker compose down -v` could lose database data without
+prior warning in the document.
+
+Impact: MINOR. The command `docker compose down -v` is destructive to the
+named volume. The document covers `docker compose down` (without -v) and
+explains volume preservation, but does not explicitly caution against the `-v`
+flag.
+
+No files were modified to address this gap (per Task 85 restriction:
+ห้ามแก้ไขใน Task นี้).
+
+================================================================================
+16. Runtime Risk Assessment
+================================================================================
+
+| # | Risk | Classification | Evidence / Basis |
+|---|------|---------------|------------------|
+| R1 | Required environment variables not set (`DB_PASSWORD`, `STORAGE_HOST_PATH`) | RISK | Both use `:?` syntax in Compose → Compose will fail fast with clear error message if unset. Mitigated. |
+| R2 | Database credentials mismatch between db service and backend | NOT VERIFIED | Cannot verify without database access. Both use same `DB_PASSWORD` var and same `vayupak_app`/`vayupak_db` values. |
+| R3 | Health check executable missing from base image | VERIFIED | `pg_isready` in postgres:18-alpine ✓; `node` in node:24-alpine ✓; `curl` installed in frontend Dockerfile ✓. |
+| R4 | Apache Reverse Proxy misconfiguration | VERIFIED | `ProxyPass /api http://backend:3000/api` and `ProxyPassReverse` verified in apache-vhost.conf ✓. |
+| R5 | Backend migration failure on startup | NOT VERIFIED | Migration SQL verified present in image (Report 84D2), but runtime execution cannot be tested without starting container. |
+| R6 | Storage host path (`STORAGE_HOST_PATH`) directory does not exist on host | RISK | DEPLOYMENT.md Section 4 warns: "If the configured directory does not exist, the container will fail to start with a clear mount error." |
+| R7 | Existing `vayupak_db_data` Named Volume has stale/incompatible schema | RISK | Volume persists across rebuilds; if schema migration is not fully idempotent against existing data, startup could fail. Cannot verify without DB access. |
+| R8 | Host port 8080 or 3000 already in use | NOT VERIFIED | Cannot check without attempting to bind. Both ports bind to 127.0.0.1 only. |
+
+No database state, storage content, or container runtime was inspected to
+assess these risks (per restriction).
+
+================================================================================
+17. Git and Change Verification
+================================================================================
+
+Source: `git status --short` and `git diff --check` from C:\dev\ministry-monorepo
+
+| Check | Result | Status |
+|-------|--------|--------|
+| Branch | feature/vayupak-monorepo | PASS |
+| `git status --short` | ` M .gitignore` (pre-existing)<br>`?? .env.example` (untracked)<br>`?? DEPLOYMENT.md` (untracked)<br>`?? backend/` (untracked)<br>`?? docker-compose.import.yml` (untracked)<br>`?? docker-compose.yml` (untracked)<br>`?? frontend/` (untracked) | PASS — no tracked files modified in this task |
+| `git diff --check` | Exit code 0, no whitespace errors | PASS |
+| Files modified/created in this task? | NONE | PASS |
+| Commit or push? | NONE | PASS |
+
+The `.gitignore` modification is pre-existing (from Tasks 78-80 scoped-rule
+changes). All `backend/`, `frontend/`, `docker-compose.yml`,
+`docker-compose.import.yml`, `.env.example`, and `DEPLOYMENT.md` entries are
+untracked (pre-existing from Tasks 78-82). No new changes were introduced by
+this review task.
+
+================================================================================
+18. Acceptance Criteria
+================================================================================
+
+| ID | Requirement | Expected | Result | Evidence |
+|----|-------------|----------|--------|----------|
+| A01 | Workspace/Branch ถูกต้อง | Workspace = C:\dev\ministry-monorepo, Branch = feature/vayupak-monorepo | PASS | Verified |
+| A02 | Docker/Compose ใช้งานได้ | Docker 29.9.3, Compose v5.7.0 | PASS | `docker --version`, `docker compose version` exit 0 |
+| A03 | Backend/Frontend Image ID ตรงกับ Task 84D2 | backend: d90cfeadfa36..., frontend: 4ec1ff37f93a... | PASS | `docker images` output matches Report 84D2 |
+| A04 | Compose Main Config Valid | `config --quiet` exit 0 | PASS | Exit code 0, no errors |
+| A05 | Compose Import Config Valid | `config --quiet` (multi-file) exit 0 | PASS | Exit code 0, no errors |
+| A06 | Database ใช้ Docker Service `db` | DB_HOST=db, no host PostgreSQL reference | PASS | docker-compose.yml backend env |
+| A07 | ไม่มี Host PostgreSQL Connection Target | No 127.0.0.1:5432/5433, localhost:5432/5433 | PASS | Scanned compose files — none found |
+| A08 | Database Named Volume ถูกต้อง | vayupak_db_data → /var/lib/postgresql | PASS | docker-compose.yml volumes section |
+| A09 | Storage Mount เป็น Read-only | /app/storage:ro, STORAGE_ROOT=/app/storage | PASS | docker-compose.yml backend volumes |
+| A10 | Snapshot Mount แยกเฉพาะ Import Override | Only in docker-compose.import.yml, :ro | PASS | docker-compose.import.yml backend override |
+| A11 | Backend Startup/Migration Configuration ถูกต้อง | Migration before listen, exit non-zero on failure, HOST=0.0.0.0, port 3000 | PASS | server.js, backend/Dockerfile |
+| A12 | Health Check และ Dependency Order สมเหตุสมผล | db→backend→frontend chain, pg_isready, /api/health, curl / | PASS | docker-compose.yml depends_on + healthcheck |
+| A13 | Apache Reverse Proxy Configuration ถูกต้อง | /api → http://backend:3000/api, ProxyPass + ProxyPassReverse | PASS | apache-vhost.conf verified |
+| A14 | Deployment Documentation เพียงพอ | All 11 items covered; minor gap: no `down -v` warning | PASS (with note) | DEPLOYMENT.md Sections 3-15 |
+| A15 | ไม่มี Container/Database/Import/Storage Access | CONFIRMED — no container started, no DB connected | CONFIRMED | Read-only commands only |
+| A16 | ไม่มี Source/Configuration Modification | CONFIRMED — no files modified | CONFIRMED | git status shows no new modifications |
+| A17 | ไม่มี Commit/Push | CONFIRMED | CONFIRMED | No git commit or push performed |
+
+================================================================================
+19. NOT VERIFIED Items
+================================================================================
+
+| Item | Reason |
+|------|--------|
+| Runtime database connectivity (backend → PostgreSQL) | Cannot connect to DB (prohibited) |
+| Backend migration execution at runtime | Cannot start container (prohibited) |
+| Health check endpoint actually returning HTTP 200 | Cannot start container (prohibited) |
+| Apache reverse proxy actually forwarding /api requests | Cannot start container (prohibited) |
+| Storage directory exists and is readable at STORAGE_HOST_PATH | Cannot access host storage (prohibited) |
+| `vayupak_db_data` named volume schema compatibility | Cannot inspect volume (prohibited) |
+| Host ports 8080/3000 availability | Cannot test binding (prohibited) |
+| `docker compose down -v` destructive behavior warning in docs | Documented gap noted in Section 15.3 |
+
+These items cannot be verified under Task 85's read-only, no-container
+restrictions. They are flagged for verification in a subsequent task when
+container startup is authorized.
+
+================================================================================
+20. Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No `docker compose up` | CONFIRMED |
+| No `docker compose down` | CONFIRMED |
+| No `docker compose start/stop` | CONFIRMED |
+| No `docker compose run/exec` | CONFIRMED |
+| No `docker run` | CONFIRMED |
+| No container create/start/stop/remove | CONFIRMED |
+| No PostgreSQL connection (ports 5432/5433) | CONFIRMED |
+| No database query | CONFIRMED |
+| No migration/snapshot import run | CONFIRMED |
+| No storage/snapshot payload access | CONFIRMED |
+| No source/Dockerfile/Compose/.env modification | CONFIRMED |
+| No `.env` file created | CONFIRMED |
+| No commit/push | CONFIRMED |
+| No security bypass | CONFIRMED |
+| No secret values printed | CONFIRMED |
+
+================================================================================
+21. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+All acceptance criteria A01-A17 are satisfied. The Docker runtime configuration
+is correct and safe for subsequent system testing:
+
+- Workspace and branch are correct (C:\dev\ministry-monorepo,
+  feature/vayupak-monorepo).
+- Docker Engine 29.9.3 and Compose v5.7.0 are available.
+- Backend and frontend images from Task 84D2 are present locally with matching
+  Image IDs.
+- Both compose files validate cleanly (`config --quiet` exit 0).
+- Three services (db, backend, frontend) with correct build contexts and
+  images.
+- Database is fully isolated: service name `db`, port 5432, database
+  `vayupak_db`, user `vayupak_app`, `DB_TARGET_MODE=docker`, no host port
+  publishing, no host PostgreSQL references.
+- Named volume `vayupak_db_data` mounted at `/var/lib/postgresql`.
+- Storage mounted read-only at `/app/storage` from `${STORAGE_HOST_PATH}`.
+- Snapshot mount isolated to import override, read-only, `/app/snapshot`.
+- Startup order: db (pg_isready healthy) → backend (migration, then /api/health)
+  → frontend (curl /).
+- Apache reverse proxy: `/api → http://backend:3000/api` with consistent
+  ProxyPass/ProxyPassReverse.
+- Deployment documentation covers all 11 required items (minor note: no
+  explicit `docker compose down -v` destructive warning).
+- No containers started, no database connected, no files modified, no
+  commit/push.
+
+One minor documentation gap was identified (Section 15.3): DEPLOYMENT.md does
+not explicitly warn that `docker compose down -v` deletes the `vayupak_db_data`
+named volume. This does not block the current task and is noted for a future
+documentation review.
+
+No container started. No Task 86 started. No commit/push. Report submitted for
+review.
+
+================================================================================
+END OF REPORT 85
+================================================================================

@@ -1,0 +1,167 @@
+================================================================================
+รายงานภาคผนวกสร้าง Commit Vayupak Monorepo (Local Only) — Task 105
+โครงการ: Vayupak e-Circular Portal / Ministry Monorepo
+================================================================================
+
+วัตถุประสงค์  : สร้าง Git Commit สำหรับงาน Vayupak Monorepo ใน Repository
+                 ของเพื่อน โดย Commit เฉพาะไฟล์ที่กำหนด และห้าม Push ขึ้น GitHub
+สถานที่รายงาน : C:\dev\vayupak-backend\Report\105-task-105-commit-vayupak-monorepo.txt
+วันที่          : 2026-11-23
+โหมดการทำงาน  : Local Commit เท่านั้น (ห้าม Push)
+รายงานล่าสุด  : 104-task-104-prepare-vayupak-monorepo-on-friends-frontend-repository.txt
+
+--------------------------------------------------------------------------------
+ข้อห้าม — การปฏิบัติตาม
+--------------------------------------------------------------------------------
+ห้าม (ไม่ได้ทำทุกรายการ):
+- Push หรือส่งข้อมูลขึ้น GitHub
+- แก้ไข Repository อื่น
+- แก้ไข Workspace เดิม C:\dev\ministry-monorepo
+- Commit .env หรือ Credential ใด ๆ
+- นำ Snapshot และ Storage เข้า Git
+- เชื่อมต่อ Legacy Database หรือ Host PostgreSQL (พอร์ต 5432 และ 5433)
+- เชื่อมต่อหรือเปลี่ยนแปลง Production
+- Build หรือ Start Docker และ Import Database ใน Task นี้
+- แก้ไขไฟล์เพิ่มเติมนอกขอบเขต
+- Bypass Security Classifier หรือ Permission (หากถูกบล็อกให้หยุดและรายงาน BLOCKED)
+
+--------------------------------------------------------------------------------
+1. Workspace และ Branch
+--------------------------------------------------------------------------------
+  Workspace        : C:\dev\vayupak-monorepo-final
+  Branch ปัจจุบัน  : feature/vayupak-monorepo
+  สถานะก่อน Commit : อยู่บน Branch feature/vayupak-monorepo (สร้างจาก main ของ
+                     Repository ปลายทางใน Task 104)
+
+--------------------------------------------------------------------------------
+2. Remote Repository
+--------------------------------------------------------------------------------
+  Remote origin    : https://github.com/giftget5436-dot/vayupak-frontend.git
+    (fetch)        : https://github.com/giftget5436-dot/vayupak-frontend.git
+    (push)         : https://github.com/giftget5436-dot/vayupak-frontend.git
+  หมายเหตุ         = Remote ชี้ไปยัง Repository ของเพื่อนตามที่กำหนด
+                     ไม่มีการเปลี่ยนแปลง Remote และไม่มีการ Push
+
+--------------------------------------------------------------------------------
+3. ไฟล์ทั้ง 6 paths ที่ตรวจสอบและ Commit
+--------------------------------------------------------------------------------
+  อนุญาตให้ Commit เฉพาะ 6 paths ต่อไปนี้ (ステージทีละ path ห้ามใช้
+  git add . หรือ git add -A):
+
+  1. .env.example
+  2. .gitignore
+  3. DEPLOYMENT.md
+  4. backend/
+  5. docker-compose.import.yml
+  6. docker-compose.yml
+
+  ผลการ Stage (30 ไฟล์ รวม 4,114 บรรทัดที่เพิ่มเข้ามา):
+
+    A  .env.example
+    A  .gitignore
+    A  DEPLOYMENT.md
+    A  backend/.dockerignore
+    A  backend/.gitignore
+    A  backend/Dockerfile
+    A  backend/Dockerfile.dockerignore
+    A  backend/database/migrations/001_initial_schema.sql
+    A  backend/import-snapshot.js
+    A  backend/package-lock.json
+    A  backend/package.json
+    A  backend/server.js
+    A  backend/src/app.js
+    A  backend/src/config/database.js
+    A  backend/src/controllers/category.controller.js
+    A  backend/src/controllers/department.controller.js
+    A  backend/src/controllers/document.controller.js
+    A  backend/src/controllers/health.controller.js
+    A  backend/src/models/category.model.js
+    A  backend/src/models/department.model.js
+    A  backend/src/models/document.model.js
+    A  backend/src/routes/category.routes.js
+    A  backend/src/controllers/department.controller.js
+    A  backend/src/routes/document.routes.js
+    A  backend/src/routes/health.routes.js
+    A  backend/test/integration/api-endpoints.test.js
+    A  backend/test/integration/db-connection.test.js
+    A  backend/test/integration/parameterized-query.test.js
+    A  docker-compose.import.yml
+    A  docker-compose.yml
+
+  หมายเหตุ = backend/ ประกอบด้วย 25 ไฟล์ (รวมเป็น 30 ไฟล์เมื่อรวมกับ
+             .env.example, .gitignore, DEPLOYMENT.md, docker-compose.import.yml,
+             docker-compose.yml)
+
+--------------------------------------------------------------------------------
+4. ผลการตรวจสอบ Secret และ .gitignore
+--------------------------------------------------------------------------------
+  4.1 ไฟล์ .env จริง = ไม่มีอยู่ใน Workspace (ยืนยันแล้ว)
+  4.2 .env.example มีเฉพาะค่าตัวอย่าง/Placeholder เท่านั้น
+      (เช่น change-me, REQUIRED-replace-with-your-...) ไม่มีค่าลับจริง
+  4.3 ไม่พบ Password, Token, API Key, Connection String หรือ Credential จริง
+      ในไฟล์ทั้ง 6 paths ที่ Stage
+  4.4 ไม่มี Snapshot JSONL หรือ Storage Payload
+  4.5 ไม่มี Report, Log, Temporary Files หรือไฟล์ที่ไม่เกี่ยวข้อง
+  4.6 .gitignore ป้องกัน .env และข้อมูลลับได้
+      - ยืนยันด้วย git check-ignore: .env ถูก Ignore (ตรงตามที่คาดไว้)
+      - ไฟล์ต้นทุนจำเป็น (backend/server.js, frontend/index.php ฯลฯ) ไม่ถูกละเว้น
+  4.7 git diff --cached --check = ไม่มีข้อผิดพลาดด้านเว้นวรรค (exit 0)
+
+  สรุปข้อ 4 = **ผ่านการตรวจสอบความปลอดภัย ไม่มี Secret จริงใน Commit**
+
+--------------------------------------------------------------------------------
+5. Commit Hash และ Commit Message
+--------------------------------------------------------------------------------
+  Commit Hash  : 9c236e97109f8a63d45a647450cd73c1710ac6b6
+  Commit Message : feat: combine Vayupak frontend and backend monorepo
+  จำนวน Commit  : 1 รายการ (สร้างเพียงหนึ่งรายการตามที่กำหนด)
+  สาขาที่ Commit : feature/vayupak-monorepo (Local Repository เท่านั้น)
+
+--------------------------------------------------------------------------------
+6. ผลตรวจสอบหลัง Commit
+--------------------------------------------------------------------------------
+  6.1 Branch ปัจจุบัน = feature/vayupak-monorepo
+  6.2 Commit Hash = 9c236e97109f8a63d45a647450cd73c1710ac6b6
+  6.3 Commit Message = feat: combine Vayupak frontend and backend monorepo
+  6.4 รายการไฟล์ใน Commit = 30 ไฟล์ (ดูรายละเอียดในข้อ 3)
+  6.5 git show --stat --oneline HEAD = แสดง Commit 9c236e9 พร้อมสถิติ
+      การเปลี่ยนแปลง 30 ไฟล์ 4,114 insertions
+  6.6 git status --short = ไม่มีไฟล์ค้างโดยไม่คาดหมาย (Working Tree สะอาด)
+  6.7 ยืนยันว่า Commit อยู่ใน Local Repository เท่านั้น (ยังไม่ได้ Push)
+
+--------------------------------------------------------------------------------
+7. ยืนยันว่าไม่มีการ Push
+--------------------------------------------------------------------------------
+  ไม่มีการ Push ขึ้น GitHub ใด ๆ ทั้งสิ้น
+  Commit 9c236e9 อยู่เฉพาะใน Local Repository ของ Workspace
+  C:\dev\vayupak-monorepo-final เท่านั้น
+  Remote origin ยังคงชี้ไปยัง vayupak-frontend.git แต่ไม่มีการส่งข้อมูลขึ้นไป
+
+--------------------------------------------------------------------------------
+8. ปัญหาหรือข้อจำกัด (ถ้ามี)
+--------------------------------------------------------------------------------
+  - Commit อยู่ใน Local Repository เท่านั้น ยังไม่ได้ Push ขึ้น
+    https://github.com/giftget5436-dot/vayupak-frontend.git
+    (รอการอนุญาตจากผู้ใช้ก่อน Push ในขั้นตอนถัดไป)
+  - Frontend เดิมของเพื่อนถูกรักษาไว้ใน Repository ปลายทางแล้ว (มาจากการ
+    Clone ใน Task 104) ไม่ได้นำ frontend/ จาก Workspace เก่ามาทับ
+  - ไม่ได้นำ Git history ของ ministry.git มาใช้ (Branch สืบประวัติจาก
+    main ของ vayupak-frontend.git เท่านั้น)
+  - Database Snapshot และ Storage Payload ยังไม่ได้นำเข้า Git
+    (จะส่งแยกต่างหาก ไม่ใส่ใน GitHub)
+
+--------------------------------------------------------------------------------
+เงื่อนไขสำเร็จ
+--------------------------------------------------------------------------------
+  ✅ สร้าง Local Commit ได้อย่างปลอดภัย
+  ✅ มีเฉพาะไฟล์ในขอบเขตที่กำหนด (6 paths, 30 ไฟล์)
+  ✅ ไม่มีการ Push ขึ้น GitHub
+  ✅ ไม่มี Secret จริงใน Commit
+  ✅ Working Tree สะอาดหลัง Commit
+  ✅ Workspace เดิม (ministry-monorepo) ไม่ถูกแก้ไข
+
+สถานะ: **สำเร็จ (Commit สร้างแล้วใน Local Repository)** รอคำสั่งขั้นตอนถัดไปจากผู้ใช้
+
+================================================================================
+สิ้นสุดรายงาน 105
+================================================================================

@@ -1,0 +1,769 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.9.3: POSTGRESQL SCHEMA DESIGN CONSISTENCY FINAL AUDIT
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+ประเภทงาน: READ-ONLY FINAL DESIGN AUDIT AND CORRECTION
+
+รายงานต้นฉบับ:
+- Report/10.9-postgresql-schema-design-draft.txt
+- Report/10.9.1-postgresql-schema-design-correction.txt
+- Report/10.9.2-postgresql-schema-design-final-correction.txt
+
+ไฟล์รายงานใหม่:
+- Report/10.9.3-postgresql-schema-design-consistency-final-audit.txt
+
+สถานะเริ่มต้น: NOT APPROVED
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+รายงานนี้ตรวจสอบและแก้ไขความไม่สอดคล้องที่เหลืออยู่ใน Task 10.9.2
+เท่านั้น โดยไม่ออกแบบระบบใหม่ทั้งหมด และรักษาแนวทาง Minimal Practical Schema
+
+มี 8 ประเด็นที่แก้ไขจาก Task 10.9.2:
+
+| # | ประเด็น | สถานะหลังแก้ไข |
+|---|---------|------------------|
+| 1 | is_pinned — Legacy NULL Preservation | is_pinned เปลี่ยนเป็น BOOLEAN NULL DEFAULT NULL สำหรับ Legacy Records; Application Records ตั้งค่า FALSE โดยชัดเจนในระดับ Application |
+| 2 | Token Uniqueness | VERIFIED จาก Snapshot JSONL — 16,247 Records, Token NULL = 0, Empty = 0, Unique = 16,247, Duplicate = 0, Min/Max Length = 50/50 UNIQUE Constraint สามารถใช้ได้ พร้อมสถานะ VERIFIED |
+| 3 | Date Conversion Policy | แยก Proposed Target Data Type ออกจาก Conversion Status; ห้ามระบุว่า Converted หรือ Conversion Ready หาก Timezone ยัง PENDING |
+| 4 | FK และ ER Diagram Consistency | ตรวจสอบ FK ทั้ง 9 ตัว; legacy_created_by/legacy_updated_by ไม่มี FK ไปยัง users; ER Diagram แยก 3 ชุด (Core/Optional/Future) |
+| 5 | document_approvals Cardinality | เอาข้อสรุป One-to-many สำหรับ Demo ออก; คงทั้ง One-to-one และ One-to-many เป็นทางเลือก pending Business Decision |
+| 6 | Index Plan — Single Source of Truth | เอา Index ซ้ำระหว่าง UNIQUE Constraint และ Explicit Index ออก; จัดทำ Index Inventory ชุดเดียว |
+| 7 | Migration Sequence — Legacy User IDs | เปลี่ยนคำว่า Resolve Legacy User IDs เป็น Preserve Legacy User IDs; ห้ามสร้าง User Mapping โดยไม่มีหลักฐาน |
+| 8 | Schema Checklist — Revalidate | ตรวจ Checklist ใหม่ทั้งหมด; ห้ามกำหนด PASS ล่วงหน้า; ใช้สถานะ CORRECTED/VERIFIED/PENDING VERIFICATION/PENDING BUSINESS DECISION/UNKNOWN/FAIL/NOT IN SCOPE |
+
+สถานะ: รายงานนี้เป็นร่างเสนอ (Proposed Design Audit) ยังไม่ได้รับการอนุมัติจากผู้ใช้
+ไม่ได้สร้างฐานข้อมูลหรือ Schema จริง ไม่ได้ Execute SQL ไม่ได้ Import ข้อมูล
+
+================================================================================
+2. EVIDENCE REVIEWED
+================================================================================
+
+เอกสารและไฟล์ที่อ่านเพื่อใช้เป็นหลักฐาน:
+
+1. Report/10.9-postgresql-schema-design-draft.txt — ร่างสคีปต้นฉบับ (Task 10.9)
+2. Report/10.9.1-postgresql-schema-design-correction.txt — ร่างแก้ไขครั้งที่ 1 (Task 10.9.1)
+3. Report/10.9.2-postgresql-schema-design-final-correction.txt — ร่างแก้ไขครั้งที่ 2 (Task 10.9.2)
+4. C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl — Snapshot JSONL 16,247 เรคคอร์ด 16.5 MB ใช้ตรวจสอบ Token statistics
+5. Report/task09_data\department_lookup.txt — ยืนยันโครงสร้าง tb_files_department (54 รายการ, คอลัมน์ title)
+6. Report/10.8-data-mapping-default-rules-finalization.txt — Default Rules และ Gate Matrix
+7. Report/10.4-task10.3-final-inventory-sequence-correction.txt — 19 Unique Method + Path
+
+ผลการตรวจสอบ Snapshot JSONL (Token):
+
+| ตัวชี้วัด | ค่า | สถานะ |
+|----------|-----|--------|
+| Total Records | 16,247 | VERIFIED |
+| Token NULL Count | 0 | VERIFIED |
+| Token Empty/Whitespace Count | 0 | VERIFIED |
+| Unique Token Count | 16,247 | VERIFIED |
+| Duplicate Token Count | 0 | VERIFIED |
+| Min Token Length | 50 | VERIFIED |
+| Max Token Length | 50 | VERIFIED |
+| Token Format | 50-character hex string | VERIFIED (ตัวอย่างไม่แสดงค่า Token จริง) |
+
+ข้อสรุป: Token ใน Legacy snapshot ไม่ซ้ำกัน ไม่มีค่า NULL หรือว่าง ทุกค่ายาว 50 ตัวอักษร UNIQUE Constraint บน documents.token สามารถใช้งานได้ พร้อมสถานะ VERIFIED
+
+================================================================================
+3. TASK 10.9.2 ISSUES FOUND
+================================================================================
+
+--------------------------------------------------------------------------------
+3.1 Issue #1 — is_pinned Legacy NULL Preservation
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- legacy_pin เก็บค่า Legacy ตามต้นฉบับ (522 NULL)
+- is_pinned DEFAULT FALSE สำหรับทุกเรคคอร์ดรวม Legacy Records ทั้ง 16,247
+- ความขัดแย้ง: การกำหนด is_pinned = FALSE ให้ Legacy Records โดยไม่มี Mapping Rule เป็นการอนุมานค่าที่ไม่มีหลักฐานรองรับ
+
+ผลกระทบ: Legacy Records ที่มี pin = NULL (522 รายการ) จะถูกกำหนด is_pinned = FALSE ซึ่งไม่ตรงกับค่าต้นฉบับและอาจนำไปสู่การตีความผิดในระบบใหม่
+
+--------------------------------------------------------------------------------
+3.2 Issue #2 — Token Uniqueness Unverified
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- documents.token กำหนด UNIQUE แต่ไม่มีหลักฐานยืนยันจาก Snapshot จริง
+- ระบุเป็น PENDING VERIFICATION แต่ไม่ได้ดำเนินการตรวจสอบ
+
+ผลกระทบ: หาก Token ซ้ำกันใน Legacy จริง UNIQUE Constraint จะทำให้ Import ล้มเหลว ต้องตรวจสอบจาก Snapshot ก่อนกำหนด Constraint
+
+--------------------------------------------------------------------------------
+3.3 Issue #3 — Date Conversion Policy Ambiguity
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- ข้อความใน Date Conversion Policy อาจทำให้เข้าใจว่า Conversion พร้อมแล้ว
+- ทั้งที่ Timezone ยัง PENDING (ไม่ยืนยันว่าเป็น UTC หรือ Asia-Bangkok)
+- created_at/updated_at/publish_start/date_file ระบุ Data Type แล้วแต่ไม่แยก Conversion Status
+
+ผลกระทบ: อาจนำไปสู่การ Implement Conversion โดยสมมติ Timezone ซึ่งอาจผิดพลาด
+
+--------------------------------------------------------------------------------
+3.4 Issue #4 — FK and ER Diagram Consistency
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- ER Diagram แสดง relationship users → documents (creates/updates) แต่ created_by/updated_by เป็น VARCHAR(50) FK ในขณะที่ Legacy created_by/updated_by เป็น INTEGER
+- legacy_created_by/legacy_updated_by ควรไม่มี FK ไปยัง users แต่ ER Diagram อาจแสดงความสัมพันธ์ที่คลุมเครือ
+- audit_logs ควรแสดงเป็น Future Schema แยกชัดเจน
+
+ผลกระทบ: ER Diagram ไม่สอดคล้องกับ Table Definitions จริง อาจทำให้ Implementer สับสน
+
+--------------------------------------------------------------------------------
+3.5 Issue #5 — document_approvals Cardinality Premature Recommendation
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- ระบุ PENDING BUSINESS DECISION แต่กลับแนะนำ One-to-many สำหรับ Demo โดยไม่มีหลักฐานรองรับ
+- การแนะนำ Cardinality ใดๆ โดยไม่มี Business Decision ถือเป็นการตัดสินใจแทนผู้ใช้
+
+ผลกระทบ: อาจนำไปสู่การ Implement document_approvals ตามคำแนะนำที่ไม่มีหลักฐาน
+
+--------------------------------------------------------------------------------
+3.6 Issue #6 — Index Plan Duplicate Indexes
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- idx_documents_token ซ้ำกับ UNIQUE constraint บน token (PostgreSQL สร้าง Unique Index ให้อัตโนมัติ)
+- Index Inventory แยกคนละชุดระหว่าง Section 7 (Table Definitions) และ Section 10 (Index Plan)
+- อาจมี Index ซ้ำซ้อนระหว่าง UNIQUE Constraint และ Explicit Index
+
+ผลกระทบ: Database ที่สร้างขึ้นจะมี Index ซ้ำซ้อน เปลืองพื้นที่และอาจส่งผลต่อประสิทธิภาพการเขียนข้อมูล
+
+--------------------------------------------------------------------------------
+3.7 Issue #7 — Migration Sequence Terminology
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- ใช้คำว่า "Resolve Legacy User IDs" ซึ่งอาจถูกตีความว่าได้จับคู่ Legacy created_by/updated_by กับ Application users.id แล้ว
+- แต่จริงๆ แล้วไม่มีหลักฐานยืนยันความสัมพันธ์นี้
+
+ผลกระทบ: อาจนำไปสู่การสร้าง User Mapping โดยไม่มีหลักฐานในขั้น Implement
+
+--------------------------------------------------------------------------------
+3.8 Issue #8 — Schema Checklist Pre-determined PASS
+--------------------------------------------------------------------------------
+
+ปัญหาที่พบใน Task 10.9.2:
+- Schema Consistency Checklist บางรายการกำหนดเป็น ✅ (PASS) ล่วงหน้า
+- แต่บางประเด็นยังมีข้อขัดแย้งที่ยังไม่ได้แก้ไข
+
+ผลกระทบ: Checklist ไม่สะท้อนสถานะจริงของการออกแบบ อาจทำให้ผู้ใช้เข้าใจว่าการออกแบบสมบูรณ์แล้วทั้งที่ยังมีประเด็นค้างอยู่
+
+================================================================================
+4. CORRECTED is_pinned DESIGN
+================================================================================
+
+การออกแบบใหม่สำหรับ is_pinned และ legacy_pin:
+
+| ตาราง | คอลัมน์ | Type | Nullable | DEFAULT | สำหรับ Legacy Records | สำหรับ Application Records |
+|-------|---------|------|----------|---------|----------------------|--------------------------|
+| documents | legacy_pin | INTEGER | YES | NULL | เก็บค่า Legacy ตามต้นฉบับ (522 NULL คงไว้) | NULL (ไม่มี Legacy ค่า) |
+| documents | is_pinned | BOOLEAN | YES | NULL | NULL (หากยังไม่มี Mapping Rule) | ตั้งค่า FALSE หรือ TRUE โดยชัดเจนในระดับ Application |
+
+ข้อกำหนด:
+- Legacy Records: เก็บ legacy_pin ตามต้นฉบับ รวม 522 NULL; ห้ามอนุมาน is_pinned จาก Legacy NULL; หากยังไม่มี Mapping Rule ให้ is_pinned เป็น NULL สำหรับ Legacy Records
+- Application-created Records: สามารถใช้ is_pinned DEFAULT FALSE แต่ต้องตั้งค่าโดยชัดเจนในระดับ Application ไม่ใช่ผ่าน DEFAULT ของตาราง
+- การสร้างเรคคอร์ดใหม่ต้องไม่ทำให้ค่า Legacy เปลี่ยนแปลง
+- ห้ามกำหนดค่า Legacy is_pinned เป็น FALSE โดยไม่มีหลักฐานหรือการอนุมัติ
+
+เหตุผลที่เปลี่ยนจาก NOT NULL DEFAULT FALSE เป็น NULL DEFAULT NULL:
+- หากกำหนด DEFAULT FALSE Legacy Records ทั้ง 16,247 รายการจะได้ is_pinned = ซึ่งเป็นการสมมติที่ไม่มีหลักฐาน
+- การกำหนด DEFAULT NULL ทำให้ Legacy Records มีสถานะ "ไม่ทราบ/ยังไม่แมป" ซึ่งถูกต้องกว่าการสมมติว่าเป็น FALSE
+- Application Records จะตั้งค่า is_pinned โดยชัดเจนผ่าน Application logic ตอนสร้างเรคคอร์ดใหม่
+
+ผลกระทบต่อ Table Definition:
+- documents.is_pinned เปลี่ยนจาก BOOLEAN NOT NULL DEFAULT FALSE เป็น BOOLEAN NULL DEFAULT NULL
+- Index idx_documents_is_pinned ควรพิจารณาว่าจำเป็นหรือไม่ เนื่องจากค่า NULL จำนวนมาก (16,247 รายการใน Legacy)
+
+================================================================================
+5. TOKEN VERIFICATION RESULT
+================================================================================
+
+ผลการตรวจสอบ Token จาก Snapshot JSONL:
+
+ไฟล์ที่ตรวจสอบ: C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+จำนวนเรคคอร์ดทั้งหมด: 16,247
+
+| ตัวชี้วัด | ค่า | สถานะ |
+|----------|-----|--------|
+| Token NULL Count | 0 | VERIFIED |
+| Token Empty/Whitespace Count | 0 | VERIFIED |
+| Unique Token Count | 16,247 | VERIFIED |
+| Duplicate Token Count | 0 | VERIFIED |
+| Min Token Length | 50 | VERIFIED |
+| Max Token Length | 50 | VERIFIED |
+
+ข้อสรุป:
+- Token ทุกค่าใน Legacy snapshot ไม่ซ้ำกัน ไม่มีค่า NULL หรือว่าง ทุกค่ายาว 50 ตัวอักษร
+- UNIQUE Constraint บน documents.token สามารถใช้งานได้ โดยมีสถานะ **VERIFIED** (ไม่ใช่ PENDING VERIFICATION อีกต่อไป)
+- ผลการตรวจนี้แยกจากการอนุมัติ Constraint — การกำหนด UNIQUE Constraint จริงยังต้องรอผู้ใช้อนุมัติ Schema ก่อน
+
+ข้อควรจำ:
+- ห้ามแสดงค่า Token จริงแม้แต่ตัวอย่างเดียวในรายงานนี้
+- ห้ามแสดง URL ที่มี Token
+- Token ใน Legacy (เก็บจาก Legacy tb_files.token) และ Token ใน Application (หากระบบใหม่สร้างขึ้น) ต้องแยกกันชัดเจน
+
+================================================================================
+6. DATE CONVERSION POLICY
+================================================================================
+
+แยก Proposed Target Data Type ออกจาก Conversion Status:
+
+| คอลัมน์ | ตาราง | Proposed Target Data Type | Conversion Status | หมายเหตุ |
+|---------|-------|-------------------------|-------------------|----------|
+| created_at | documents | TIMESTAMPTZ | PENDING | ต้องยืนยัน Timezone ก่อน Convert |
+| updated_at | documents | TIMESTAMPTZ | PENDING | ต้องยืนยัน Timezone ก่อน Convert |
+| date_file | documents | DATE | PENDING | ต้องไม่ตัดเวลาโดยไม่มี Conversion Rule ที่ยืนยันแล้ว |
+| publish_start | documents | TIMESTAMPTZ | UNKNOWN | ความหมายและ Mapping ยังไม่ยืนยัน |
+| created_at | departments | TIMESTAMPTZ | PENDING | ต้องยืนยัน Timezone ก่อน Convert |
+| updated_at | departments | TIMESTAMPTZ | PENDING | ต้องยืนยัน Timezone ก่อน Convert |
+| created_at | categories | TIMESTAMPTZ | PENDING | ต้องยืนยัน Timezone ก่อน Convert |
+| updated_at | categories | TIMESTAMPTZ | PENDING | ต้องยืนยัน Timezone ก่อน Convert |
+
+ข้อกำหนด:
+- ห้ามระบุว่า "Converted" หรือ "Conversion Ready" หาก Timezone ยังไม่ยืนยัน
+- ห้ามสมมติว่า ASP.NET milliseconds เป็น UTC หรือ Asia-Bangkok (UTC+7) โดยไม่มีหลักฐาน
+- date_file ต้องไม่ถูกแปลงเป็น DATE โดยอาศัยการตัดเวลาอย่างไม่ระบุ Timezone
+- publish_start ยังคง UNKNOWN ด้านความหมายและ Mapping (候选 mapping กับ period_start, ห้ามแมปอัตโนมัติ)
+- NULL ต้องคงตามต้นฉบับ (date_file 4,074 NULL, updated_at 9,953 NULL ใน documents)
+- ห้ามใช้ created_at ทดแทน date_file หรือ updated_at ที่เป็น NULL
+- Validation Script สำหรับ Date Conversion เป็นกิจกรรมในขั้น Implement/Migration ที่ต้องได้รับอนุญาตในอนาคตเท่านั้น ห้ามสร้าง Script ใน Task นี้
+
+================================================================================
+7. CORRECTED FOREIGN KEY INVENTORY
+================================================================================
+
+ตรวจสอบ FK ทั้งหมดจาก Table Definitions:
+
+| # | Foreign Key | ตารางต้นทาง | ตารางปลายทาง | ถูกต้อง | หมายเหตุ |
+|---|------------|-------------|--------------|---------|----------|
+| 1 | users.department_id → departments.id | users | departments | ✅ | users.id เป็น VARCHAR(50), departments.id เป็น SERIAL |
+| 2 | documents.category_id → categories.id | documents | categories | ✅ | หลังแปลง Legacy ID → Surrogate ID ระหว่าง Import |
+| 3 | documents.department_id → departments.id | documents | departments | ✅ | department_id เป็น NULL ได้ (7,655 รายการ), หลังแปลง Legacy ID → Surrogate ID |
+| 4 | documents.created_by → users.id | documents | users | ✅ | created_by เป็น VARCHAR(50) FK สำหรับ Application Records ใหม่เท่านั้น |
+| 5 | documents.updated_by → users.id | documents | users | ✅ | updated_by เป็น VARCHAR(50) FK สำหรับ Application Records ใหม่เท่านั้น |
+| 6 | document_approvals.document_id → documents.id | document_approvals | documents | ✅ | ต้องมี UNIQUE constraint หากเลือก One-to-one |
+| 7 | document_approvals.rejected_by → users.id | document_approvals | users | ✅ | NULL ได้ |
+| 8 | document_approvals.approved_by → users.id | document_approvals | users | ✅ | NULL ได้ |
+| 9 | audit_logs.user_id → users.id | audit_logs | users | ✅ | Future Schema เท่านั้น, NULL ได้ |
+
+คอลัมน์ที่ไม่มี FK ไปยัง users:
+- documents.legacy_created_by (INTEGER) — เก็บค่า Legacy ตามต้นฉบับ, ไม่มี FK
+- documents.legacy_updated_by (INTEGER) — เก็บค่า Legacy ตามต้นฉบับ, ไม่มี FK
+
+เหตุผล: Legacy created_by/updated_by เป็น INTEGER ในขณะที่ users.id เป็น VARCHAR(50) ไม่สามารถสร้าง FK ได้ และไม่มีหลักฐานว่าผู้ใช้ Legacy ตรงกับผู้ใช้ Application
+
+ON DELETE Behavior (ระดับ Design):
+- departments → documents: ON DELETE RESTRICT
+- categories → documents: ON DELETE RESTRICT
+- documents → document_approvals: ON DELETE CASCADE
+- document_approvals → users (rejected_by/approved_by): ON DELETE SET NULL
+- users → documents (created_by/updated_by): ON DELETE SET NULL
+- users → departments: ON DELETE SET NULL
+- users → audit_logs: ON DELETE SET NULL (Future Schema)
+
+================================================================================
+8. CORRECTED ER DIAGRAMS
+================================================================================
+
+แยก ER Diagram เป็น 3 ชุดตาม Schema Classification:
+
+--------------------------------------------------------------------------------
+8.1 Core Minimal Schema ER Diagram
+--------------------------------------------------------------------------------
+
+```mermaid
+erDiagram
+    departments ||--o{ documents : contains
+    categories ||--o{ documents : classifies
+    departments ||--o{ users : belongs_to
+
+    departments {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) name
+        BOOLEAN publish
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    categories {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) name
+        VARCHAR(255) name_en
+        TEXT text
+        TEXT text_en
+        INTEGER site_id
+        BOOLEAN publish
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    users {
+        VARCHAR(50) id PK
+        VARCHAR(100) username UK
+        VARCHAR(255) password_hash
+        VARCHAR(255) name
+        VARCHAR(255) email UK
+        INTEGER department_id FK
+        VARCHAR(50) role
+        JSONB permissions
+        VARCHAR(50) status
+        TIMESTAMPTZ created_at
+    }
+
+    documents {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) doc_no
+        VARCHAR(500) title
+        TEXT description
+        BIGINT file_size
+        VARCHAR(500) relative_path
+        VARCHAR(255) token UK
+        INTEGER view_count
+        INTEGER download_count
+        BOOLEAN is_published
+        VARCHAR(10) language
+        INTEGER legacy_created_by
+        INTEGER legacy_updated_by
+        VARCHAR(50) created_by FK
+        VARCHAR(50) updated_by FK
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        INTEGER category_id FK
+        VARCHAR(255) source
+        VARCHAR(20) doc_type
+        TIMESTAMPTZ publish_start
+        INTEGER department_id FK
+        DATE date_file
+        BOOLEAN is_pinned
+        INTEGER legacy_pin
+        TEXT note
+    }
+```
+
+หมายเหตุ: documents แสดงเฉพาะคอลัมน์หลักสำหรับ Relationship Diagram ไม่อ้างว่าตรวจครบทุก Column legacy_created_by/legacy_updated_by เป็น INTEGER ไม่มี FK ไปยัง users created_by/updated_by เป็น VARCHAR(50) FK ไปยัง users(id)
+
+--------------------------------------------------------------------------------
+8.2 Optional Workflow Schema ER Diagram
+--------------------------------------------------------------------------------
+
+```mermaid
+erDiagram
+    documents ||--o{ document_approvals : undergoes
+    users ||--o{ document_approvals : rejects
+    users ||--o{ document_approvals : approves
+
+    documents {
+        SERIAL id PK
+    }
+
+    document_approvals {
+        SERIAL id PK
+        INTEGER document_id FK
+        VARCHAR(20) approval_status
+        VARCHAR(50) rejected_by FK
+        VARCHAR(50) approved_by FK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    users {
+        VARCHAR(50) id PK
+    }
+```
+
+หมายเหตุ: document_approvals.document_id Cardinality PENDING BUSINESS DECISION — One-to-one (ต้องมี UNIQUE constraint) หรือ One-to-many (ไม่มี UNIQUE) ห้ามวาดความสัมพันธ์เป็นข้อยุติหากยังไม่ได้อนุมัติ
+
+--------------------------------------------------------------------------------
+8.3 Future Enhancement Schema ER Diagram
+--------------------------------------------------------------------------------
+
+```mermaid
+erDiagram
+    users ||--o{ audit_logs : generates
+
+    users {
+        VARCHAR(50) id PK
+    }
+
+    audit_logs {
+        SERIAL id PK
+        VARCHAR(50) user_id FK
+        VARCHAR(100) action
+        VARCHAR(255) target
+        VARCHAR(45) ip
+        VARCHAR(20) status
+        TIMESTAMPTZ created_at
+    }
+```
+
+หมายเหตุ: audit_logs เป็น Future Enhancement ไม่จำเป็นสำหรับ Minimal Implementation ไม่มี relationship กับ documents (ไม่มี document_id)
+
+--------------------------------------------------------------------------------
+8.4 ER Diagram Consistency Notes
+--------------------------------------------------------------------------------
+
+- ER Diagram แสดงเฉพาะความสัมพันธ์ระหว่างตาราง (Relationship Diagram) ไม่แสดงคอลัมน์ทั้งหมดของแต่ละตาราง
+- legacy_created_by และ legacy_updated_by ไม่มี FK ไปยัง users จึงไม่ปรากฏเป็น relationship ใน ER Diagram
+- created_by และ updated_by (VARCHAR(50)) มี FK ไปยัง users แสดงเป็น relationship documents → users
+- audit_logs แสดงเป็น Future Schema แยกต่างหาก ไม่รวมใน Core Minimal ER Diagram
+- document_attachments ไม่อยู่ใน ER Diagram ใดๆ (ถูกนำออกจาก Minimal Schema)
+
+================================================================================
+9. DOCUMENT_APPROVALS CARDINALITY STATUS
+================================================================================
+
+สถานะปัจจุบัน: PENDING BUSINESS DECISION
+
+ทางเลือกที่ยังคงเปิดอยู่:
+
+| ทางเลือก | รายละเอียด | UNIQUE(document_id) | เหมาะสำหรับ |
+|---------|------------|---------------------|-------------|
+| A. One-to-one | หนึ่ง Document มี Approval Record ปัจจุบันเพียงหนึ่งรายการ เก็บสถานะล่าสุดเท่านั้น | จำเป็น | ระบบง่ายๆ ต้องการสถานะปัจจุบันเท่านั้น |
+| B. One-to-many | หนึ่ง Document มี Approval Records ได้หลายรายการ เก็บประวัติการส่งอนุมัติแต่ละรอบ | ไม่จำเป็น | ระบบที่ต้องการประวัติการอนุมัติ |
+
+ข้อกำหนด:
+- เอาข้อสรุป "แนะนำ One-to-many สำหรับ Demo" ออก เนื่องจากไม่มีหลักฐานรองรับ
+- คงทั้ง One-to-one และ One-to-many เป็นทางเลือกเท่ากัน
+- ระบุผลของ UNIQUE(document_id) ให้ชัดเจน: หากมี UNIQUE จะเก็บได้แค่สถานะล่าสุดต่อ document หนึ่งรายการ
+- ต้องได้รับ Business Decision ก่อนกำหนด Constraint
+- ห้ามเลือก Cardinality แทนผู้ใช้
+
+================================================================================
+10. SINGLE SOURCE OF TRUTH INDEX INVENTORY
+================================================================================
+
+Index Inventory ชุดเดียวที่อ้างอิงร่วมกันโดย Table Definitions, Index Plan และ Schema Summary
+
+กฎหลัก:
+- PostgreSQL PRIMARY KEY สร้าง Index ให้โดยอัตโนมัติ
+- UNIQUE Constraint สร้าง Unique Index ให้โดยอัตโนมัติ (ไม่ต้องสร้าง Explicit Index ซ้ำ)
+- Foreign Key ไม่ได้สร้าง Index ฝั่ง Referencing Column ให้อัตโนมัติใน PostgreSQL
+- ห้ามสร้าง Index ซ้ำโดยไม่มีเหตุผล
+- ทุก Index ต้องมีเหตุผลหรือ Query Use Case
+- ห้ามเพิ่ม Index ทุก Column โดยอัตโนมัติ
+
+--------------------------------------------------------------------------------
+10.1 Primary Key Index (สร้างอัตโนมัติโดย PK)
+--------------------------------------------------------------------------------
+
+| Index | ตาราง | คอลัมน์ | หมายเหตุ |
+|-------|-------|---------|----------|
+| pk_departments | departments | id | Auto-generated by PK |
+| pk_categories | categories | id | Auto-generated by PK |
+| pk_users | users | id | Auto-generated by PK |
+| pk_documents | documents | id | Auto-generated by PK |
+| pk_document_approvals | document_approvals | id | Auto-generated by PK |
+| pk_audit_logs | audit_logs | id | Auto-generated by PK (Future) |
+
+--------------------------------------------------------------------------------
+10.2 Unique Constraint / Unique Index (สร้างอัตโนมัติโดย UNIQUE)
+--------------------------------------------------------------------------------
+
+| Index | ตาราง | คอลัมน์ | สถานะ | หมายเหตุ |
+|-------|-------|---------|--------|----------|
+| uk_departments_legacy_id | departments | legacy_id | VERIFIED | ป้องกัน Legacy ID ซ้ำ |
+| uk_categories_legacy_id | categories | legacy_id | VERIFIED | ป้องกัน Legacy ID ซ้ำ |
+| uk_documents_legacy_id | documents | legacy_id | VERIFIED | ป้องกัน Legacy ID ซ้ำ |
+| uk_documents_token | documents | token | VERIFIED | ตรวจสอบจาก Snapshot แล้ว 16,247 ค่าไม่ซ้ำ ไม่มี NULL |
+| uk_users_username | users | username | Application | ไม่ซ้ำ |
+| uk_users_email | users | email | Application | ไม่ซ้ำ |
+
+หมายเหตุ: uk_documents_token เปลี่ยนสถานะจาก PENDING VERIFICATION (Task 10.9.2) เป็น VERIFIED (Task 10.9.3) เนื่องจากตรวจสอบจาก Snapshot JSONL แล้ว
+
+--------------------------------------------------------------------------------
+10.3 Foreign Key Supporting Index (ต้องสร้างเองใน PostgreSQL)
+--------------------------------------------------------------------------------
+
+| Index | ตาราง | คอลัมน์ | Query Use Case |
+|-------|-------|---------|----------------|
+| idx_users_department_id | users | department_id | FK → departments.id, กรองผู้ใช้ตามส่วนงาน |
+| idx_documents_category_id | documents | category_id | FK → categories.id, กรองเอกสารตามหมวดหมู่ |
+| idx_documents_department_id | documents | department_id | FK → departments.id, กรองเอกสารตามส่วนงาน |
+| idx_documents_created_by | documents | created_by | FK → users.id, ค้นหาเอกสารที่ผู้ใช้สร้าง |
+| idx_documents_updated_by | documents | updated_by | FK → users.id, ค้นหาเอกสารที่ผู้ใช้แก้ไข |
+| idx_document_approvals_document_id | document_approvals | document_id | FK → documents.id, ค้นหาการอนุมัติของเอกสาร |
+| idx_document_approvals_rejected_by | document_approvals | rejected_by | FK → users.id, ค้นหาการอนุมัติที่ผู้ใช้ปฏิเสธ |
+| idx_document_approvals_approved_by | document_approvals | approved_by | FK → users.id, ค้นหาการอนุมัติที่ผู้ใช้อนุมัติ |
+| idx_audit_logs_user_id | audit_logs | user_id | FK → users.id (Future), ค้นหาประวัติของผู้ใช้ |
+
+--------------------------------------------------------------------------------
+10.4 Query/Search Index
+--------------------------------------------------------------------------------
+
+| Index | ตาราง | คอลัมน์ | Query Use Case |
+|-------|-------|---------|----------------|
+| idx_documents_is_published | documents | is_published | กรองเอกสารที่เผยแพร่แล้ว |
+| idx_documents_created_at | documents | created_at | เรียงลำดับและกรองตามวันที่สร้าง |
+| idx_documents_date_file | documents | date_file | กรองตามวันที่เอกสาร |
+| idx_documents_doc_type | documents | doc_type | กรอง file/link |
+| idx_documents_legacy_id | documents | legacy_id | ตรวจสอบ Legacy ID |
+| idx_document_approvals_status | document_approvals | approval_status | กรองสถานะการอนุมัติ |
+| idx_audit_logs_created_at | audit_logs | created_at | เรียงลำดับประวัติ (Future) |
+| idx_audit_logs_action | audit_logs | action | กรองประเภทการกระทำ (Future) |
+
+--------------------------------------------------------------------------------
+10.5 Optional Index (พิจารณาตามความจำเป็น)
+--------------------------------------------------------------------------------
+
+| Index | ตาราง | คอลัมน์ | Query Use Case |
+|-------|-------|---------|----------------|
+| idx_documents_language | documents | language | กรองตามภาษา |
+| idx_documents_is_pinned | documents | is_pinned | กรองเอกสารที่ปักหมุด (ควรพิจารณาเนื่องจากค่า NULL จำนวนมาก) |
+| idx_users_role | users | role | กรองตามบทบาท |
+| idx_users_status | users | status | กรองตามสถานะผู้ใช้ |
+
+--------------------------------------------------------------------------------
+10.6 Index ที่เอาออก (ซ้ำซ้อนหรือไม่จำเป็น)
+--------------------------------------------------------------------------------
+
+| Index ที่เอาออก | ตาราง | สาเหตุ |
+|--------------|-------|--------|
+| idx_document_attachments_document_id | document_attachments | ตารางถูกนำออกจาก Minimal Schema |
+| idx_document_attachments_token | document_attachments | ตารางถูกนำออกจาก Minimal Schema |
+| idx_documents_token (Explicit) | documents | ซ้ำกับ UNIQUE constraint uk_documents_token (PostgreSQL สร้างให้อัตโนมัติ) |
+
+--------------------------------------------------------------------------------
+10.7 Index Consistency Confirmation
+--------------------------------------------------------------------------------
+
+ทุก Index ใน Section 7 (Table Definitions), Section 10 (Index Inventory) และ ER Diagram อ้างอิงชุดเดียวกัน ไม่มี Index ซ้ำระหว่าง UNIQUE Constraint และ Explicit Index ทุก Index มีเหตุผลหรือ Query Use Case รองรับ
+
+================================================================================
+11. CORRECTED MIGRATION SEQUENCE
+================================================================================
+
+| ลำดับ | ขั้นตอน | ตารางที่เกี่ยวข้อง | หมายเหตุ |
+|-------|---------|-------------------|----------|
+| 1 | Create Core Reference Tables | departments, categories | สร้างตารางอ้างอิงก่อน |
+| 2 | Import Categories | categories | 57 รายการจาก tb_files_category |
+| 3 | Import Departments | departments | 54 รายการจาก tb_files_department |
+| 4 | Create / Prepare Application Users | users | สร้างผู้ใช้ Application ใหม่ (ไม่มีใน Legacy snapshot) |
+| 5 | Build Legacy ID → Surrogate ID Mapping | departments, categories | สร้าง mapping table ชั่วคราวสำหรับแปลง Legacy ID |
+| 6 | Import Documents | documents | 16,247 เรคคอร์ดจาก tb_files, ใช้ mapping table สำหรับ category_id/department_id |
+| 7 | Preserve Legacy User IDs | documents | เก็บ legacy_created_by/legacy_updated_by เป็น INTEGER ตามต้นฉบับ สร้าง created_by/updated_by สำหรับ Application Records ใหม่ ห้ามสร้าง User Mapping โดยไม่มีหลักฐาน |
+| 8 | Validate Foreign Keys | documents, departments, categories | ตรวจสอบ category_id/department_id อ้างอิงถูกต้อง |
+| 9 | Validate NULL Preservation | documents | ตรวจสอบค่า NULL ตามเดิม (legacy_pin, date_file, updated_at, is_pinned ฯลฯ) |
+| 10 | Validate Legacy IDs | documents | legacy_id ต้องไม่ซ้ำ ช่วง 19–19,902 |
+| 11 | Validate Token | documents | ตรวจสอบ token ไม่ซ้ำ (VERIFIED แล้วจาก Snapshot) |
+| 12 | Validate Date Conversion | documents | ตรวจสอบ created_at/updated_at/date_file แปลงถูกต้องตาม Date Conversion Policy (Timezone ยัง PENDING) |
+| 13 | Validate Record Counts | documents | ต้องเท่ากับ 16,247 |
+| 14 | Validate Metrics Semantics | documents | download_count = 0 สำหรับ Legacy Records |
+| 15 | Validate Application Defaults | documents | is_pinned = NULL สำหรับ Legacy Records, is_published ตามค่า Legacy |
+
+การเปลี่ยนแปลงจาก Task 10.9.2:
+- ขั้นตอน 7: เปลี่ยนจาก "Resolve Legacy User IDs" เป็น "Preserve Legacy User IDs" เพื่อความถูกต้อง — ไม่ได้จับคู่กับ Application Users แต่เก็บค่า Legacy ตามต้นฉบับเท่านั้น
+- ขั้นตอน 9: เพิ่ม is_pinned เข้าไปในการตรวจสอบ NULL Preservation (Legacy Records ควรมี is_pinned = NULL หากยังไม่มี Mapping Rule)
+- ขั้นตอน 11: Token Validation เปลี่ยนสถานะเป็น VERIFIED แล้ว (ตรวจสอบจาก Snapshot JSONL)
+
+วิธีรักษา Legacy created_by/updated_by โดยไม่ผูกกับ Application Users:
+- เก็บค่าเดิมใน legacy_created_by (INTEGER) และ legacy_updated_by (INTEGER)
+- สร้าง created_by (VARCHAR(50)) และ updated_by (VARCHAR(50)) สำหรับ Application Records ใหม่
+- ห้ามสร้าง FK จาก legacy_created_by/legacy_updated_by ไปยัง users(id)
+- ห้ามสร้าง User Mapping โดยไม่มีหลักฐาน
+
+ข้อห้าม:
+- ห้ามสร้าง SQL หรือ Execute SQL
+- ห้าม Import ข้อมูลจริงใน Task นี้
+- ต้องได้รับอนุญาตจากผู้ใช้โดยตรงก่อน Import
+
+================================================================================
+12. LEGACY FIELD MAPPING VERIFICATION (29 FIELDS)
+================================================================================
+
+ตรวจสอบว่า Legacy 29 ฟิลด์ครบถ้วนและไม่ทำข้อมูลต้นฉบับสูญหาย:
+
+| # | Legacy Field | Target Table | Target Column | Nullable | Mapping Type | Legacy Null Count | Status | หมายเหตุ |
+|---|-------------|--------------|---------------|----------|--------------|-------------------|--------|----------|
+| 1 | id | documents | legacy_id | NO | DIRECT | 0 | VERIFIED | PK เดิม ช่วง 19–19,902 |
+| 2 | note | documents | note | YES | DIRECT | 16,157 (99%) | VERIFIED | |
+| 3 | filename | documents | title | NO | DIRECT | 0 | VERIFIED | |
+| 4 | filename_en | documents | title_en | YES | DIRECT | — | VERIFIED | |
+| 5 | old_filename | documents | old_filename | YES | DIRECT | 143 (1%) | VERIFIED | |
+| 6 | text | documents | description | YES | DIRECT | 9,055 (56%) | VERIFIED | |
+| 7 | text_en | documents | description_en | YES | DIRECT | — | VERIFIED | |
+| 8 | ext | documents | ext | YES | DIRECT | 143 (1%) | VERIFIED | |
+| 9 | size | documents | file_size | YES | DIRECT | 143 (1%) | VERIFIED | UNIT UNKNOWN/UNVERIFIED |
+| 10 | path | documents | relative_path | YES | DIRECT | 143 (1%) | VERIFIED | BLOCKED จนกว่าจะยืนยัน base path |
+| 11 | token | documents | token | NO | DIRECT | 0 | VERIFIED | 50 ตัวอักษร ไม่ซ้ำ ไม่มี NULL |
+| 12 | hit | documents | view_count | NO | DIRECT | 0 | VERIFIED | |
+| 13 | site_id | documents | site_id | NO | DIRECT | 0 | VERIFIED | |
+| 14 | publish | documents | is_published | NO | TRANSFORM | 0 | VERIFIED | 0/1 → boolean |
+| 15 | lang | documents | language | NO | DIRECT | 0 | VERIFIED | *, th, en |
+| 16 | created_by | documents | legacy_created_by | NO | DIRECT | 0 | VERIFIED | เก็บค่า Legacy INTEGER ตามต้นฉบับ |
+| 17 | updated_by | documents | legacy_updated_by | NO | DIRECT | 0 | VERIFIED | เก็บค่า Legacy INTEGER ตามต้นฉบับ |
+| 18 | deleted_at | documents | deleted_at | YES | DIRECT | 16,247 (100%) | VERIFIED | NULL ทั้งหมดใน snapshot |
+| 19 | created_at | documents | created_at | NO | TRANSFORM | 0 | PENDING | ASP.NET \/Date()\/ → TIMESTAMPTZ Timezone ยัง PENDING |
+| 20 | updated_at | documents | updated_at | YES | TRANSFORM | 9,953 (61%) | PENDING | คง NULL ถ้าไม่มีค่า Timezone ยัง PENDING |
+| 21 | category_id | documents | category_id | NO | TRANSFORM | 0 | VERIFIED | แปลง Legacy ID → Surrogate ID ระหว่าง Import |
+| 22 | source | documents | source | YES | UNKNOWN | 0 | UNKNOWN | ความหมายไม่ชัดเจน เก็บรักษาตามเดิม |
+| 23 | type | documents | doc_type | NO | TRANSFORM | 0 | VERIFIED | file/link ไม่มี "both" |
+| 24 | publish_start | documents | publish_start | YES | UNKNOWN | — | UNKNOWN | 候选 mapping กับ period_start ห้ามแมปอัตโนมัติ |
+| 25 | number_new | documents | number_new | YES | DIRECT | — | VERIFIED | |
+| 26 | department_id | documents | department_id | YES | TRANSFORM | 7,655 (47%) | VERIFIED | แปลง Legacy ID → Surrogate ID ระหว่าง Import |
+| 27 | number_file | documents | number_file | YES | DIRECT | 5,080 (31%) | VERIFIED | เก็บไว้อ้างอิง |
+| 28 | date_file | documents | date_file | YES | TRANSFORM | 4,074 (25%) | PENDING | ASP.NET \/Date()\/ → DATE Timezone ยัง PENDING |
+| 29 | pin | documents | legacy_pin | YES | DIRECT | 522 (3%) | VERIFIED | เก็บค่า Legacy INTEGER ตามต้นฉบับ NULL ได้ |
+| — | pin (Application Default) | documents | is_pinned | YES | DEFAULT NULL | — | CORRECTED | Legacy Records = NULL (ไม่มี Mapping Rule) Application Records ตั้งค่าโดยชัดเจน |
+
+ฟิลด์ที่ไม่มี Frontend Target โดยตรง (ทั้งหมดเก็บรักษาไว้ ไม่ทิ้ง):
+- ext → documents.ext — ไม่ทิ้ง
+- path → documents.relative_path — ไม่ทิ้ง BLOCKED จนกว่าจะยืนยัน base path
+- token → documents.token — ไม่ทิ้ง VERIFIED ว่าไม่ซ้ำ ไม่มี NULL
+- site_id → documents.site_id — ไม่ทิ้ง
+- source → documents.source — ไม่ทิ้ง UNKNOWN ความหมาย
+- number_new → documents.number_new — ไม่ทิ้ง
+- number_file → documents.number_file — ไม่ทิ้ง เก็บไว้อ้างอิง
+- text_en → documents.description_en — ไม่ทิ้ง
+- filename_en → documents.title_en — ไม่ทิ้ง
+
+สรุป: Legacy 29 ฟิลด์ครบถ้วน ไม่มีฟิลด์ใดถูกทิ้งโดยไม่มีเหตุผล ฟิลด์ที่มีสถานะ UNKNOWN (source, publish_start) หรือ PENDING (created_at, updated_at, date_file) ถูกระบุอย่างชัดเจน ไม่ได้เปลี่ยนจาก UNKNOWN เป็น CONFIRMED โดยไม่มีหลักฐาน
+
+================================================================================
+13. CORRECTED SCHEMA CONSISTENCY CHECKLIST
+================================================================================
+
+ตรวจ Checklist ใหม่ทั้งหมด ห้ามกำหนด PASS ล่วงหน้า:
+
+| # | ตรวจสอบ | สถานะ | เหตุผล |
+|---|---------|-------|--------|
+| 1 | Table List — departments, categories, users, documents (Core), document_approvals (Optional), audit_logs (Future) | CORRECTED | ชัดเจน แยกตาม Classification |
+| 2 | Column Definitions — ชื่อและ Data Type ตรงกันทุกตาราง | CORRECTED | ตรวจสอบแล้ว |
+| 3 | Nullable — is_pinned เปลี่ยนเป็น NULL DEFAULT NULL สำหรับ Legacy | CORRECTED | ไม่บังคับ FALSE ให้ Legacy Records |
+| 4 | Defaults — download_count DEFAULT 0, is_pinned DEFAULT NULL | CORRECTED | download_count เป็น Application Metric ใหม่ is_pinned ไม่สมมติค่าสำหรับ Legacy |
+| 5 | PK — ทุกตารางมี id เป็น PK | CORRECTED | |
+| 6 | FK — ทั้ง 9 ตัวถูกต้อง legacy_created_by/updated_by ไม่มี FK ไปยัง users | CORRECTED | ตรวจสอบแล้ว |
+| 7 | UNIQUE — departments.legacy_id, categories.legacy_id, documents.legacy_id, documents.token (VERIFIED), users.username, users.email | CORRECTED | documents.token VERIFIED จาก Snapshot |
+| 8 | Index Plan — Single Source of Truth ไม่มี Index ซ้ำกับ UNIQUE | CORRECTED | เอา idx_documents_token (Explicit) ออก แยก FK Supporting Index |
+| 9 | ER Diagram — แยก 3 ชุด (Core/Optional/Future) สอดคล้องกับ Table Definitions | CORRECTED | legacy_created_by/updated_by ไม่มี relationship ไปยัง users |
+| 10 | Legacy Field Mapping 29 Fields — ครบถ้วน ไม่ทิ้งฟิลด์ใด | CORRECTED | ตรวจสอบแล้ว |
+| 11 | Date Conversion Policy — แยก Target Data Type จาก Conversion Status | CORRECTED | Timezone ยัง PENDING ไม่ระบุว่า Converted แล้ว |
+| 12 | Migration Sequence — Preserve Legacy User IDs (ไม่ใช่ Resolve) | CORRECTED | เปลี่ยนคำศัพท์ให้ถูกต้อง |
+| 13 | document_approvals Cardinality — PENDING BUSINESS DECISION | PENDING BUSINESS DECISION | ไม่แนะนำ One-to-many สำหรับ Demo |
+| 14 | Core / Optional / Future Classification — ชัดเจน | CORRECTED | document_attachments ไม่อยู่ใน Core Minimal |
+| 15 | departments.name Source = Legacy tb_files_department.title | VERIFIED | ยืนยันจาก department_lookup.txt |
+| 16 | Token Uniqueness — VERIFIED จาก Snapshot JSONL | VERIFIED | 16,247 ค่าไม่ซ้ำ ไม่มี NULL |
+
+รายการที่ยังไม่ผ่าน (FAIL หรือ PENDING):
+- Date Conversion Timezone: PENDING VERIFICATION
+- document_approvals Cardinality: PENDING BUSINESS DECISION
+- File Storage Base Path: UNKNOWN
+- Category Mapping 57 → 4: PENDING BUSINESS DECISION
+
+================================================================================
+14. REMAINING UNKNOWN / PENDING DECISIONS
+================================================================================
+
+| # | ประเด็น | สถานะ | ผู้ตัดสินใจ | หลักฐานที่ต้องการเพิ่มเติม |
+|---|---------|--------|------------|------------------------|
+| 1 | Date Conversion Timezone (UTC หรือ Asia-Bangkok) | PENDING VERIFICATION | ทีมพัฒนา / ผู้ใช้ | เอกสารยืนยัน Timezone ของ Legacy SQL Server |
+| 2 | document_approvals Cardinality (One-to-one หรือ One-to-many) | PENDING BUSINESS DECISION | ทีมธุรกิจ / ผู้ใช้ | ความต้องการทางธุรกิจเกี่ยวกับประวัติการอนุมัติ |
+| 3 | File Storage Base Path | UNKNOWN | ผู้ใช้ | การยืนยัน Path จริงของ File Server |
+| 4 | Category Mapping 57 → 4 | PENDING BUSINESS DECISION | ทีมผู้ดูแลระบบเดิม | กฎการแปลง 57 หมวดหมู่เป็น 4 หมวด |
+| 5 | source field ความหมาย | UNKNOWN | ทีมผู้ดูแลระบบเดิม | คำอธิบายความหมายของ source field ใน Legacy |
+| 6 | publish_start mapping | UNKNOWN | ทีมผู้ดูแลระบบเดิม | ยืนยันว่าแมปกับ period_start หรือไม่ |
+| 7 | File Upload Contract (multipart vs Base64) | UNKNOWN | ทีมพัฒนา | ยืนยันรูปแบบการอัปโหลดไฟล์ |
+| 8 | Authentication กลไก (JWT หรือ SSO) | UNKNOWN | ผู้ใช้ | เอกสารการออกแบบระบบ Auth |
+| 9 | GET /documents/{id} และ PUT /documents/{id} ใน API หรือไม่ | UNKNOWN | ผู้ใช้ / ทีมพัฒนา | ยืนยัน Endpoint ที่ต้องการจริง |
+| 10 | document_attachments จะสร้างเป็นตารางแยกหรือไม่ | UNKNOWN | ทีมออกแบบระบบ | ความจำเป็นในการแยกตารางไฟล์แนบ |
+
+================================================================================
+15. RECOMMENDATION AND NEXT STEPS
+================================================================================
+
+15.1 Recommendation:
+
+1. ใช้ Minimal Practical Schema ตามรายงานนี้ (ตาราง departments, categories, users, documents เป็นหลัก; document_approvals เป็น Optional; audit_logs เป็น Future)
+2. เก็บ Legacy 29 ฟิลด์ครบถ้วนในตาราง documents ห้ามทิ้งข้อมูล
+3. แยก Legacy created_by/updated_by (INTEGER) ออกจาก Application created_by/updated_by (VARCHAR(50) FK)
+4. แก้ไข documents.category_id/department_id ให้แปลง Legacy ID → Surrogate ID ระหว่าง Import (ใช้ mapping table ชั่วคราว)
+5. เอา document_attachments ออกจาก Minimal Schema (รวมฟิลด์ไฟล์ใน documents)
+6. documents.is_pinned เปลี่ยนเป็น BOOLEAN NULL DEFAULT NULL; Legacy Records = NULL Application Records ตั้งค่าโดยชัดเจนในระดับ Application
+7. documents.token UNIQUE Constraint: VERIFIED จาก Snapshot สามารถใช้งานได้แต่ยังต้องรอผู้ใช้อนุมัติ Schema
+8. document_approvals.document_id Cardinality: PENDING BUSINESS DECISION
+9. audit_logs เป็น Future Enhancement (ไม่มี relationship กับ documents)
+10. รักษาค่า NULL ตามต้นฉบับ (legacy_pin, date_file, updated_at, department_id, is_pinned) ห้ามสร้างข้อมูลปลอม
+11. ระบุ file_size หน่วยเป็น UNKNOWN/UNVERIFIED จนกว่าจะมีหลักฐาน
+12. download_count เป็น Application Metric ใหม่ (DEFAULT 0 เริ่มนับหลังเปิดระบบใหม่)
+13. Date Conversion Policy: ระบุเป็น PENDING VERIFICATION สำหรับ Timezone ห้ามระบุว่า Converted แล้ว
+14. File Storage Design รอผู้ใช้ตัดสินใจ (CONFLICT) ก่อนดำเนินการต่อ
+15. Category Mapping 57 → 4 รอการอนุมัติจากทีมผู้ดูแลระบบเดิม
+
+15.2 Next Steps:
+
+| ลำดับ | ขั้นตอน | เงื่อนไข |
+|-------|---------|----------|
+| 1 | User Review / Approval Schema Audit | ผู้ใช้ตรวจสอบและอนุมัติร่างสคีปที่ตรวจสอบความสอดคล้องแล้ว |
+| 2 | Date Conversion Timezone Verification | ยืนยัน Timezone ของ Legacy ก่อน Implement Conversion |
+| 3 | document_approvals Cardinality Decision | ทีมธุรกิจตัดสินใจ One-to-one หรือ One-to-many |
+| 4 | PostgreSQL Schema Design (ยืนยัน) | หลัง Gate 1 (Data Mapping) และ Gate 2 (Default Rules) อนุมัติ |
+| 5 | Schema Review | ตรวจสอบ PK, FK, Indexes, Constraints, Data Types |
+| 6 | Migration Plan Review | ตรวจสอบแผนย้ายข้อมูลจาก Legacy รวมทั้ง Legacy ID → Surrogate ID mapping |
+| 7 | User Authorization | ผู้ใช้อนุมัติ Schema และ Migration Plan (Gate 3) |
+| 8 | Create PostgreSQL Schema | หลังได้รับคำสั่งโดยตรงจากผู้ใช้ |
+| 9 | Schema Verification | ยืนยันว่าสคีปที่สร้างตรงกับที่ออกแบบ |
+| 10 | Import Data | หลังได้รับอนุญาตจากผู้ใช้โดยตรง |
+
+================================================================================
+16. STRICT SAFETY CONFIRMATION
+================================================================================
+
+READ-ONLY FINAL DESIGN AUDIT ONLY — ตามที่ Task 10.9.3 Section 5 กำหนด
+
+ข้อห้ามทั้งหมด (ยืนยันว่าไม่ได้กระทำ):
+
+[x] ห้ามสร้างฐานข้อมูล — ไม่ได้สร้าง
+[x] ห้ามสร้าง PostgreSQL Schema — ไม่ได้สร้าง
+[x] ห้าม Execute SQL — ไม่ได้ Execute
+[x] ห้าม Import ข้อมูล — ไม่ได้ Import
+[x] ห้ามแก้ไข Source Code (server.js, src/app.js, src/config/database.js, src/routes/, src/controllers/) — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข Frontend — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข Legacy Data — ไม่ได้แก้ไข
+[x] ห้ามเชื่อมต่อ Legacy SQL Server — ไม่ได้เชื่อมต่อ
+[x] ห้ามเข้าถึง Legacy File Server — ไม่ได้เข้าถึง
+[x] ห้ามเปิดหรืออ่านไฟล์ .env — ไม่ได้เปิด
+[x] ห้าม Start / Restart Service — ไม่ได้เริ่มหรือรีสตาร์ท
+[x] ห้ามติดตั้ง Package — ไม่ได้ติดตั้ง
+[x] ห้ามสร้าง Helper Script (.py, .js, .ps1 หรือสคริปต์ช่วยประมวลผลใด ๆ) — ไม่ได้สร้าง
+[x] ห้ามสร้างไฟล์ชั่วคราว — ไม่ได้สร้าง
+[x] ห้ามแก้ไขรายงานเก่า (Report/05, 07, 09.1, 10.4, 10.6, 10.7, 10.8, 10.9, 10.9.1, 10.9.2) — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข report.txt — ไม่ได้แก้ไข
+[x] ห้าม Append report.txt — ไม่ได้ Append
+[x] สร้างรายงานใหม่เพียงไฟล์เดียว: Report/10.9.3-postgresql-schema-design-consistency-final-audit.txt — สร้างแล้ว
+[x] ตรวจสอบเลขลำดับก่อนสร้าง: ไม่มีไฟล์ 10.9.3* อยู่ก่อนหน้า (ยืนยันแล้ว) — ตรวจสอบแล้ว
+[x] ห้าม Overwrite รายงานเดิม — ไม่ได้ Overwrite
+[x] รายงานนี้เป็นเอกสารตรวจสอบออกแบบอ่านอย่างเดียว (Read-Only Final Design Audit) — ยืนยัน
+[x] ห้ามอ้างว่าผู้ใช้อนุมัติ Schema แล้ว — รายงานนี้เป็นเพียงร่างเสนอที่ตรวจสอบแล้ว (Proposed Design Audit)
+
+การอ่านไฟล์ Snapshot JSONL:
+[x] อ่านเฉพาะเพื่อยืนยัน Token Statistics (จำนวน Records, Token NULL, Empty, Unique, Duplicate, Min/Max Length) — ทำแล้ว
+[x] ห้ามแสดงค่า Token จริงแม้แต่ตัวอย่างเดียว — ไม่ได้แสดง
+[x] ห้ามแสดง URL ที่มี Token — ไม่ได้แสดง
+[x] ห้ามสร้าง Helper Script หรือไฟล์ชั่วคราวสำหรับการตรวจสอบ — ไม่ได้สร้าง ใช้คำสั่ง PowerShell แบบ inline เท่านั้น
+
+สถานะสุดท้ายของรายงานนี้:
+- งานนี้เป็น Read-only Final Design Audit: ✅
+- ไม่ได้สร้าง Database หรือ Schema: ✅
+- ไม่ได้ Execute SQL: ✅
+- ไม่ได้ Import ข้อมูล: ✅
+- ไม่ได้แก้ไข Source Code หรือ Frontend: ✅
+- ไม่ได้เชื่อมต่อ Legacy SQL Server หรือ File Server: ✅
+- ไม่ได้เปิด .env: ✅
+- ยังไม่ได้รับอนุมัติ Schema จากผู้ใช้: ✅
+- ประเด็นที่ยัง UNKNOWN/PENDING แสดงอย่างชัดเจน: ✅
+
+สถานะที่อนุญาต: CORRECTED / VERIFIED / PENDING VERIFICATION / PENDING BUSINESS DECISION / UNKNOWN / FAIL / NOT IN SCOPE
+
+================================================================================
+สิ้นสุดรายงาน Task 10.9.3 — PostgreSQL Schema Design Consistency Final Audit
+================================================================================

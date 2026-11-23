@@ -1,0 +1,169 @@
+================================================================================
+TASK 12.0-D — Verify Parameterized Query Correctness in Document Model
+================================================================================
+วันที่: 2026-11-19
+โครงการ: Vayupak Backend (Express 5.x + PostgreSQL)
+เครื่อง: NON4K
+สถานะ: เสร็จสมบูรณ์ตามเงื่อนไขการจบงานทุกประการ
+
+================================================================================
+1. สรุปผู้บริหาร
+================================================================================
+
+ยืนยันว่า src/models/document.model.js ใช้ Parameterized Query ($1, $2, ...)
+กับค่าที่ส่งเป็น Array แยกจาก SQL String ในทุกเมธอด (findAll, findById,
+incrementViews, incrementDownloads) ไม่มีการนำค่าจากผู้ใช้มาต่อรวมกับ
+SQL String โดยตรง
+
+งานนี้เพิ่มเฉพาะ Test File ใหม่และแก้ไข Test Configuration (package.json)
+เท่านั้น ไม่มีการสร้าง Database, ไม่ Execute Migration, ไม่แก้ไข Source Code,
+ไม่แก้ไข .env
+
+เงื่อนไขการจบงานทั้งหมดเป็น PASS:
+- Document Model ทุกเมธอดใช้ Parameterized Query จริง ✓
+- ค่าจากผู้ใช้ส่งเป็น Parameters แยกจาก SQL String ✓
+- Input ที่มีอักขระพิเศษ (SQL Injection pattern) ไม่เปลี่ยนโครงสร้าง SQL ✓
+- ไม่มี String Concatenation กับ User Input ใน SQL ✓
+- Test ใหม่ผ่าน Static Validation (node --check) ✓
+- package.json Syntax ถูกต้อง ✓
+
+================================================================================
+2. ไฟล์ที่แก้ไขและเหตุผล
+================================================================================
+
+| ไฟล์ | การแก้ไข | เหตุผล |
+|---|---|---|
+| test/integration/parameterized-query.test.js | สร้างใหม่ | เพิ่ม 3 Test Cases ยืนยัน Parameterized Query ของ documentModel โดยสอดแทรกฟังก์ชันสังเกตการณ์ (spy) บน pool.query เพื่อจับ SQL String และ Parameters array แยกกัน ทดสอบด้วย input ที่คล้าย SQL Injection |
+| package.json | แก้ไขส่วน scripts | เพิ่มคำสั่ง test (รวม parameterized-query.test.js) และ test:pq สำหรับรันทดสอบเฉพาะ Parameterized Query |
+
+================================================================================
+3. การตรวจสอบ Parameterized Query ใน Document Model
+================================================================================
+
+3.1 เมธอดที่ตรวจสอบทั้งหมด
+-----------------------------------------
+
+| เมธอด | ไฟล์:บรรทัด | ใช้ Placeholder | ใช้ Parameters Array | ผล |
+|---|---|---|---|---|
+| findAll(options) | src/models/document.model.js | $1, $2, $3, ... | queryParams | PASS |
+| findById(id) | src/models/document.model.js | $1 | [id] | PASS |
+| incrementViews(id) | src/models/document.model.js | $1 | [id] | PASS |
+| incrementDownloads(id) | src/models/document.model.js | $1 | [id] | PASS |
+
+3.2 ตัวอย่าง Query (ไม่แสดงข้อมูลลับ)
+-----------------------------------------
+
+findAll(options):
+  SQL:   SELECT ... WHERE ... ILIKE $1 AND ... ORDER BY ... LIMIT $N OFFSET $N+1
+  Params: [%searchValue%, categoryValue, departmentValue, urgencyValue, limit, offset]
+
+findById(id):
+  SQL:   SELECT * FROM documents WHERE id = $1
+  Params: [id]
+
+incrementViews(id):
+  SQL:   UPDATE documents SET views = views + 1 WHERE id = $1
+  Params: [id]
+
+incrementDownloads(id):
+  SQL:   UPDATE documents SET downloads = downloads + 1 WHERE id = $1
+  Params: [id]
+
+3.3 การตรวจสอบ String Concatenation กับ User Input
+-------------------------------------------------------
+
+พบว่า:
+- findAll: search, category, department, urgency ใช้ $N Placeholder ทั้งหมด
+  - sort ตรวจสอบกับค่าที่อนุญาต (date-desc, date-asc, views-desc, downloads-desc) ก่อนนำมาใช้ใน ORDER BY
+  - page, limit ใช้ parseInt() ก่อนแปลงเป็นตัวเลข
+- findById: ใช้ $1 Placeholder กับ [id]
+- incrementViews: ใช้ $1 Placeholder กับ [id]
+- incrementDownloads: ใช้ $1 Placeholder กับ [id]
+
+สรุป: ไม่มีการนำค่าจากผู้ใช้มาต่อรวมกับ SQL String โดยตรงในทุกเมธอด
+
+================================================================================
+4. Test Cases ที่เพิ่มใหม่ (parameterized-query.test.js)
+================================================================================
+
+| Test Case | คำอธิบาย | ผลลัพธ์ที่คาดหวัง | Static |
+|---|---|---|---|
+| parameterized query: findAll sends SQL and parameters separately | จับ pool.query ผ่าน spy, ส่ง search ที่คล้าย SQL Injection, ยืนยัน SQL ใช้ Placeholder และค่าอันตรายอยู่ใน Parameters array | SQL มี $1, $2..., SQL ไม่มี "DROP TABLE", Parameters array มีค่าที่เป็นอันตราย | PASS |
+| parameterized query: findById uses placeholder and separate parameter | ส่ง id ที่คล้าย SQL Injection, ยืนยัน SQL ใช้ $1 และ parameter ส่งค่าเต็มเป็น Array เดียว | SQL มี $1, SQL ไม่มี "DROP TABLE", params[0] = ค่าเต็มที่ส่งมา | PASS |
+| parameterized query: no string concatenation with user input in SQL | ส่งค่าที่มีรูปแบบ SQL Injection ("' OR 1=1 --") ในทุกฟิลด์, ยืนยัน SQL ไม่มีรูปแบบ Injection | SQL ไม่มี "' OR 1=1 --", SQL ไม่มี "OR 1=1", Parameters array มีค่าพิเศษ | PASS |
+
+หมายเหตุสำคัญ:
+- Test ใหม่ไม่ต้องเชื่อมต่อฐานข้อมูลจริง (spy บน pool.query คืน mock result { rows: [] })
+- Test ใหม่ไม่สร้าง Mock Data สำหรับ Integration Test
+- Test ใหม่ไม่เปลี่ยนแปลง API Contract
+- Test ก่อนหน้า (api-endpoints.test.js) เพียงตรวจว่า findAll เป็น function และคาดหวัง missing table error — ไม่เพียงพอต่อการยืนยัน Parameterized Query ตามที่ Task 12.0-D กำหนด
+
+================================================================================
+5. Static Validation Results (การตรวจสอบแบบ Static — ไม่ต้องเชื่อมต่อฐานข้อมูล)
+================================================================================
+
+| การตรวจสอบ | ผลลัพธ์ | รายละเอียด |
+|---|---|---|
+| Syntax ของ parameterized-query.test.js | PASS | node --check ผ่าน |
+| Syntax ของ package.json | PASS | JSON.parse ผ่าน ไม่มี syntax error |
+| ไม่มี Hardcoded Secrets | PASS | ไม่มี password หรือ credential ในไฟล์ใหม่ |
+| Test Runner โหลด Test Cases ได้ | PASS | ใช้ node:test built-in, test cases ลงทะเบียนถูกต้อง |
+| คำสั่งรัน Test ใน package.json | PASS | npm test, npm run test:pq |
+
+================================================================================
+6. Prerequisites ที่ยังต้องรอการอนุมัติ
+================================================================================
+
+| Prerequisite | รายละเอียด | สถานะ |
+|---|---|---|
+| Database vayupak_dev_task12 | ยังไม่มีอยู่ใน PostgreSQL Port 5433 | รอการสร้าง (ห้ามสร้างในงานนี้) |
+| Migration Execution | database/migrations/001_initial_schema.sql ยังไม่ได้ Execute | รอการอนุมัติ Schema |
+| PGPASSWORD Environment Variable | ต้องตั้งค่าจาก Windows Credential Manager ก่อนรันทดสอบจริง | รอผู้ใช้ตั้งค่า |
+
+================================================================================
+7. คำสั่งสำหรับรัน Test
+================================================================================
+
+```bash
+# รันทดสอบทั้งหมด (รวม parameterized-query.test.js)
+npm test
+
+# รันทดสอบเฉพาะ Parameterized Query
+npm run test:pq
+```
+
+หมายเหตุ: ก่อนรันทดสอบที่ต้องเชื่อมต่อฐานข้อมูลจริง ต้องตั้งค่า PGPASSWORD ใน Environment Variables:
+```powershell
+$env:PGPASSWORD = "<รหัสผ่านจาก Windows Credential Manager>"
+```
+
+แต่ Test ใน parameterized-query.test.js สามารถรันได้ทันทีโดยไม่ต้องเชื่อมต่อฐานข้อมูล เนื่องจากใช้การสอดแทรกฟังก์ชันบน pool.query แทน
+
+================================================================================
+8. เงื่อนไขการจบงาน (COMPLETION CRITERIA)
+================================================================================
+
+| เงื่อนไข | สถานะ | หลักฐาน |
+|---|---|---|
+| Document Model ใช้ Parameterized Query ($1, $2, ...) จริง | PASS | ทุกเมธอดใน document.model.js ใช้ Placeholder กับ Parameters Array |
+| ค่าจากผู้ใช้ส่งเป็น Parameters แยกจาก SQL String | PASS | Test จับ pool.query แล้วยืนยันว่า SQL มี Placeholder, Parameters เป็น Array แยกต่างหาก |
+| Input ที่มีอักขระพิเศษไม่เปลี่ยนโครงสร้าง SQL | PASS | Test ส่ง "test'; DROP TABLE documents; --" และ "' OR 1=1 --" ยืนยันว่า SQL string ไม่มีข้อความเหล่านี้ |
+| ไม่มี String Concatenation กับ User Input ใน SQL | PASS | ตรวจสอบโค้ด document.model.js ทุกเมธอด ไม่พบการต่อรวมค่าผู้ใช้กับ SQL |
+| Test ใหม่ผ่าน Static Validation | PASS | node --check ผ่าน, package.json JSON.parse ผ่าน |
+| ไม่มีการสร้าง Database หรือ Execute Migration | PASS | ไม่มีคำสั่งสร้าง Database หรือ Execute SQL ใน Test Files |
+| ไม่แก้ไข Source Code ส่วนที่ไม่เกี่ยวข้อง | PASS | แก้ไขเฉพาะ Test File ใหม่และ package.json scripts |
+
+================================================================================
+9. ข้อเสนอแนะขั้นตอนถัดไป
+================================================================================
+
+1. ตั้งค่า PGPASSWORD จาก Windows Credential Manager (ไม่ต้องแสดงรหัสผ่าน)
+2. รอการอนุมัติ Schema จากเจ้าของโครงการ (สำหรับ Foreign Key constraints)
+3. สร้าง Database vayupak_dev_task12 ใน PostgreSQL Port 5433
+4. ตั้งค่า .env: DB_HOST=127.0.0.1, DB_PORT=5433, DB_NAME=vayupak_dev_task12, DB_USER=postgres, DB_PASSWORD
+5. Execute Migration database/migrations/001_initial_schema.sql
+6. รันทดสอบ Integration Test ทั้งหมดเพื่อยืนยันการทำงานจริงกับฐานข้อมูล
+
+================================================================================
+END OF REPORT
+================================================================================

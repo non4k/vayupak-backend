@@ -1,0 +1,184 @@
+================================================================================
+84C1 — Vayupak Task 84C1: Correct Frontend Docker Ignore Exception and Verify Migration Path
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 84C1 — Correct Frontend Docker Ignore Exception and Verify Migration Path
+Report number: 84C1 (follow-up to Reports 82, 82A, 82B, 83, 83A, 84, 84A, 84B, 84C)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: TARGETED CONFIGURATION CORRECTION — IGNORE FILES ONLY
+Report directory: C:\dev\vayupak-backend\Report
+
+================================================================================
+1. Workspace / Branch
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Working directory | PASS | C:\dev\ministry-monorepo |
+| Git branch | PASS | feature/vayupak-monorepo |
+| Build context | PASS | `.` (monorepo root) per docker-compose.yml lines 40-41, 81-82 |
+
+================================================================================
+2. Correction Made — Frontend Docker Ignore Negation
+================================================================================
+
+File edited: frontend/Dockerfile.dockerignore
+
+| Check | Before | After |
+|-------|--------|-------|
+| Line 22 pattern | frontend/docker/ | frontend/docker/* |
+| Line 23 exception | !frontend/docker/apache-vhost.conf | !frontend/docker/apache-vhost.conf (unchanged) |
+
+Root cause: Docker .dockerignore negation cannot re-include files inside an
+excluded directory. `frontend/docker/` excludes the entire directory tree, so
+the negation `!frontend/docker/apache-vhost.conf` had no effect — apache-vhost.conf
+was still excluded from the frontend build context and therefore missing from
+the image at runtime (frontend/Dockerfile line 42 copies it to
+/etc/apache2/sites-available/000-default.conf).
+
+Fix: Changed `frontend/docker/` to `frontend/docker/*`, which excludes the
+contents of the docker/ directory while leaving the directory itself matchable,
+so the negation `!frontend/docker/apache-vhost.conf` now takes effect and
+apache-vhost.conf is preserved in the frontend build context.
+
+Effective frontend ignore rules after correction:
+| Pattern | Purpose |
+|---------|---------|
+| frontend/.env | Ignore environment file with potential credentials |
+| frontend/.env.* | Ignore all .env.* variant files |
+| frontend/node_modules/ | Ignore Node.js dependencies (if any) |
+| frontend/.git/ | Ignore git metadata within frontend |
+| frontend/into.mp4 | Unnecessary media file (~30 MB bloat) |
+| frontend/BACKEND_HANDOFF.txt | Development handoff doc, not needed at runtime |
+| frontend/BACKEND_HANDOFF_REVIEW.txt | Development handoff review doc, not needed at runtime |
+| frontend/README.md | Documentation, not needed at runtime |
+| frontend/Dockerfile | Dockerfile itself, not needed in web root |
+| frontend/docker/* | Exclude docker/ contents |
+| !frontend/docker/apache-vhost.conf | EXCEPTION: apache-vhost.conf preserved for frontend/Dockerfile COPY |
+
+Preserved (NOT ignored): frontend/index.html/index.php, admin.*, director.*,
+superadmin.*, frontend/assets/, frontend/img/, frontend/docker/apache-vhost.conf.
+
+================================================================================
+3. Migration File Path Verification
+================================================================================
+
+| Path | Exists? | Notes |
+|------|---------|-------|
+| backend/database/migrations/001_initial_schema.sql | YES | 197,609 bytes, dated 2026-11-19; referenced by server.js applyMigration() via path.join(__dirname, "database/migrations/001_initial_schema.sql") |
+| backend/src/database/migrations/001_initial_schema.sql | NO | Does not exist; not the migration path used by server.js |
+
+Conclusion: The migration file used by the backend at runtime is
+backend/database/migrations/001_initial_schema.sql and it exists. The alternate
+path backend/src/database/migrations/001_initial_schema.sql does not exist and
+is not referenced by the application. No migration-path correction was required
+in source code; verification only.
+
+================================================================================
+4. Migration Preservation Confirmation
+================================================================================
+
+File reviewed: backend/Dockerfile.dockerignore (no changes required)
+
+The backend ignore rules contain NO `.sql` patterns, so the migration SQL is
+preserved in the backend image:
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| backend/database/migrations/001_initial_schema.sql not ignored | PASS | No pattern in backend/Dockerfile.dockerignore matches *.sql or the migration path |
+| Backend runtime files not ignored | PASS | backend/server.js, backend/import-snapshot.js preserved |
+
+Preserved backend files (not ignored): backend/package.json,
+backend/package-lock.json, backend/server.js, backend/src/**,
+backend/database/migrations/001_initial_schema.sql,
+backend/import-snapshot.js.
+
+Ignored backend files: backend/.env, backend/.env.*,
+backend/node_modules/, backend/**/node_modules/, backend/storage/,
+backend/**/storage/, backend/Report/, backend/**/Report/, backend/test/,
+backend/**/test/, backend/**/*.log, backend/**/*.md, backend/.git/.
+
+================================================================================
+5. Git Status
+================================================================================
+
+| Check | Result |
+|-------|--------|
+| Branch | feature/vayupak-monorepo (unchanged) |
+| Tracked files modified | None |
+| Untracked directories | .env.example, DEPLOYMENT.md, backend/, docker-compose.import.yml, docker-compose.yml, frontend/ (pre-existing from Tasks 78-82) |
+| Change introduced by this task | frontend/Dockerfile.dockerignore edited (line 22: frontend/docker/ → frontend/docker/*) — inside already-untracked frontend/ directory |
+| Existing files modified | None |
+| Existing .dockerignore modified | No — backend/.dockerignore preserved unchanged |
+| Commit / Push | None (per stop condition) |
+
+Only one file was changed: frontend/Dockerfile.dockerignore. No existing files
+were modified, deleted, or moved.
+
+================================================================================
+6. Safety Confirmation
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| No Dockerfile modified | CONFIRMED | backend/Dockerfile and frontend/Dockerfile unchanged |
+| No docker-compose.yml modified | CONFIRMED | Unchanged |
+| No application source modified | CONFIRMED | All .js, .php, .html, .sql files unchanged |
+| No .env or credential modified | CONFIRMED | Unchanged |
+| No file deleted or moved | CONFIRMED | No remove/move operations |
+| No image build performed | CONFIRMED | Per Task 84C1 scope — verification only |
+| No image pull performed | CONFIRMED | No pull |
+| No container start/stop | CONFIRMED | No docker run / docker compose run |
+| No migration/import | CONFIRMED | No database migration run |
+| No database connection | CONFIRMED | No database connection |
+| No storage/snapshot access | CONFIRMED | No storage/snapshot access |
+| No commit or push | CONFIRMED | Per Task 84C1 stop condition |
+| No security bypass | CONFIRMED | No credential/helper changes |
+
+================================================================================
+7. Files Changed
+================================================================================
+
+| File | Action | Reason |
+|------|--------|--------|
+| frontend/Dockerfile.dockerignore | Edited | Corrected frontend/docker/ → frontend/docker/* so negation exception works |
+| backend/Dockerfile.dockerignore | Unchanged | No changes needed — no .sql patterns, migration preserved |
+
+No other files were created, modified, or deleted.
+
+================================================================================
+8. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+Task 84C1 completed successfully:
+
+1. Frontend ignore negation corrected: frontend/docker/ → frontend/docker/*
+   with !frontend/docker/apache-vhost.conf now effective, preserving the file
+   required by frontend/Dockerfile line 42.
+2. Migration file path verified: backend/database/migrations/001_initial_schema.sql
+   exists and is the path used by server.js; backend/src/database/migrations/
+   does not exist and is not referenced.
+3. Migration preservation confirmed: backend/Dockerfile.dockerignore contains no
+   .sql patterns, so the migration SQL is preserved in the backend image.
+4. Git integrity verified: branch unchanged, only one file changed inside an
+   already-untracked directory, no existing files modified, no commit/push.
+5. All safety restrictions honored: no Dockerfile/source/.env changes, no
+   build/pull/container/database/storage operations, no commit/push.
+
+Pre-existing note: backend/.dockerignore (10 patterns) remains dead/unused
+because Docker resolves .dockerignore against the build context root, not the
+Dockerfile directory. This is a pre-existing condition from Tasks 78-82B and was
+not modified in this task. No root .dockerignore was created per Task 84C
+Section 6.
+
+No images were built. No commit or push was performed. Stopping per Task 84C1
+stop condition — do not start Task 84D.
+
+================================================================================
+END OF REPORT 84C1
+================================================================================

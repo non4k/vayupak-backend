@@ -1,0 +1,427 @@
+================================================================================
+VAYUPAK BACKEND — TASK 07: SNAPSHOT CONSISTENCY & DATA MAPPING CORRECTION AUDIT
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+สถานะ: เสร็จสิ้น (Read-Only Analysis)
+โหมด: อ่านอย่างเดียว — ห้าม Implement หรือแก้ไข Source Code
+================================================================================
+
+================================================================================
+1. บทสรุปผู้บริหาร (Executive Summary)
+================================================================================
+
+รายงานนี้เป็นการตรวจสอบความสอดคล้องของข้อมูลสแนปช็อต Legacy และการ
+แก้ไขสถานะการแมปฟิลด์ข้อมูลระหว่าง Frontend กับ Legacy โดยใช้ไฟล์
+สแนปช็อตจริงเป็นหลักฐาน โดยไม่พึ่งพาตัวเลขจากรายงานเดิม (Task 05,
+Task 06) หรือไฟล์คุณภาพข้อมูล (quality_profile.csv) เพียงอย่างเดียว
+
+ข้อค้นพบสำคัญ:
+
+1) ไฟล์สแนปช็อตจริงอยู่ที่ C:\Vayupak-Migration-2026-11-17\SQL\Export\
+   และเข้าถึงได้ทั้งหมด 4 ไฟล์หลัก (tb_files_snapshot_20261118.jsonl,
+   tb_files_category.jsonl, tb_files_department.jsonl,
+   tb_files_source_ids_20261118.txt)
+
+2) tb_files_snapshot_20261118.jsonl มี 16,247 เรคคอร์ด (ไม่ใช่ 16,241
+   ตามที่ quality_profile.csv ระบุ) ทุกบรรทัดเป็น JSON ที่ถูกต้อง
+   (0 malformed) ID ทั้งหมดไม่ซ้ำกัน 16,247 รายการ ไม่มี ID ซ้ำ หรือ ID
+   เป็น null ช่วง ID: 19 ถึง 19,902 (ไม่ต่อเนื่อง)
+
+3) ไฟล์ quality_profile.csv ไม่ตรงกับสแนปช็อตจริงอย่างสมบูรณ์:
+   - ระบุจำนวนเรคคอร์ด 16,241 แต่จริงคือ 16,247 (ต่างกัน 6 เรคคอร์ด)
+   - Null count ของหลายฟิลด์คลาดเคลื่อน 1-6 เรคคอร์ด
+   - สรุป: ไม่สามารถยืนยันว่า quality_profile.csv สร้างจากสแนปช็อต
+     ชุดเดียวกันได้ ให้ถือว่า UNKNOWN
+
+4) การแก้ไขสถานะการแมปฟิลด์ (จากหลักฐานจริง):
+   - CONFIRMED: id, filename→title, hit→views, publish→is_published,
+     category_id→category, lang→language, created_at, deleted_at
+   - PARTIAL: old_filename→file_name, number_file→doc_no, date_file→date,
+     pin→is_pinned, department_id→department, type→doc_type,
+     path→file_url, size→file_size, text→description, updated_at
+   - NOT MAPPED: path→link_url (ห้ามใช้ path เป็น link_url ตามข้อจำกัด),
+     urgency, period, period_start, period_end, period_mode, link_url,
+     display_scope, downloads, approval_status, requires_approval,
+     director_note, deleted_by, rejected_by, rejected_at
+
+5) ข้อจำกัดที่สำคัญ (Task 07 Section 4): ห้ามถือว่า path เป็น URL,
+   ห้ามใช้ path เป็น link_url, ห้ามสร้าง doc_no จาก id, ห้ามเติม urgency
+   หรือ period ลงใน Legacy, ห้ามสร้าง category mapping ระหว่าง 57
+   หมวดหมู่กับ 4 หมวดหมู่ของ Frontend โดยพลการ, ห้ามสรุปว่า File Server
+   อยู่บนเครื่อง SQL Server, ห้ามเปิดเผยค่า token, ห้ามเปิด .env
+
+สรุปสถานะโดยรวม: PARTIAL (สแนปช็อตมีความสมบูรณ์ในตัว แต่มีฟิลด์
+สำคัญของ Frontend จำนวนมากที่ไม่มีค่าเทียบใน Legacy และ quality profile
+ไม่ตรงกับสแนปช็อตจริงอย่างสมบูรณ์)
+
+================================================================================
+2. snapshot consistency (ตรวจสอบไฟล์สแนปช็อตจริง)
+================================================================================
+
+2.1 ไฟล์ในไดเรกทอรี C:\Vayupak-Migration-2026-11-17\SQL\Export\:
+
+| # | ชื่อไฟล์ | รายละเอียด |
+|---|----------|------------|
+| 1 | tb_files_snapshot_20261118.jsonl | 16,247 เรคคอร์ด, UTF-8 No BOM, 17,318,410 bytes |
+| 2 | tb_files_category.jsonl | 57 เรคคอร์ด, 41,975 bytes |
+| 3 | tb_files_department.jsonl | 54 เรคคอร์ด, 10,787 bytes |
+| 4 | tb_files_source_ids_20261118.txt | 16,247 IDs, 103,460 bytes |
+| 5 | tb_files_quality_profile.csv | โปรไฟล์คุณภาพข้อมูล, 1,460 bytes |
+| 6 | tb_files.csv | ไฟล์เพิ่มเติม (ไม่ได้ระบุใน Task) |
+| 7 | tb_files.jsonl.partial | ไฟล์เขียนไม่สมบูรณ์ (ไม่ควรใช้) |
+| 8 | tb_files_source_ids.csv | ไฟล์เพิ่มเติม |
+| 9 | tb_files_source_ids_verified.txt | ไฟล์เพิ่มเติม |
+
+2.2 tb_files_snapshot_20261118.jsonl — การตรวจสอบจากข้อมูลจริง:
+
+| ตรวจสอบ | ผลลัพธ์จากข้อมูลจริง | ตาม quality_profile.csv | ตรงกันหรือไม่ |
+|---------|----------------------|------------------------|--------------|
+| จำนวนเรคคอร์ดทั้งหมด | 16,247 | 16,241 | ❌ ต่าง 6 เรคคอร์ด |
+| เรคคอร์ดที่เป็น JSON ถูกต้อง | 16,247 (ทุกบรรทัด) | ไม่ระบุ | N/A |
+| เรคคอร์ดที่ JSON เสีย (malformed) | 0 | ไม่ระบุ | N/A |
+| บรรทัดว่าง | 0 | ไม่ระบุ | N/A |
+| ID ที่ไม่ซ้ำกัน | 16,247 | ไม่ระบุ | N/A |
+| ID ซ้ำกัน | 0 | ไม่ระบุ | N/A |
+| ID เป็น null | 0 | ไม่ระบุ | N/A |
+| ช่วง ID (min–max) | 19 – 19,902 | ไม่ระบุ | N/A |
+| ID ตรงกับ source_ids ไฟล์ | ตรงกันทุกตัว (16,247/16,247) | ไม่ระบุ | N/A |
+
+2.3 ตัวอย่างเรคคอร์ดแรก (id=19) — ยืนยันโครงสร้างฟิลด์:
+
+{
+  "id": 19,
+  "note": null,
+  "filename": "ให้ข้าราชการรักษาการในตำแหน่ง สังกัดกรมสรรพากร จำนวน 2 ราย",
+  "filename_en": null,
+  "old_filename": "ให้ข้าราชการรักษาการในตำแหน่ง สังกัดกรมสรรพากร จำนวน 2 ราย.pdf",
+  "text": null,
+  "text_en": null,
+  "ext": "pdf",
+  "size": 65962,
+  "path": "main/files/NvbZMt9ROpubTEApxAwZTcR6ZPYXMXCfPWdqy7WE.pdf",
+  "token": [ถูกซ่อนไว้ — ห้ามเปิดเผย],
+  "hit": 124,
+  "site_id": 0,
+  "publish": 1,
+  "lang": "*",
+  "created_by": 1,
+  "updated_by": 56,
+  "deleted_at": null,
+  "created_at": "\/Date(1543856400000)\/",
+  "updated_at": "\/Date(1576651368177)\/",
+  "category_id": 10,
+  "source": null,
+  "type": "file",
+  "publish_start": "\/Date(1576651368177)\/",
+  "number_new": null,
+  "department_id": 5,
+  "number_file": "กค 1691/2561",
+  "date_file": "\/Date(1543899600000)\/",
+  "pin": 0
+}
+
+หมายเหตุ: ค่า token ถูกซ่อนไว้ในรายงานนี้ตามข้อจำกัดของ Task 07
+
+2.4 tb_files_source_ids_20261118.txt — การยืนยัน ID:
+
+- จำนวน IDs ในไฟล์: 16,247 รายการ (บรรทัดที่ 16248 เป็นบรรทัดว่าง)
+- ID แรก: 19, ID สุดท้าย: 19,902
+- รูปแบบ: หนึ่ง ID ต่อบรรทัด ไม่มี header
+- การเปรียบเทียบกับ JSONL: IDs ตรงกันทุกตัว (16,247/16,247)
+  ไม่มี ID หาย ไม่มี ID เกินมา
+
+================================================================================
+3. quality profile verification (ตรวจสอบไฟล์คุณภาพข้อมูล)
+================================================================================
+
+3.1 การเปรียบเทียบ null count ทุกฟิลด์สำคัญ:
+
+| ฟิลด์ | quality_profile.csv | นับจากสแนปช็อตจริง | ความแตกต่าง | สถานะ |
+|-------|---------------------|----------------------|-------------|-------|
+| id | 0 | 0 | 0 | ✓ ตรงกัน |
+| filename | 0 | 0 | 0 | ✓ ตรงกัน |
+| old_filename | 143 | 143 | 0 | ✓ ตรงกัน |
+| number_file | 5,079 | 5,080 | +1 | ❌ ต่าง 1 |
+| date_file | 4,073 | 4,074 | +1 | ❌ ต่าง 1 |
+| hit | 0 | 0 | 0 | ✓ ตรงกัน |
+| pin | 522 | 522 | 0 | ✓ ตรงกัน |
+| publish | 0 | 0 | 0 | ✓ ตรงกัน |
+| category_id | 0 | 0 | 0 | ✓ ตรงกัน |
+| department_id | 7,652 | 7,655 | +3 | ❌ ต่าง 3 |
+| type | 0 | 0 | 0 | ✓ ตรงกัน |
+| path | 143 | 143 | 0 | ✓ ตรงกัน |
+| size | 143 | 143 | 0 | ✓ ตรงกัน |
+| ext | 143 | 143 | 0 | ✓ ตรงกัน |
+| lang | 0 | 0 | 0 | ✓ ตรงกัน |
+| text | 9,052 | 9,055 | +3 | ❌ ต่าง 3 |
+| token | 0 | 0 | 0 | ✓ ตรงกัน |
+| created_at | 0 | 0 | 0 | ✓ ตรงกัน |
+| updated_at | 9,949 | 9,953 | +4 | ❌ ต่าง 4 |
+| deleted_at | 16,241 | 16,247 | +6 | ❌ ต่าง 6 |
+| created_by | 0 | 0 | 0 | ✓ ตรงกัน |
+| updated_by | 0 | 0 | 0 | ✓ ตรงกัน |
+
+3.2 สรุปการยืนยัน quality_profile.csv:
+
+สถานะ: **UNKNOWN / PARTIAL**
+
+สาเหตุ:
+- quality_profile.csv ระบุจำนวนเรคคอร์ดทั้งหมด 16,241 แต่สแนปช็อตจริง
+  มี 16,247 เรคคอร์ด (ต่างกัน 6 เรคคอร์ด)
+- Null count ของฟิลด์ 6 ฟิลด์ (number_file, date_file, department_id,
+  text, updated_at, deleted_at) คลาดเคลื่อนจากของจริง 1–6 เรคคอร์ด
+- ไม่สามารถยืนยันได้ว่า quality_profile.csv สร้างจากสแนปช็อต
+  tb_files_snapshot_20261118.jsonl ชุดเดียวกันหรือไม่
+- อาจเป็นเพราะ quality_profile.csv ถูกสร้างจากสแนปช็อตเวอร์ชันก่อน
+  หรือมีการนับที่แตกต่างกัน (เช่น นับเฉพาะเรคคอร์ดที่ไม่ว่าง)
+- ข้อเสนอแนะ: ให้นับ null count จากสแนปช็อตจริงทุกครั้งก่อนใช้
+  สำหรับการวางแผนการย้ายข้อมูล
+
+================================================================================
+4. mapping correction (การแก้ไขสถานะการแมปฟิลด์)
+================================================================================
+
+คำอธิบายสถานะการแมป:
+  CONFIRMED   = พบฟิลด์ใน Frontend ชัดเจน และมีค่าเทียบใน Legacy
+                ที่ยืนยันแล้วจากข้อมูลจริง (null count, ค่าตัวอย่าง)
+  PARTIAL     = มีค่าเทียบใน Legacy แต่มีค่า null จำนวนมาก หรือ
+                ต้องแปลงรูปแบบ หรือค่าใน Legacy ไม่ครบถ้วน
+  NOT MAPPED  = ไม่มีค่าเทียบใน Legacy หรือห้ามแมปตามข้อจำกัดของ Task 07
+
+4.1 ตารางแก้ไขสถานะการแมป (จากหลักฐานจริง):
+
+| # | Frontend Field | Legacy Table | Legacy Field | Null Count (จริง) | Mapping Status |เหตุผลจากหลักฐานจริง |
+|---|----------------|--------------|--------------|-------------------|----------------|----------------------|
+| 1 | id | tb_files | id | 0 | CONFIRMED | PK, ไม่เคย null, ช่วง 19–19,902 |
+| 2 | filename | tb_files | filename | 0 | CONFIRMED | ไม่เคย null, เป็นชื่อเอกสารภาษาไทย |
+| 3 | old_filename | tb_files | old_filename | 143 | PARTIAL | 143 เรคคอร์ดเป็น null (1%) |
+| 4 | number_file | tb_files | number_file | 5,080 | PARTIAL | 5,080 เรคคอร์ดเป็น null (31%), รูปแบบเลขที่หนังสือราชการ |
+| 5 | date_file | tb_files | date_file | 4,074 | PARTIAL | 4,074 เรคคอร์ดเป็น null (25%), รูป ASP.NET \/Date()\/ |
+| 6 | hit | tb_files | hit | 0 | CONFIRMED | ไม่เคย null, เป็นจำนวนเต็ม |
+| 7 | pin | tb_files | pin | 522 | PARTIAL | 522 เรคคอร์ดเป็น null (3%), ค่า 0=15,717, 1=8 |
+| 8 | publish | tb_files | publish | 0 | CONFIRMED | ไม่เคย null, ค่า 0=492, 1=15,755 |
+| 9 | category_id | tb_files | category_id | 0 | CONFIRMED | ไม่เคย null, FK ไปยัง tb_files_category (57 รายการ) |
+| 10 | department_id | tb_files | department_id | 7,655 | PARTIAL | 7,655 เรคคอร์ดเป็น null (47%), FK ไปยัง tb_files_department (54 รายการ) |
+| 11 | type | tb_files | type | 0 | PARTIAL | ไม่เคย null แต่พบค่าแค่ "file" (16,208) และ "link" (39) ไม่มี "both" |
+| 12 | path | tb_files | path | 143 | PARTIAL | 143 เรคคอร์ดเป็น null (1%), เป็น relative path ไม่ใช่ URL |
+| 13 | size | tb_files | size | 143 | PARTIAL | 143 เรคคอร์ดเป็น null (1%), หน่วยเป็น bytes |
+| 14 | lang | tb_files | lang | 0 | CONFIRMED | ไม่เคย null, ค่า "*"=12,067, "th"=4,176, "en"=4 |
+| 15 | text | tb_files | text | 9,055 | PARTIAL | 9,055 เรคคอร์ดเป็น null (56%) |
+| 16 | created_at | tb_files | created_at | 0 | CONFIRMED | ไม่เคย null, รูป ASP.NET \/Date()\/ |
+| 17 | updated_at | tb_files | updated_at | 9,953 | PARTIAL | 9,953 เรคคอร์ดเป็น null (61%) |
+| 18 | deleted_at | tb_files | deleted_at | 16,247 | CONFIRMED | เป็น null ทั้งหมด (100%), ระบบเดิมไม่ใช้ soft delete |
+| 19 | created_by | tb_files | created_by | 0 | CONFIRMED | ไม่เคย null, อ้างอิงตารางผู้ใช้ (ไม่มีในสแนปช็อต) |
+| 20 | updated_by | tb_files | updated_by | 0 | CONFIRMED | ไม่เคย null, อ้างอิงตารางผู้ใช้ (ไม่มีในสแนปช็อต) |
+
+4.2 ฟิลด์ที่ NOT MAPPED (ไม่มีค่าเทียบใน Legacy):
+
+| # | Frontend Field | เหตุผล |
+|---|----------------|---------|
+| 21 | urgency | Legacy ไม่มีคอลัมน์ urgency ห้ามเติมค่าลงใน Legacy ตามข้อจำกัด |
+| 22 | period | Legacy ไม่มีคอลัมน์ระยะเวลา ห้ามเติมค่าลงใน Legacy |
+| 23 | period_start | Legacy ไม่มีคอลัมน์ period_start ห้ามเติมค่าลงใน Legacy |
+| 24 | period_end | Legacy ไม่มีคอลัมน์ period_end ห้ามเติมค่าลงใน Legacy |
+| 25 | period_mode | Legacy ไม่มีคอลัมน์ period_mode ห้ามเติมค่าลงใน Legacy |
+| 26 | link_url | Legacy ไม่มีคอลัมน์ link_url |
+| 27 | display_scope | Legacy ไม่มีคอลัมน์ display_scope |
+| 28 | downloads | Legacy ไม่มีคอลัมน์นับจำนวนดาวน์โหลด |
+| 29 | approval_status | Legacy ไม่มีคอลัมน์สถานะการอนุมัติ |
+| 30 | requires_approval | Legacy ไม่มีคอลัมน์ระบุว่าต้องการอนุมัติหรือไม่ |
+| 31 | director_note | Legacy ไม่มีคอลัมน์หมายเหตุจากผู้อำนวยการ |
+| 32 | deleted_by | Legacy ไม่มีคอลัมน์ผู้ลบ (deleted_at ก็เป็น null ทั้งหมดอยู่แล้ว) |
+| 33 | rejected_by | Legacy ไม่มีคอลัมน์ผู้ไม่อนุมัติ |
+| 34 | rejected_at | Legacy ไม่มีคอลัมน์วันที่ไม่อนุมัติ |
+| 35 | file_data_url | เป็นข้อมูลเฉพาะฝั่ง Frontend (สร้างจาก FileReader Base64) |
+
+4.3 ข้อจำกัดที่ปฏิบัติตาม (จาก Task 07 Section 4):
+
+[x] **ห้ามถือว่า path เป็น URL** — path เป็น relative path (เช่น
+    "main/files/NvbZMt9ROpubTEApxAwZTcR6ZPYXMXCfPWdqy7WE.pdf") ไม่ใช่ URL
+    ต้องต่อกับ file server base path ก่อนใช้งานจริง
+[x] **ห้ามใช้ path เป็น link_url** — link_url เป็นฟิลด์สำหรับลิงก์ภายนอก
+    (doc_type=link/both) path ใช้สำหรับไฟล์แนบใน server คนละวัตถุประสงค์
+[x] **ห้ามสร้าง doc_no จาก id** — doc_no ต้องมาจาก number_file ของ Legacy
+    เท่านั้น ไม่ควรสร้างขึ้นใหม่จาก id แม้ว่า number_file จะเป็น null
+[x] **ห้ามเติม urgency หรือ period ลงใน Legacy** — Legacy ไม่มีคอลัมน์
+    เหล่านี้ ไม่ควรแทรกค่าเริ่มต้นลงในตารางเดิม
+[x] **ห้ามสร้าง category mapping ระหว่าง 57 หมวดหมู่กับ 4 หมวดหมู่ของ
+    Frontend โดยพลการ** — 57 หมวดหมู่ใน Legacy (เช่น "แถลงข่าว",
+    "ข่าวการประชุมคณะรัฐมนตรี", "ฝึกอบรม/สัมมนา", "แต่งตั้ง/โยกย้าย",
+    "คำสั่ง/ประกาศ/หนังสือเวียน", "ทั่วไป", "กฏหมาย") และ 4 หมวดหมู่
+    ของ Frontend ("ประกาศ/คำสั่ง", "แต่งตั้งคณะกรรมการ",
+    "ฝึกอบรม/สัมมนา", "หนังสือเวียนทั่วไป") ไม่ตรงกันโดยตรง
+    ต้องมีการกำหนดกฎการแปลงที่ชัดเจนจากทีมผู้ดูแลระบบเดิม
+[x] **ห้ามสรุปว่า File Server อยู่บนเครื่อง SQL Server** — path เป็น
+    relative path ไม่ระบุตำแหน่ง file server จริง
+[x] **ห้ามเปิดเผยค่า token** — ค่า token ในข้อมูลตัวอย่างถูกซ่อนไว้
+    ในรายงานนี้
+[x] **ห้ามเปิดอ่านไฟล์ .env** — ไม่ได้อ่านหรือเปิดเผยเนื้อหา .env
+
+================================================================================
+5. frontend compatibility (ข้อมูลที่ Frontend index.html ต้องการ)
+================================================================================
+
+5.1 ข้อมูลที่ index.html แสดงบนหน้าหลัก (จากการอ่าน index.html และ app.js):
+
+| ข้อมูลที่แสดงบน index.html | ฟิลด์ Frontend | มีใน Legacy หรือไม่ | หมายเหตุ |
+|---------------------------|-----------------|---------------------|----------|
+| เลขที่หนังสือ | doc_no | มี (number_file) | PARTIAL — 5,080 เรคคอร์ด null |
+| ชื่อเรื่อง | title | มี (filename) | CONFIRMED — 0 null |
+| หมวดหมู่ | category | มี (category_id → lookup) | CONFIRMED แต่ต้อง join ตาราง categories |
+| วันที่ | date | มี (date_file) | PARTIAL — 4,074 เรคคอร์ด null, ต้องแปลงรูปแบบ |
+| ส่วนงาน | department | มี (department_id → lookup) | PARTIAL — 7,655 เรคคอร์ด null |
+| ความเร่งด่วน | urgency | **ไม่มี** | ต้องใช้ค่า default |
+| ปักหมุด | is_pinned | มี (pin) | PARTIAL — 522 เรคคอร์ด null |
+| ประเภทเอกสาร | doc_type | มี (type) | PARTIAL — พบแค่ "file" และ "link" ไม่มี "both" |
+| ชื่อไฟล์ | file_name | มี (old_filename) | PARTIAL — 143 เรคคอร์ด null |
+| ขนาดไฟล์ | file_size | มี (size) | PARTIAL — 143 เรคคอร์ด null, หน่วย bytes |
+| จำนวนเปิดอ่าน | views | มี (hit) | CONFIRMED — 0 null |
+| จำนวนดาวน์โหลด | downloads | **ไม่มี** | ต้องเริ่มต้นที่ 0 |
+| คำอธิบาย | description | มี (text) | PARTIAL — 9,055 เรคคอร์ด null |
+| วันที่สร้าง | created_at | มี (created_at) | CONFIRMED — 0 null |
+| วันที่แก้ไข | updated_at | มี (updated_at) | PARTIAL — 9,953 เรคคอร์ด null |
+| สถานะเผยแพร่ | is_published | มี (publish) | CONFIRMED — 0 null |
+| ลิงก์ภายนอก | link_url | **ไม่มี** | ต้องใช้ค่า default null |
+| ระยะเวลา | period, period_start, period_end, period_mode | **ไม่มี** | ต้องใช้ค่า default |
+
+5.2 ข้อมูลที่ต้อง lookup (ต้อง join ตารางอ้างอิง):
+
+| ฟิลด์ Frontend | ตาราง Legacy ที่ต้อง lookup | คอลัมน์ที่อ้างอิง |
+|-----------------|------------------------------|-------------------|
+| category | tb_files_category | category_id → id → title |
+| department | tb_files_department | department_id → id → title |
+| created_by | (ไม่มีในสแนปช็อต) | created_by → ตารางผู้ใช้ (ไม่มีให้ตรวจสอบ) |
+| updated_by | (ไม่มีในสแนปช็อต) | updated_by → ตารางผู้ใช้ (ไม่มีให้ตรวจสอบ) |
+
+5.3 ข้อมูลที่ต้องตรวจ File Server:
+
+| ฟิลด์ Frontend | ฟิลด์ Legacy | เหตุผล |
+|-----------------|--------------|--------|
+| file_url | path | path เป็น relative path (main/files/xxx.pdf) ต้องทราบ file server base path ก่อนสร้าง URL เต็มรูปแบบ |
+| link_url | (ไม่มี) | Legacy ไม่มีคอลัมน์ link_url ตามข้อจำกัดห้ามใช้ path เป็น link_url |
+
+5.4 ข้อมูลที่ต้องใช้ default สำหรับ Demo:
+
+| ฟิลด์ Frontend | ค่า default ที่แนะนำ | เหตุผล |
+|-----------------|---------------------|--------|
+| urgency | "ปกติ" | Legacy ไม่มีคอลัมน์ urgency |
+| period_mode | "none" | Legacy ไม่มีคอลัมน์ period_mode |
+| period | (เว้นว่าง) | Legacy ไม่มีคอลัมน์ period |
+| period_start | (เว้นว่าง) | Legacy ไม่มีคอลัมน์ period_start |
+| period_end | (เว้นว่าง) | Legacy ไม่มีคอลัมน์ period_end |
+| link_url | null | Legacy ไม่มีคอลัมน์ link_url |
+| display_scope | "all" | เฉพาะฝั่ง Frontend เท่านั้น |
+| downloads | 0 | Legacy ไม่มีคอลัมน์นับดาวน์โหลด |
+| doc_no (เมื่อ number_file null) | (เว้นว่างหรือใช้รหัสอื่น) | ห้ามสร้างจาก id ตามข้อจำกัด |
+| date (เมื่อ date_file null) | ใช้ created_at แทน หรือเว้นว่าง | date_file เป็น null 25% |
+| department (เมื่อ department_id null) | "ไม่ระบุส่วนงาน" | department_id เป็น null 47% |
+| is_pinned (เมื่อ pin null) | false | pin เป็น null 3% |
+| file_size (เมื่อ size null) | "ไม่ระบุขนาด" | size เป็น null 1% |
+| file_name (เมื่อ old_filename null) | filename หรือเว้นว่าง | old_filename เป็น null 1% |
+
+================================================================================
+6. report (รายงานฉบับนี้)
+================================================================================
+
+6.1 ไฟล์รายงาน:
+
+- เส้นทาง: C:\dev\vayupak-backend\Report\07-snapshot-consistency-mapping-correction.txt
+- ไม่ได้เขียนทับรายงานเดิมใด ๆ
+- ไม่ได้ append ลง report.txt
+- ตรวจสอบเลขไฟล์แล้ว: รายงานเดิมมี 02, 03, 04, 05, 06 เลขถัดไปคือ 07
+
+6.2 ความสอดคล้องกับ Task 05 และ Task 06:
+
+| ประเด็น | Task 05 | Task 06 | Task 07 (ของจริง) | หมายเหตุ |
+|---------|---------|---------|---------------------|----------|
+| จำนวนเรคคอร์ด snapshot | 16,247 | 16,241 | 16,247 | Task 06 ใช้ตัวเลขจาก QP ไม่ใช่ของจริง |
+| Unique IDs | 16,247 | ไม่ระบุ | 16,247 | |
+| Duplicate IDs | 0 | ไม่ระบุ | 0 | |
+| Null IDs | 0 | ไม่ระบุ | 0 | |
+| ID range | 19–max | ไม่ระบุ | 19–19,902 | |
+| deleted_at null | 16,247 | 16,241 | 16,247 | Task 06 ใช้ตัวเลขจาก QP |
+| department_id null | 7,655 | 7,652 | 7,655 | Task 06 ใช้ตัวเลขจาก QP |
+| number_file null | 5,080 | 5,079 | 5,080 | Task 06 ใช้ตัวเลขจาก QP |
+| date_file null | 4,074 | 4,073 | 4,074 | Task 06 ใช้ตัวเลขจาก QP |
+| text null | 9,055 | 9,052 | 9,055 | Task 06 ใช้ตัวเลขจาก QP |
+| updated_at null | 9,953 | 9,949 | 9,953 | Task 06 ใช้ตัวเลขจาก QP |
+| publish values | 0=492, 1=15,755 | ไม่ระบุ | 0=492, 1=15,755 | |
+| pin values | 0=15,717, 1=8, null=522 | ไม่ระบุ | 0=15,717, 1=8, null=522 | |
+| type values | "file" เท่านั้น | "file" | "file"=16,208, "link"=39 | Task 06 ไม่ได้กล่าวถึง "link" |
+| lang values | ไม่ระบุ | "th" หรือ "*" | "*"=12,067, "th"=4,176, "en"=4 | |
+| path → link_url | ไม่ได้กล่าวถึง | PARTIAL | **NOT MAPPED** | ตามข้อจำกัดห้ามใช้ path เป็น link_url |
+| quality profile verification | ไม่ได้ตรวจสอบ | ไม่ได้ตรวจสอบ | **UNKNOWN** | QP ไม่ตรงกับสแนปช็อตจริง |
+
+================================================================================
+7. final status (สถานะสุดท้าย)
+================================================================================
+
+สถานะโดยรวม: **PARTIAL**
+
+เหตุผล:
+
+✅ ผ่าน (PASS):
+- ไฟล์สแนปช็อตทั้ง 4 ไฟล์มีอยู่ครบ ถูกต้อง ไม่มีไฟล์เสียหาย
+- ทุกบรรทัดใน JSONL เป็น JSON ที่ถูกต้อง (0 malformed, 0 blank lines)
+- IDs ทั้งหมดไม่ซ้ำกัน 16,247 รายการ ไม่มี ID ซ้ำ หรือ ID เป็น null
+- IDs ใน source_ids ตรงกับ JSONL ทุกตัว (16,247/16,247)
+- category_id (0 null), publish (0 null), lang (0 null), hit (0 null),
+  created_at (0 null), created_by (0 null), updated_by (0 null),
+  filename (0 null), id (0 null), type (0 null) แมปกับ Frontend ได้โดยตรง
+- source_ids และ category/department lookup tables พร้อมใช้งาน
+
+⚠️ บางส่วนผ่าน (PARTIAL):
+- quality_profile.csv ไม่ตรงกับสแนปช็อตจริง (ต่าง 6 เรคคอร์ด, null count ต่าง 1–6)
+- number_file null 31% (5,080/16,247) — doc_no จะหายไปจำนวนมาก
+- date_file null 25% (4,074/16,247) — วันที่เอกสารจะหายไปจำนวนมาก
+- department_id null 47% (7,655/16,247) — ส่วนงานจะหายไปเกือบครึ่ง
+- updated_at null 61% (9,953/16,247) — วันที่แก้ไขจะหายไปส่วนใหญ่
+- text null 56% (9,055/16,247) — คำอธิบายจะหายไปกว่าครึ่ง
+- path, size, ext, old_filename null 1% ต่อฟิลด์ (143/16,247)
+- pin null 3% (522/16,247)
+- type มีแค่ "file" (16,208) และ "link" (39) ไม่มี "both"
+- Frontend ต้องการ urgency, period, downloads, link_url ฯลฯ ซึ่ง Legacy ไม่มี
+- ต้องมี default values สำหรับหลายฟิลด์ในระบบเดโม
+
+❌ ไม่ผ่าน (FAIL) — ไม่มี:
+- ไม่มีฟิลด์ใดที่เป็น FAIL โดยสิ้นเชิง แต่มีหลายฟิลด์ที่เป็น NOT MAPPED
+  (urgency, period, downloads, link_url, director_note, ฯลฯ) ซึ่งต้อง
+  สร้างค่าเริ่มต้นหรือขยายสคีมาใหม่
+
+ข้อเสนอแนะขั้นต่อไป (ก่อน implement):
+1. ใช้จำนวนเรคคอร์ดและ null count จากสแนปช็อตจริง (16,247 เรคคอร์ด)
+   ไม่ใช่จาก quality_profile.csv (16,241 เรคคอร์ด)
+2. กำหนดค่า default สำหรับฟิลด์ที่ Legacy ไม่มี (urgency, period, downloads,
+   link_url, display_scope)
+3. 决정 กฎการแปลง category ระหว่าง 57 หมวดหมู่ Legacy กับ 4 หมวดหมู่
+   Frontend (ห้ามทำโดยพลการ ต้องได้รับการอนุมัติจากทีมผู้ดูแลระบบเดิม)
+4. ยืนยัน file server base path ก่อนแปลง path เป็น file URL
+5. เขียนสคริปต์แปลงวันที่จาก ASP.NET \/Date()\/ เป็น ISO 8601
+6. จัดการค่า null ในฟิลด์สำคัญ (department_id, date_file, number_file,
+   updated_at, text) ก่อนนำเข้าระบบใหม่
+7. ห้ามใช้ path เป็น link_url ตามข้อจำกัดของ Task 07
+
+================================================================================
+8. safety confirmation (ยืนยันความปลอดภัย — READ-ONLY)
+================================================================================
+
+ในระหว่างการดำเนินงาน Task 07 นี้:
+
+[x] ไม่มีการแก้ไข ลบ ย้าย หรือเขียนทับไฟล์สแนปช็อตใด ๆ
+[x] ไม่มีการแก้ไขไฟล์ quality_profile.csv หรือไฟล์ใด ๆ ในสแนปช็อต
+[x] ไม่มีการเชื่อมต่อ Legacy SQL Server
+[x] ไม่มีการเชื่อมต่อ PostgreSQL
+[x] ไม่มีการ import ข้อมูลเข้าฐานข้อมูลใด ๆ
+[x] ไม่มีการสร้างหรือแก้ไข database schema
+[x] ไม่มีการแก้ไข Frontend หรือ Backend source code
+[x] ไม่มีการเปิดอ่านไฟล์ .env
+[x] ไม่มีการ start หรือ restart service ใด ๆ
+[x] ไม่มีการเปลี่ยนแปลงระบบเดิม
+[x] ไม่มีการเปิดเผยค่า token จากข้อมูลสแนปช็อต
+[x] รายงานนี้เป็นเอกสารวิเคราะห์อ่านอย่างเดียว (Read-Only Analysis)
+    ห้ามเริ่ม Implement จนกว่าจะได้รับการตรวจสอบและอนุมัติ Mapping ก่อน
+
+================================================================================
+สิ้นสุดรายงาน Task 07
+================================================================================

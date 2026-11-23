@@ -1,0 +1,44 @@
+Z_DRIVE_FILES: 16188
+SNAPSHOT_NON_NULL_PATHS: 16104
+SNAPSHOT_UNIQUE_PATHS: 16100
+MATCHED: 16077
+MISSING_FILE: 27
+INVALID_PATH: 0
+DUPLICATE_PATHS_IN_SNAPSHOT: 4
+
+=== MISSING FILES (first 50) ===
+main/files/00BAlvTqoPL8QB71XOpLHBENXVsDwjkQJpBekjZd.pdf -> 00BAlvTqoPL8QB71XOpLHBENXVsDwjkQJpBekjZd.pdf
+main/files/qqk90Lz3th2ASe0fcFpDPgPoNp3giTMF8lFsgHfO.pdf -> qqk90Lz3th2ASe0fcFpDPgPoNp3giTMF8lFsgHfO.pdf
+main/files/IpkDjVyQlDQ15iTnx8dNfAlUSR09aiifN5pqFqwa.pdf -> IpkDjVyQlDQ15iTnx8dNfAlUSR09aiifN5pqFqwa.pdf
+main/files/8UIi66pR5UazCUjNN9S4t8dR4c52XQdshSwVwjns.pdf -> 8UIi66pR5UazCUjNN9S4t8dR4c52XQdshSwVwjns.pdf
+main/files/T4AT2sQKfcPVFpfau7VoR3ixmufqoyIVnzk4dDyO.pdf -> T4AT2sQKfcPVFpfau7VoR3ixmufqoyIVnzk4dDyO.pdf
+main/files/IO6ZkMwGBTWzXQq5XhfSQhgVGSbBsJD2xUDwSHVS.pdf -> IO6ZkMwGBTWzXQq5XhfSQhgVGSbBsJD2xUDwSHVS.pdf
+main/files/4nEHIca9SxP3PlLcAP9VEeG0NBwIYZg1v2jQUnkx.pdf -> 4nEHIca9SxP3PlLcAP9VEeG0NBwIYZg1v2jQUnkx.pdf
+main/files/aJXDpFQR50LtWtV4eACJ6bf0JMj668Uzaafqdwyu.pdf -> aJXDpFQR50LtWtV4eACJ6bf0JMj668Uzaafqdwyu.pdf
+main/files/UwVukSSQADmulFN7KJjbdUgJ1XhukqlodUE9nV27.pdf -> UwVukSSQADmulFN7KJjbdUgJ1XhukqlodUE9nV27.pdf
+main/files/WA8rTctkkXuU93S5L5TntURBPc4bOBqFURslgXE2.pdf -> WA8rTctkkXuU93S5L5TntURBPc4bOBqFURslgXE2.pdf
+main/files/ZrjOSXyn29VWBCPtvvlrpaAquqP4O3mGLePRLNnQ.pdf -> ZrjOSXyn29VWBCPtvvlrpaAquqP4O3mGLePRLNnQ.pdf
+main/files/Dbs0obgDnHTBHx7Fxeec3wT7qZgQoOwB7XZcqNCO.pdf -> Dbs0obgDnHTBHx7Fxeec3wT7qZgQoOwB7XZcqNCO.pdf
+main/files/8rSwqMCPGx1znsEbiSXhEbSVpDTnpeCx0iE5lwP4.pdf -> 8rSwqMCPGx1znsEbiSXhEbSVpDTnpeCx0iE5lwP4.pdf
+main/files/fHFcyVf7HubD1wKWWBS1W7K0wecnLIjuHwt3yA2l.pdf -> fHFcyVf7HubD1wKWWBS1W7K0wecnLIjuHwt3yA2l.pdf
+main/files/WQd9H0gB20c6EXZrs9fc3HWv7XU7hdR4FZNbiMCF.pdf -> WQd9H0gB20c6EXZrs9fc3HWv7XU7hdR4FZNbiMCF.pdf
+main/files/ITc3YrO8fEch8mf5k7vftReBsdNrzMplTS4Alccv.pdf -> ITc3YrO8fEch8mf5k7vftReBsdNrzMplTS4Alccv.pdf
+main/files/m5kc20jru8mWjhtYC75UiPbWEMjYaT3fjxv9Sagt.pdf -> m5kc20jru8mWjhtYC75UiPbWEMjYaT3fjxv9Sagt.pdf
+main/files/2f0JaIMTisWKBY2fvP4jEnPaJeRqLjCYHlr7fgDp.pdf -> 2f0JaIMTisWKBY2fvP4jEnPaJeRqLjCYHlr7fgDp.pdf
+main/files/koNsCGy9NFEi4MBI5xRJWjYlra2dmOenENp3Kb4r.pdf -> koNsCGy9NFEi4MBI5xRJWjYlra2dmOenENp3Kb4r.pdf
+main/files/gY3Bhf7dYyz39QQAaI4L2lsiOVBu0p3p0410axjL.pdf -> gY3Bhf7dYyz39QQAaI4L2lsiOVBu0p3p0410axjL.pdf
+main/files/HE3YR9TyQkOypbptiatxVfoPI2HTL6PvANwFP0jn.pdf -> HE3YR9TyQkOypbptiatxVfoPI2HTL6PvANwFP0jn.pdf
+main/files/LJB8gbWHXvsSCtq6OOgGtn76EWkUJiZV8EBq513t.pdf -> LJB8gbWHXvsSCtq6OOgGtn76EWkUJiZV8EBq513t.pdf
+main/files/lSAA3alTqsCE50rRkVmXDkhnKoJ0MBWiJdGQBvKv.pdf -> lSAA3alTqsCE50rRkVmXDkhnKoJ0MBWiJdGQBvKv.pdf
+main/files/rZoM2T3U7OgFQ613vZgpTsFX4OJJBmSv7kK0szjM.pdf -> rZoM2T3U7OgFQ613vZgpTsFX4OJJBmSv7kK0szjM.pdf
+main/files/LXt2DKFa0oGqIetAalzqK4qqutnhZoZ0dNpcvhD9.pdf -> LXt2DKFa0oGqIetAalzqK4qqutnhZoZ0dNpcvhD9.pdf
+main/files/YXc7lBm2kNGGZz7unGDuawOtSHBXzRFWTyNTMMdU.pdf -> YXc7lBm2kNGGZz7unGDuawOtSHBXzRFWTyNTMMdU.pdf
+main/files/OQySmPAjRwYEhk36NusMpxiUmHJ8Y1VqA7JKY4gI.pdf -> OQySmPAjRwYEhk36NusMpxiUmHJ8Y1VqA7JKY4gI.pdf
+
+=== INVALID PATHS ===
+
+=== DUPLICATE PATHS IN SNAPSHOT ===
+main/files/c3oE16ql1SWfzluEFZg0RCIMfz8aQMq6PbgzFWLY.pdf: 2 times
+main/files/gXD1y5FopdnE35I2K3cqpoBHxbURyIthoH1uHFF9.pdf: 2 times
+main/files/q8Q3rb8otwrgbjW9R1rj7QqW8J8zhWCXB5ez8Z44.pdf: 2 times
+main/files/ypLB4bv0ZV0sSPcxGs435jDE03rVsLpvRVLehVtZ.pdf: 2 times

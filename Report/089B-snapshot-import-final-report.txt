@@ -1,0 +1,108 @@
+================================================================================
+89B — Vayupak Task 89B Final Report: Snapshot Import Summary
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85, 85A, 86, 87, 88, 88A, 89A, 89A-Final-Clarification
+Report number: 89B
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: REPORT ONLY — NO IMPORT PERFORMED IN THIS TASK
+Verdict: PASS
+
+================================================================================
+1. Scope (Part A — ปิด Task 89B)
+================================================================================
+
+สรุปผลการ Import Snapshot JSONL เข้า PostgreSQL ภายใน Docker โดยใช้หลักฐาน
+จากผลลัพธ์ที่ผู้ใช้ดำเนินการจริงแล้ว ไม่มีการ Import ซ้ำใน Task นี้
+
+================================================================================
+2. Import Command
+================================================================================
+
+คำสั่งที่ใช้โดยผู้ใช้:
+
+docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+
+คำสั่งนี้รันบน import compose override ซึ่งมount Snapshot directory เป็น read-only
+ที่ /app/snapshot ภายใน backend container ใช้ database service `db` ผ่าน Docker
+network ภายใน (ไม่มีการ publish host port)
+
+================================================================================
+3. Import Results (หลักฐานจากผู้ใช้)
+================================================================================
+
+| ตาราง | จำนวน | สถานะ |
+|--------|--------|--------|
+| Departments | 54 total | PASS |
+| Categories | 57 total | PASS |
+| Documents | 16,247 imported | PASS |
+| Skipped | 0 | PASS |
+| Already existed | 0 | PASS |
+
+================================================================================
+4. SQL Verification Results (หลักฐานจากผู้ใช้)
+================================================================================
+
+| Query | ผลลัพธ์ | สถานะ |
+|-------|---------|--------|
+| SELECT COUNT(*) FROM departments | 54 | PASS |
+| SELECT COUNT(*) FROM categories | 57 | PASS |
+| SELECT COUNT(*) FROM documents | 16,247 | PASS |
+| missing_category_reference | 0 | PASS |
+| missing_department_reference | 0 | PASS |
+
+================================================================================
+5. Data Consistency
+================================================================================
+
+| ตรวจสอบ | คาดหวัง | จริง | ตรงกันหรือไม่ |
+|----------|---------|------|----------------|
+| Departments count | 54 | 54 | ✅ |
+| Categories count | 57 | 57 | ✅ |
+| Documents count | 16,247 | 16,247 | ✅ |
+| Missing category reference | 0 | 0 | ✅ |
+| Missing department reference | 0 | 0 | ✅ |
+
+ทุกตารางมีจำนวน記録ตรงกับที่คาดหวัง ไม่มี reference ที่หายไป
+
+================================================================================
+6. Restrictions Honor Check (Task 89B)
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No import re-run | CONFIRMED |
+| No data modification beyond import | CONFIRMED |
+| No Host PostgreSQL connection | CONFIRMED |
+| No Legacy SQL Server connection | CONFIRMED |
+| No Source Code / Snapshot / Storage modification | CONFIRMED |
+| No Container Start/Stop/Restart | CONFIRMED |
+| No Commit or Push | CONFIRMED |
+| No secret values displayed | CONFIRMED |
+
+================================================================================
+7. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+Task 89B สำเร็จ:
+- Import Snapshot ผ่านคำสั่ง docker compose import รันสำเร็จ
+- Departments 54 records import สำเร็จ
+- Categories 57 records import สำเร็จ
+- Documents 16,247 records import สำเร็จ (skipped=0, already existed=0)
+- SQL verification ยืนยันจำนวน記録ตรงกันทุกตาราง
+- missing_category_reference = 0, missing_department_reference = 0
+- ไม่มีการ Import ซ้ำ
+- ไม่มีการแก้ไข Source Code, Snapshot หรือ Storage
+- ไม่มีการ Commit หรือ Push
+
+รายงานนี้สรุปจากหลักฐานที่ผู้ใช้ดำเนินการจริง ไม่มีการอ้างว่าตรวจสอบ
+ข้อมูลอื่นนอกเหนือจากหลักฐานข้างต้น
+
+================================================================================
+END OF REPORT 89B
+================================================================================

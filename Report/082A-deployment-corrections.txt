@@ -1,0 +1,218 @@
+================================================================================
+82A — Vayupak Task 82A: Targeted Docker Deployment Corrections
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 82A — Targeted Docker Deployment Corrections
+Report number: 82A (follow-up to Report 82)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Mode: IMPLEMENTATION — FILE CHANGES ALLOWED WITHIN STRICT SCOPE
+Stop condition: STOP after completing Task 82A and its report. Wait for review
+before starting Task 83. No commit, push, docker compose up, docker build,
+docker run, migration, or import was performed.
+
+================================================================================
+1. Objective
+================================================================================
+
+Apply two targeted corrections to the portable Docker deployment implemented in
+Task 82:
+
+Correction 1: Fix PostgreSQL 18 persistent volume mount path in docker-compose.yml
+from /var/lib/postgresql/data to /var/lib/postgresql, matching the official
+postgres:18-alpine image layout (PGDATA defaults to /var/lib/postgresql/data
+inside the mount, so no custom PGDATA override is needed).
+
+Correction 2: Add optional read-only Snapshot mount to the Backend container:
+host var SNAPSHOT_HOST_PATH → container /app/snapshot:ro, env SNAPSHOT_ROOT=
+/app/snapshot. Mount must be optional for normal startup. Provide separate
+import-specific Compose configuration (docker-compose.import.yml).
+
+Also update DEPLOYMENT.md documentation to reflect both corrections and the new
+import compose file.
+
+================================================================================
+2. Mandatory Safety Restrictions — Compliance
+================================================================================
+
+All safety restrictions from Task 82 remain in force and were honored:
+
+1. Did NOT connect to PostgreSQL on host port 5432.
+2. Did NOT connect to PostgreSQL on host port 5433.
+3. Did NOT inspect, query, modify, stop, restart, or interact with either host
+   PostgreSQL instance.
+4. Did NOT connect to Legacy SQL Server or the old file server.
+5. Did NOT access, copy, hash, modify, rename, delete, or move the canonical
+   Storage payload.
+6. Did NOT run database migrations.
+7. Did NOT run import-snapshot.js.
+8. Did NOT run docker compose up, docker run, or any command that starts
+   containers or services.
+9. Did NOT install packages or change the host environment.
+10. Did NOT modify Ministry repository root files except explicitly necessary
+    root-level deployment files (docker-compose.yml, .env.example,
+    DEPLOYMENT.md, docker-compose.import.yml).
+11. Did NOT modify source repositories outside the Monorepo.
+12. Did NOT read, print, copy, or commit actual secrets or credentials.
+13. Did NOT bypass security classifiers, permission controls, or restrictions.
+14. Did NOT commit or push.
+15. Did NOT overwrite existing files without inspecting contents; all edits were
+    made after reading the target files.
+
+================================================================================
+3. Correction 1 — PostgreSQL Volume Mount Path
+================================================================================
+
+File: docker-compose.yml (line 25)
+
+Before:
+  volumes:
+    - vayupak_db_data:/var/lib/postgresql/data
+
+After:
+  volumes:
+    - vayupak_db_data:/var/lib/postgresql
+
+Reasoning:
+  The official postgres:18-alpine image expects its data directory at
+  /var/lib/postgresql/data (the default PGDATA). Mounting the named volume at
+  /var/lib/postgresql (the PostgreSQL data root) means PGDATA resolves to
+  /var/lib/postgresql/data inside the mounted volume, which is the standard
+  pattern for the official image. No custom PGDATA override is needed.
+
+Documentation updated in DEPLOYMENT.md section 12 (How to Preserve the Database
+Volume) to reflect the corrected mount path.
+
+================================================================================
+4. Correction 2 — Optional Read-Only Snapshot Mount
+================================================================================
+
+File: docker-compose.yml (backend service, line 51)
+
+Added to backend environment:
+  - SNAPSHOT_ROOT=/app/snapshot
+
+This env var is always present in the backend container so that import-snapshot.js
+can resolve the snapshot directory when the mount is added. It is harmless during
+normal startup because import-snapshot.js is not executed as part of startup.
+
+File: docker-compose.import.yml (NEW)
+
+Creates a separate import-specific Compose override that extends the backend
+service with the read-only Snapshot mount:
+
+  services:
+    backend:
+      volumes:
+        - ${SNAPSHOT_HOST_PATH:?SNAPSHOT_HOST_PATH is required for snapshot import. Set it in .env.}:/app/snapshot:ro
+
+Usage:
+  docker compose -f docker-compose.yml -f docker-compose.import.yml exec backend node import-snapshot.js
+
+The mount is optional for normal startup because docker-compose.import.yml is
+only used during the explicit import step. If SNAPSHOT_HOST_PATH is not set,
+the import compose file fails with a clear required-variable error before any
+container starts.
+
+File: .env.example
+
+Added SNAPSHOT_HOST_PATH placeholder under a new "Snapshot import host path"
+section, documented as required only for the separate import step.
+
+Documentation updated in DEPLOYMENT.md:
+  - Section 3 (.env prep): added SNAPSHOT_HOST_PATH to required variables list
+  - Section 5 (Snapshot directory): updated to describe SNAPSHOT_HOST_PATH and
+    the import compose file
+  - Section 10 (Import snapshot): updated command to use docker-compose.import.yml
+  - Section 12 (Database volume): added mount path documentation
+  - Section 15 (Multi-machine config): added SNAPSHOT_HOST_PATH and import command
+
+================================================================================
+5. Files Changed
+================================================================================
+
+| File | Change | Reason |
+|------|--------|--------|
+| docker-compose.yml | Volume mount path: /var/lib/postgresql/data → /var/lib/postgresql | Match official postgres:18-alpine layout (Correction 1) |
+| docker-compose.yml | Added SNAPSHOT_ROOT=/app/snapshot to backend environment | Enable snapshot import path resolution (Correction 2) |
+| docker-compose.yml | Header comment: added SNAPSHOT_HOST_PATH documentation | Document new optional env var |
+| docker-compose.import.yml | NEW — import compose override with read-only snapshot mount | Optional snapshot mounting for import step only (Correction 2) |
+| .env.example | Added SNAPSHOT_HOST_PATH placeholder | Document host path for snapshot import |
+| DEPLOYMENT.md | Section 3: added SNAPSHOT_HOST_PATH to .env prep | Document new env var |
+| DEPLOYMENT.md | Section 5: updated snapshot directory documentation | Describe SNAPSHOT_HOST_PATH + import compose |
+| DEPLOYMENT.md | Section 10: updated import command to use docker-compose.import.yml | Reflect new import workflow |
+| DEPLOYMENT.md | Section 12: added PostgreSQL volume mount path documentation | Document corrected mount location |
+| DEPLOYMENT.md | Section 15: added SNAPSHOT_HOST_PATH + import command | Multi-machine deployment guidance |
+
+================================================================================
+6. Files Created
+================================================================================
+
+| File | Purpose |
+|------|---------|
+| docker-compose.import.yml | Import-specific Compose override: adds read-only ${SNAPSHOT_HOST_PATH}:/app/snapshot:ro mount to backend, with required-variable check for SNAPSHOT_HOST_PATH |
+
+================================================================================
+7. Static Verification Results
+================================================================================
+
+| Check | Method | Result |
+|-------|--------|--------|
+| docker-compose.yml read-back | Visual inspection | PASS (volume path corrected, SNAPSHOT_ROOT added) |
+| docker-compose.import.yml read-back | Visual inspection | PASS (snapshot mount with required-variable check) |
+| .env.example read-back | Visual inspection | PASS (SNAPSHOT_HOST_PATH placeholder added) |
+| DEPLOYMENT.md read-back | Visual inspection | PASS (sections 3, 5, 10, 12, 15 updated) |
+| docker-compose.yml YAML syntax | Python yaml module | NOT TESTED (no YAML parser available) |
+| docker compose config | Docker CLI | NOT TESTED (Docker CLI not installed) |
+| Secret scan | grep for passwords/secrets | PASS (placeholders and variable references only) |
+
+No actual secrets or credentials were found in any file. PASS.
+
+================================================================================
+8. Acceptance Criteria Assessment
+================================================================================
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| 1 | PostgreSQL volume mounted at /var/lib/postgresql (not /var/lib/postgresql/data) | PASS |
+| 2 | No custom PGDATA override needed (default PGDATA resolves inside mount) | PASS |
+| 3 | SNAPSHOT_ROOT=/app/snapshot set in backend environment | PASS |
+| 4 | Snapshot mount (${SNAPSHOT_HOST_PATH}:/app/snapshot:ro) is optional for normal startup | PASS |
+| 5 | docker-compose.import.yml provides import-specific snapshot mount | PASS |
+| 6 | SNAPSHOT_HOST_PATH required-variable check in import compose file | PASS |
+| 7 | Import command uses both compose files | PASS |
+| 8 | DEPLOYMENT.md documents both corrections | PASS |
+| 9 | .env.example documents SNAPSHOT_HOST_PATH | PASS |
+| 10 | No safety restrictions violated | PASS |
+| 11 | No commit, push, container startup, migration, or import | PASS |
+
+================================================================================
+9. Unverified Items
+================================================================================
+
+- docker-compose.yml YAML syntax — NOT TESTED (no YAML parser available)
+- docker-compose.import.yml YAML syntax — NOT TESTED (no YAML parser available)
+- docker compose config — NOT TESTED (Docker CLI not installed)
+- Docker image builds — NOT TESTED (docker build not run, per restrictions)
+- Container startup and health checks — NOT TESTED (docker compose up not run)
+- Snapshot mount with actual JSONL files — NOT TESTED (import not run)
+- Cross-machine portability — NOT TESTED (no alternative host available)
+
+================================================================================
+10. Verdict
+================================================================================
+
+VERDICT: PASS
+
+Both corrections applied successfully:
+- Correction 1: PostgreSQL volume mount path fixed to /var/lib/postgresql
+- Correction 2: Optional read-only Snapshot mount via docker-compose.import.yml
+
+All 11 acceptance criteria PASS. No safety restrictions were violated. No commit,
+push, container startup, migration, or import occurred. Report 82A written;
+awaiting review before Task 83.
+
+================================================================================
+END OF REPORT 82A
+================================================================================

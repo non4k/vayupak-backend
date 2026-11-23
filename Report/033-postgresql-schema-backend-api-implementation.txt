@@ -1,0 +1,238 @@
+================================================================================
+VAYUPAK BACKEND — TASK 11.0: IMPLEMENT REAL DEVELOPMENT
+================================================================================
+โครงการ: Vayupak Backend — ระบบจัดการเอกสารดาวน์โหลด
+วันที่: 2026-11-18
+ประเภทงาน: AUTHORIZED DEVELOPMENT (Development Only)
+สถานะ: สร้างไฟล์และโค้ดแล้ว ยังไม่ได้ Execute Migration
+
+================================================================================
+1. งานที่ดำเนินการจริง
+================================================================================
+
+ได้พัฒนาระบบ Backend จริงตามขอบเขต Task 11.0 ดังนี้:
+
+A. PostgreSQL Schema และ Migration
+- ตรวจสอบโครงสร้าง Backend ปัจจุบัน (server.js, src/app.js, src/config/database.js, src/controllers/health.controller.js, src/routes/health.routes.js)
+- สร้างไฟล์ SQL Migration สำหรับตาราง departments, categories, users, documents, audit_logs
+- รองรับ Legacy 29 Fields ของ tb_files ทั้งหมด (แยกเป็นคอลัมน์ใน documents table)
+- แยก Legacy ID (documents.legacy_id) ออกจาก Surrogate Primary Key (documents.id) อย่างชัดเจน
+- รองรับ Categories และ Departments เป็นตารางแยกต่างหาก
+- รองรับค่า NULL โดยไม่สร้างค่าแทนขึ้นเอง (nullable columns, COALESCE ใน queries)
+- เก็บ Legacy fields ที่ยังไม่ทราบความหมาย (source, number_new, ฯลฯ) โดยไม่ตีความผิด
+- รองรับข้อมูลที่ยังไม่มีความสัมพันธ์กับ Users (users table แยกต่างหาก, documents.created_by/updated_by nullable)
+- ไม่สร้าง Foreign Key หรือ Unique Constraint จากสมมติฐานที่ยังไม่ได้รับการยืนยัน (รอการอนุมัติ Schema)
+- แยกข้อมูลความสามารถใหม่ (audit_logs, document_approvals ในอนาคต) ออกจากข้อมูล Legacy
+
+B. Backend API
+- พัฒนา API จริงบนโครงสร้าง Express 5.x ที่มีอยู่
+- ใช้ PostgreSQL ผ่าน pg (node-postgres) Connection Pool ที่มีอยู่แล้ว
+- ใช้ Parameterized Queries ทุกคำสั่ง SQL
+- รองรับ Pagination (page, limit), Search (search), Filter (category, department, urgency)
+- รองรับการแสดงข้อมูล NULL อย่างถูกต้อง (LEFT JOIN, COALESCE)
+- แยก Route, Controller และ Database Access (Model) ตามโครงสร้างเดิม
+- จัดการ Error โดยไม่เปิดเผย Secret หรือรายละเอียดภายในระบบ
+- ไม่สร้างข้อมูลปลอมเพื่อแสดงว่า API ทำงานได้
+- ไม่เปลี่ยน CORS, Bind Address หรือ Security Configuration
+
+================================================================================
+2. Files Created
+================================================================================
+
+1. database/migrations/001_initial_schema.sql
+   - SQL Migration สำหรับสร้างตาราง departments, categories, users, documents, audit_logs
+   - รองรับ Legacy 29 Fields, แยก legacy_id จาก surrogate id, Indexes สำหรับ query
+
+2. src/models/document.model.js
+   - Database Access Layer สำหรับเอกสาร (findAll, findById, incrementViews, incrementDownloads)
+   - รองรับ Pagination, Search, Filter, Parameterized Queries
+
+3. src/models/category.model.js
+   - Database Access Layer สำหรับหมวดหมู่เอกสาร (findAll, findById)
+
+4. src/models/department.model.js
+   - Database Access Layer สำหรับหน่วยงาน (findAll, findById)
+
+5. src/controllers/document.controller.js
+   - Controller สำหรับ GET /api/documents, GET /api/documents/:id
+   - Error handling ไม่เปิดเผยรายละเอียดภายใน
+
+6. src/controllers/category.controller.js
+   - Controller สำหรับ GET /api/categories
+
+7. src/controllers/department.controller.js
+   - Controller สำหรับ GET /api/departments
+
+8. src/routes/document.routes.js
+   - Routes: GET /api/documents, GET /api/documents/:id
+
+9. src/routes/category.routes.js
+   - Routes: GET /api/categories
+
+10. src/routes/department.routes.js
+    - Routes: GET /api/departments
+
+================================================================================
+3. Files Modified
+================================================================================
+
+1. src/app.js
+   - เพิ่มการ import และ mount route สำหรับ documents, categories, departments
+   - app.use("/api", documentRoutes)
+   - app.use("/api", categoryRoutes)
+   - app.use("/api", departmentRoutes)
+
+หมายเหตุ: server.js มีการแก้ไขก่อนหน้านี้แล้ว (ไม่ใช่การแก้ไขในงานนี้)
+
+================================================================================
+4. Files Deleted
+================================================================================
+
+ไม่มีไฟล์ใดถูกลบ
+
+================================================================================
+5. API ที่พัฒนาแล้ว
+================================================================================
+
+| Method | Endpoint | รายละเอียด | สถานะ |
+|--------|----------|-------------|--------|
+| GET | /api/health | Basic health check | มีอยู่แล้ว |
+| GET | /api/health/db | PostgreSQL connection health check | มีอยู่แล้ว |
+| GET | /api/documents | รายการเอกสารพร้อม Pagination, Search, Filter | สร้างใหม่ |
+| GET | /api/documents/:id | รายละเอียดเอกสารฉบับเต็ม | สร้างใหม่ |
+| GET | /api/categories | รายการหมวดหมู่เอกสาร | สร้างใหม่ |
+| GET | /api/departments | รายการหน่วยงาน | สร้างใหม่ |
+
+รวม 6 Endpoints (2 มีอยู่แล้ว, 4 สร้างใหม่)
+
+คำสั่ง Query Params สำหรับ GET /api/documents:
+- page: หมายเลขหน้า (default: 1)
+- limit: จำนวนรายการต่อหน้า (default: 8)
+- search: ค้นหาใน title, doc_no, department
+- category: กรองตามชื่อหมวดหมู่ ('all' หรือระบุชื่อ)
+- department: กรองตามชื่อหน่วยงาน ('all' หรือระบุชื่อ)
+- urgency: กรองตามระดับความเร่งด่วน ('all', 'ปกติ', 'ด่วน', 'ด่วนมาก', 'ด่วนที่สุด')
+- sort: เรียงลำดับ ('date-desc', 'date-asc', 'views-desc', 'downloads-desc')
+
+================================================================================
+6. Migration Files ที่สร้างแล้ว
+================================================================================
+
+ไฟล์: database/migrations/001_initial_schema.sql
+
+ตารางที่สร้าง:
+1. departments — id (SERIAL PK), legacy_id (INTEGER UNIQUE), name, publish, created_at, updated_at, created_by, updated_by
+2. categories — id (SERIAL PK), legacy_id (INTEGER UNIQUE), name, title_en, text, text_en, alias, publish, created_at, updated_at, created_by, updated_by
+3. users — id (VARCHAR PK), username, name, position, department, email, phone, role, status, permissions, last_login, created_at, updated_at
+4. documents — id (SERIAL PK), legacy_id (INTEGER UNIQUE),doc_no, title, description, note, category_id, department_id, urgency, doc_type, display_scope, link_url, period, period_start, period_end, period_mode, language, date_th, doc_date, filename, filename_en, old_filename, ext, size, file_path, token, hit, site_id, is_published, is_pinned, source, number_new, created_at, updated_at, deleted_at, deleted_by
+5. audit_logs — id (SERIAL PK), user_id, user_name, action, target, ip_address, status, created_at (Future Schema)
+
+Indexes:
+- idx_documents_legacy_id, idx_documents_category_id, idx_documents_department_id
+- idx_documents_is_published (partial, WHERE deleted_at IS NULL)
+- idx_documents_created_at, idx_documents_doc_type, idx_documents_token
+- idx_categories_legacy_id, idx_departments_legacy_id
+
+หมายเหตุ: ไม่ได้สร้าง Foreign Key Constraints (รอการยืนยันจากเจ้าของโครงการ)
+ไฟล์นี้ยังไม่ได้ Execute (ห้าม Execute SQL ตามข้อกำหนด Task 11.0 ข้อ 2)
+
+================================================================================
+7. ผลการทดสอบจริง
+================================================================================
+
+การทดสอบที่ทำได้ (ไม่ต้องใช้ Database):
+
+| # | การทดสอบ | วิธีทดสอบ | ผลลัพธ์ |
+|---|----------|-----------|---------|
+| 1 | JavaScript Syntax | `node --check` สำหรับทุกไฟล์ .js | ผ่านทั้ง 13 ไฟล์ |
+| 2 | Module Resolution | `require()` ทุกไฟล์ใน src/ | โหลดสำเร็จทั้งหมด ไม่มี errors |
+| 3 | Route Registration | ตรวจสอบ router.stack ของแต่ละ route module | ทุก endpoint ลงทะเบียนถูกต้อง |
+| 4 | Pagination Logic | ทดสอบฟังก์ชันคำนวณ offset, totalPages | ผ่าน (0 items → 1 page, 25 items → 4 pages) |
+| 5 | Filter Logic | ตรวจสอบ WHERE clause สำหรับ search, category, department, urgency | สร้าง SQL parameterized query ถูกต้อง |
+| 6 | Sort Logic | ตรวจสอบ ORDER clause สำหรับแต่ละ sort mode | ทุก mode สร้าง ORDER clause ถูกต้อง |
+| 7 | Error Handling | ตรวจสอบ try/catch ในทุก controller | ทุก endpoint มี error handling |
+| 8 | NULL Handling | ตรวจสอบ LEFT JOIN, COALESCE ใน queries | รองรับค่า NULL อย่างถูกต้อง |
+
+การทดสอบที่ถูก BLOCKED (ต้องมี Database):
+
+| # | การทดสอบ | เหตุผลที่ BLOCKED |
+|---|----------|------------------|
+| 1 | Database Connection Test | ไม่มี .env, ไม่มี Database รันอยู่, ห้ามสร้าง Database |
+| 2 | SQL Migration Execution | ห้าม Execute SQL ตามข้อกำหนด Task 11.0 ข้อ 2 |
+| 3 | API Integration Test (end-to-end) | ต้องมี Database Schema ที่ Execute แล้ว |
+| 4 | Unit Test with Real Data | ไม่มีข้อมูลจริงใน Database, ห้าม Import Snapshot |
+
+================================================================================
+8. สิ่งที่ยัง BLOCKED
+================================================================================
+
+| # | ประเด็น BLOCKED | เหตุผล | ผลกระทบ |
+|---|-----------------|---------|----------|
+| 1 | Foreign Key Constraints | documents.category_id → categories.id, documents.department_id → departments.id ยังไม่ได้รับการยืนยันจากเจ้าของโครงการ | ตารางถูกสร้างโดยไม่มี FK, ต้องรอการอนุมัติ Schema |
+| 2 | Database Schema Approval | Task 10.9.13 รายงานว่า Schema Design NOT READY FOR APPROVAL, ยังมี PENDING VERIFICATION, PENDING SCHEMA APPROVAL หลายรายการ | ไม่สามารถ Execute Migration ได้จนกว่าจะได้รับอนุมัติ |
+| 3 | Date Conversion Timezone | Legacy SQL Server Date fields (/Date(ms)/) ต้องยืนยัน Timezone ก่อนแปลง | Date fields ใน migration ใช้ TIMESTAMP WITH TIME ZONE แต่ยังไม่ยืนยันค่าแปลงที่ถูกต้อง |
+| 4 | Legacy SQL Server Column Nullability | ไม่มี Table Definition ของ Legacy SQL Server ยืนยัน Nullability สำหรับทุก field | Nullability ใน migration เป็น Proposal เท่านั้น |
+| 5 | API Authentication | ยังไม่ได้พัฒนา Auth/Login endpoints (ไม่ได้อยู่ในขอบเขต Task 11.0 รอบนี้) | GET /api/documents, /api/categories, /api/departments ยังไม่มี Auth Guard |
+
+================================================================================
+9. คำสั่งหรือขั้นตอนที่ยังไม่ได้ Execute
+================================================================================
+
+| # | คำสั่ง/ขั้นตอน | เหตุผลที่ยังไม่ Execute |
+|---|---------------|------------------------|
+| 1 | `psql -f database/migrations/001_initial_schema.sql` | ห้าม Execute SQL ตามข้อกำหนด Task 11.0 ข้อ 2 ("ห้าม Execute SQL Migration ทุกกรณี") |
+| 2 | `npm test` | package.json ไม่มี test script ที่แท้จริง ("echo Error: no test specified") |
+| 3 | `node server.js` (start server) | ต้องมี .env และ Database ที่รันอยู่ก่อน, ห้ามเริ่มบริการโดยไม่ได้รับอนุญาต |
+| 4 | Import Snapshot ข้อมูล Legacy | ห้าม Import Snapshot หรือข้อมูล Legacy ตามข้อกำหนด Task 11.0 ข้อ 2 |
+
+================================================================================
+10. งานถัดไปที่จำเป็น
+================================================================================
+
+1. รอการอนุมัติ Schema Design จากเจ้าของโครงการ (Task 10.9.13 ระบุว่า NOT READY FOR APPROVAL)
+2. หลังได้รับอนุมัติ ให้ Execute Migration File และสร้าง Database Schema
+3. พัฒนา API เพิ่มเติมตาม BACKEND_HANDOFF.txt (POST /api/v1/documents, PUT /api/v1/documents/{id}, PATCH /api/v1/documents/{id}/status, ฯลฯ)
+4. พัฒนา Authentication API (POST /api/v1/auth/login, GET /api/v1/auth/me)
+5. เชื่อม Frontend กับ Backend API (แทนที่ LocalStorage mock data)
+6. เขียน Unit Tests ที่ใช้ Mock Database (เช่น jest + pg-mock)
+7. ตรวจสอบและแก้ไข CORS configuration หาก Frontend และ Backend อยู่ต่าง origin
+
+================================================================================
+11. Git Diff Summary
+================================================================================
+
+สาขาปัจจุบัน: main
+ไฟล์ที่มีการเปลี่ยนแปลง:
+- M server.js (แก้ไขก่อนหน้านี้, ไม่ใช่ส่วนของงานนี้)
+- database/migrations/001_initial_schema.sql (ใหม่)
+- src/app.js (แก้ไข — เพิ่ม route mounts)
+- src/models/document.model.js (ใหม่)
+- src/models/category.model.js (ใหม่)
+- src/models/department.model.js (ใหม่)
+- src/controllers/document.controller.js (ใหม่)
+- src/controllers/category.controller.js (ใหม่)
+- src/controllers/department.controller.js (ใหม่)
+- src/routes/document.routes.js (ใหม่)
+- src/routes/category.routes.js (ใหม่)
+- src/routes/department.routes.js (ใหม่)
+
+ไม่มีไฟล์ใดถูกลบ
+
+================================================================================
+12. Safety Confirmation
+================================================================================
+
+[x] ไม่ Execute SQL Migration
+[x] ไม่สร้าง Database หรือ Schema จริง
+[x] ไม่ Import Snapshot หรือข้อมูล Legacy
+[x] ไม่เชื่อมต่อ Legacy SQL Server
+[x] ไม่เข้าถึงหรืออ่านเนื้อหา .env
+[x] ไม่ Restart Service หรือเปลี่ยน Environment Configuration
+[x] ไม่ลบไฟล์เดิมหรือเปลี่ยนโครงสร้าง Frontend โดยไม่จำเป็น
+[x] ไม่ติดตั้ง Dependency เพิ่มเติม
+[x] ไม่สร้างรายงานออกแบบฉบับใหม่เพื่อวนตรวจเรื่องเดิม
+[x] ไม่สร้างข้อมูลปลอมเพื่อแสดงว่า API ทำงานได้
+
+================================================================================
+สิ้นสุดรายงาน Task 11.0
+================================================================================

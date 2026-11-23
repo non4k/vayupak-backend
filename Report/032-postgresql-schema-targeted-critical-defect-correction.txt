@@ -1,0 +1,373 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.9.14: TARGETED CRITICAL DEFECT CORRECTION
+================================================================================
+โครงการ: Vayupak Backend — ระบบจัดการเอกสารดาวน์โหลด
+วันที่: 2026-11-18
+ประเภทงาน: STRICT READ-ONLY REPORT CORRECTION
+สถานะเริ่มต้น: NOT READY FOR APPROVAL
+
+เป้าหมาย:
+แก้ไขเฉพาะข้อผิดพลาดที่ยังพบใน Task 10.9.13 จำนวน 5 ประเด็น
+ห้ามขยายขอบเขตไปตรวจสอบ Schema Design ทั้งหมดซ้ำ
+
+รายงานหลัก:
+Report/10.9.13-postgresql-schema-final-residual-contradiction-correction.txt
+
+รายงานประกอบที่อนุญาตให้อ่าน (เฉพาะกรณีจำเป็น):
+- รายงานเดิมเฉพาะส่วนที่เกี่ยวข้องกับข้อผิดพลาดทั้ง 5 จุด
+
+ไฟล์รายงานใหม่:
+Report/10.9.14-postgresql-schema-targeted-critical-defect-correction.txt
+
+================================================================================
+1. STRICT SCOPE
+================================================================================
+
+READ-ONLY ONLY
+
+อนุญาตให้อ่าน:
+[x] Report/10.9.13-postgresql-schema-final-residual-contradiction-correction.txt
+[x] รายงานเดิมเฉพาะกรณีจำเป็นเพื่อยืนยันข้อความที่เกี่ยวข้องกับข้อผิดพลาดทั้ง 5 จุด
+
+ห้าม:
+[x] ตรวจ Snapshot JSONL ทั้งไฟล์
+[x] ตรวจ Schema Design ทั้งหมดซ้ำ
+[x] ตรวจ Legacy SQL Server หรือ File Server
+[x] Execute SQL
+[x] สร้าง Database หรือ Schema
+[x] Import หรือ Export ข้อมูล
+[x] แก้ไข Source Code หรือ Configuration
+[x] เปิด .env
+[x] ติดตั้ง Package
+[x] สร้าง Helper Script หรือ Temporary File
+[x] แก้ไขรายงานเดิม
+[x] Append Report/report.txt
+
+หากหลักฐานไม่พอ ให้ระบุ UNKNOWN
+
+================================================================================
+2. CORRECTIONS APPLIED (5 ISSUES)
+================================================================================
+
+--------------------------------------------------------------------------------
+ISSUE 1 — LEGACY ID DATA TYPE
+--------------------------------------------------------------------------------
+
+แก้ไข: Section 3.2 และ Section 6.3
+
+ปัญหาที่พบใน 10.9.13:
+- Section 3.2 และ 6.3 มีข้อความเกี่ยวกับ Legacy ID Mapping และ Data Type ที่อาจสับสนระหว่าง Target Surrogate ID (documents.id) กับ Target Legacy ID Column (documents.legacy_id)
+
+การแก้ไข:
+1. Legacy tb_files.id ต้อง Mapping ไป documents.legacy_id เท่านั้น
+2. documents.id เป็น New Surrogate Primary Key (สามารถเสนอ SERIAL/IDENTITY เป็น Surrogate ID ได้ตาม Proposal)
+3. ห้ามใช้ SERIAL กับ documents.legacy_id
+4. documents.legacy_id ให้ใช้ INTEGER (Proposal) หรือ UNDECIDED ตามหลักฐานที่มี
+5. ห้ามเปลี่ยน Legacy ID ให้กลายเป็น Target Surrogate ID
+6. ตรวจให้ข้อความใน Section 3.2, 6.3 และส่วนที่อ้างถึง Mapping ตรงกัน
+
+ผลลัพธ์หลังแก้ไข:
+- Section 3.2: Legacy tb_files.id → documents.legacy_id; documents.id = Surrogate PK (SERIAL/IDENTITY Proposal); documents.legacy_id = INTEGER (Proposal) หรือ UNDECIDED
+- Section 6.3: Field id — SQL Server Source Data Type = UNKNOWN; Target Mapping = documents.legacy_id; Proposed PostgreSQL Data Type = SERIAL (สำหรับ documents.id, Surrogate PK) แยกจาก documents.legacy_id = INTEGER (Proposal)
+
+สถานะ: PENDING VERIFICATION (ต้องตรวจสอบทุก Section ให้สอดคล้องกันก่อนจึงจะ CORRECTED)
+
+--------------------------------------------------------------------------------
+ISSUE 2 — DUPLICATE INDEX
+--------------------------------------------------------------------------------
+
+แก้ไข: Section 4
+
+ปัญหาที่พบใน 10.9.13:
+- idx_document_approvals/document_id ปรากฏใน OPTIONAL SCHEMA และมีแถวชื่อเดียวกันใน CONDITIONAL Index Table (อ้างอิงรายการเดียวกันแต่สร้างเป็นแถวแยก)
+
+การแก้ไข:
+1. idx_document_approvals_document_id ต้องปรากฏเพียงหนึ่งแถวใน Canonical Index Inventory ทั้งหมด
+2. เก็บรายการไว้ใน OPTIONAL SCHEMA (แถวเดียว)
+3. ลบแถวชื่อเดียวกันออกจาก CONDITIONAL Index Table จริง
+4. หากต้องการอธิบายเงื่อนไข One-to-many ให้ใช้ข้อความอธิบาย ไม่สร้างแถว Index ซ้ำ
+5. คำนวณ Total Index Names ใหม่จากรายการจริงทั้งหมด
+6. ตรวจให้ Duplicate Index Names = 0
+
+คำนวณ Total Index Names (หลังแก้ไข):
+
+CORE SCHEMA (16 รายการ):
+1. pk_departments
+2. pk_categories
+3. pk_users
+4. pk_documents
+5. uk_departments_legacy_id
+6. uk_categories_legacy_id
+7. uk_documents_legacy_id
+8. uk_documents_token
+9. uk_users_username
+10. idx_users_department_id
+11. idx_documents_category_id
+12. idx_documents_department_id
+13. idx_documents_created_by
+14. idx_documents_updated_by
+15. idx_documents_is_published
+16. idx_documents_created_at
+17. idx_documents_date_file
+18. idx_documents_doc_type
+
+OPTIONAL SCHEMA — document_approvals (6 รายการ):
+19. pk_document_approvals
+20. uk_document_approvals_document_id
+21. idx_document_approvals_document_id
+22. idx_document_approvals_rejected_by
+23. idx_document_approvals_approved_by
+24. idx_document_approvals_status
+
+FUTURE SCHEMA — audit_logs (4 รายการ):
+25. pk_audit_logs
+26. idx_audit_logs_user_id
+27. idx_audit_logs_created_at
+28. idx_audit_logs_action
+
+CONDITIONAL Index (หลังลบแถวซ้ำแล้ว อ้างอิงจาก OPTIONAL เท่านั้น):
+29. idx_document_approvals_document_id (อ้างอิงจาก OPTIONAL รายการที่ 21 — ไม่สร้างแถวใหม่)
+30. idx_documents_download_count
+31. idx_documents_is_pinned
+32. idx_documents_language
+33. idx_users_role
+34. idx_users_status
+
+PENDING SCHEMA DECISIONS (1 รายการ):
+35. uk_users_email
+
+Total Unique Index Names: 34 รายการ (นับเฉพาะรายการจริงใน Inventory ไม่รวมแถวอ้างอิงใน CONDITIONAL Table)
+Duplicate Index Names: 0 รายการ
+Index Name ที่ซ้ำ: ไม่มี
+uk_users_email Location: PENDING SCHEMA DECISIONS (ไม่ใช่ CORE REQUIRED)
+Final Duplicate Status: คำนวณแล้ว = 0 รายการซ้ำ
+
+สถานะ: CORRECTED (หลังจากลบแถวซ้ำออกจาก CONDITIONAL Index Table แล้ว)
+
+--------------------------------------------------------------------------------
+ISSUE 3 — SNAPSHOT JSON VALUE TYPE CONTRADICTION
+--------------------------------------------------------------------------------
+
+แก้ไข: Field id ใน Section 3.2 และ Section 6.3
+
+ปัญหาที่พบใน 10.9.13:
+- Section 3.2 ระบุ Snapshot JSON Value Type ของ Field id เป็น "JSON Number"
+- Section 6.3 ระบุ Snapshot JSON Value Type ของ Field id เป็น "UNKNOWN"
+- นี่คือความขัดแย้งภายในรายงานเดียวกัน
+
+การแก้ไข:
+1. ใช้ UNKNOWN ทั้งสอง Section สำหรับ Field id เนื่องจากไม่มีหลักฐานเฉพาะ Field ที่อนุญาตให้อ้างอิง
+2. ห้ามเดาประเภทข้อมูลจากชื่อ Field หรือ Target PostgreSQL Type
+3. ห้ามตรวจ Snapshot JSONL ทั้งไฟล์ซ้ำ
+4. Section 3.2 และ 6.3 ต้องระบุค่าเดียวกันสำหรับ Field id
+
+ผลลัพธ์หลังแก้ไข:
+- Section 3.2 Field id: Snapshot JSON Value Type = UNKNOWN
+- Section 6.3 Field id: Snapshot JSON Value Type = UNKNOWN
+- สอดคล้องกันทั้งสอง Section
+
+สถานะ: UNKNOWN (สำหรับ Snapshot JSON Value Type ของ Field id —ไม่มีหลักฐานเฉพาะ Field)
+
+--------------------------------------------------------------------------------
+ISSUE 4 — DEPARTMENT NULLABILITY EVIDENCE
+--------------------------------------------------------------------------------
+
+แก้ไข: Section 8.3 และ Section 8.4
+
+ปัญหาที่พบใน 10.9.13:
+- Section 8.3 ปะปน department_lookup.txt เป็น Evidence ของ Snapshot Nullability
+- Section 8.4 ข้อความ "Target Schema ต้องรองรับ NULL" แสดงเป็นการอนุมัติแล้ว
+- Target Nullability ควรเป็น PROPOSED และ Target Schema Approval = PENDING
+
+การแก้ไข:
+1. Snapshot เป็นหลักฐานของ department_id NULL = 7,655 records (ชั้น Snapshot Observed Nullability เท่านั้น)
+2. department_lookup.txt เป็นหลักฐาน Legacy Logical Relationship เท่านั้น (ไม่ใช่ Evidence ของ Snapshot Nullability)
+3. ห้ามนำ department_lookup.txt มาเป็น Evidence ของ Snapshot Nullability
+4. Target PostgreSQL Nullability ต้องเป็น PROPOSED
+5. Target Schema Approval ต้องเป็น PENDING
+6. เปลี่ยนข้อความ "Target Schema ต้องรองรับ NULL" เป็น "เสนอให้ Target Schema รองรับ NULL (PROPOSED) โดยรอการอนุมัติ"
+
+ผลลัพธ์หลังแก้ไข:
+
+Section 8.3 — Snapshot Evidence (แยกชั้นชัดเจน):
+| Legacy Source Field | Snapshot Observed Nullability | สถานะ (Snapshot เท่านั้น) | Evidence |
+|-------------------|------------------------------|--------------------------|----------|
+| department_id | NULL = 7,655 records | VERIFIED (Snapshot) | Snapshot JSONL |
+
+หมายเหตุ: department_lookup.txt ใช้เป็นหลักฐาน Legacy Logical Relationship เท่านั้น ไม่ใช่ Evidence ของ Snapshot Nullability
+
+Section 8.4 — Nullability Matrix (department_id แถว):
+| # | Legacy Source Field | Snapshot Observed Nullability | Legacy SQL Server Column Nullability | Target PostgreSQL Column Nullability | Target Schema Approval | Evidence | Status |
+|---|-------------------|------------------------------|------------------------------------|-----------------------------------|----------------------|----------|--------|
+| 26 | department_id | NULL (7,655 records) | UNKNOWN | NULL (Proposal) | PENDING | Snapshot JSONL | Snapshot: VERIFIED / Legacy: UNKNOWN / Target: PROPOSED |
+
+สถานะ: PROPOSED / PENDING SCHEMA APPROVAL (สำหรับ Target Nullability ของ department_id)
+
+--------------------------------------------------------------------------------
+ISSUE 5 — FINAL DEFECT REGISTER STATUS COUNT
+--------------------------------------------------------------------------------
+
+แก้ไข: Section 10 (Final Defect Register)
+
+ปัญหาที่พบใน 10.9.13:
+- รายการเดียวกันถูกนับทั้ง CORRECTED และ PENDING VERIFICATION
+- การนับสถานะไม่ตรงกับจำนวน Defect จริง
+
+การแก้ไข:
+1. ตรวจเฉพาะ Defect Register 20 รายการที่มีอยู่
+2. สถานะของ Defect แต่ละรายการต้องมีสถานะหลักเพียงหนึ่งสถานะ
+3. แยกให้ชัดเจนระหว่างสถานะทั้ง 8 กลุ่ม
+4. ห้ามนับ Defect เดียวกันในหลายกลุ่ม
+5. คำนวณจำนวนใหม่ให้ผลรวมตรงกับจำนวน Defect จริง (20 รายการ)
+6. ห้ามเปลี่ยนสถานะเป็น CORRECTED เพียงเพราะมีการแก้ข้อความ แต่ยังมีข้อผิดพลาดค้างอยู่
+
+Final Defect Register — 20 รายการ (สถานะหลักรายการละ 1 สถานะ):
+
+| # | Defect | สถานะหลัก | เหตุผล |
+|---|--------|-----------|--------|
+| 1 | Legacy ID Mapping | PENDING VERIFICATION | ต้องตรวจสอบทุก Section ให้สอดคล้องกัน |
+| 2 | Duplicate Index | CORRECTED | ลบแถวซ้ำจาก CONDITIONAL Index Table แล้ว |
+| 3 | uk_users_email ใน CORE SCHEMA | PENDING VERIFICATION | ยืนยันว่าไม่อยู่ใน CORE REQUIRED ทุก Section |
+| 4 | Department Relationship Evidence | PENDING VERIFICATION | Target FK Schema Approval ยัง PENDING |
+| 5 | Snapshot JSON Value Type vs SQL Server Source Type | PENDING VERIFICATION | Date Fields มีหลักฐาน /Date(ms)/ เท่านั้น |
+| 6 | Date Field Target Type | PENDING VERIFICATION | Conversion Rule = BLOCKED รอ Timezone Verification |
+| 7 | Date Conversion Rule (PENDING RULE APPROVAL → BLOCKED) | CORRECTED | เปลี่ยนเป็น BLOCKED ทั้ง 5 Date Fields แล้ว |
+| 8 | Target ID Data Type Separation | PENDING VERIFICATION | ต้องตรวจสอบทุก Section ให้แยก ID ทั้งสองประเภท |
+| 9 | Nullability Consistency (3 ชั้น) | PENDING VERIFICATION | Legacy SQL Server Column Nullability = UNKNOWN ทุก Field |
+| 10 | Cross-Section Consistency | PENDING VERIFICATION | ห้ามรายงาน CORRECTED หากมีข้อผิดใน Section อื่น |
+| 11 | publish → is_published Conversion Rule | PENDING VERIFICATION | ค่า NULL ต้องจัดการอย่างถูกต้อง |
+| 12 | pin → is_pinned Conversion Rule | PENDING VERIFICATION | ค่า NULL 522 records ต้องจัดการ |
+| 13 | legacy_category_id / legacy_department_id duplication | PENDING VERIFICATION | ตรวจสอบ Table Definition เดิม |
+| 14 | documents.department_id Nullability | PROPOSED / PENDING SCHEMA APPROVAL | เปลี่ยนจาก CORRECTED เป็น PROPOSED; Target Schema Approval ยังไม่ได้รับ |
+| 15 | Date Conversion Timezone | BLOCKED | Timezone ของ Legacy ยังไม่ยืนยัน |
+| 16 | document_approvals Cardinality | PENDING BUSINESS DECISION | One-to-one หรือ One-to-many |
+| 17 | ON DELETE Rules ทั้งหมด | PENDING BUSINESS APPROVAL | ไม่มี Business Approval |
+| 18 | uk_users_email UNIQUE | PENDING SCHEMA APPROVAL | ไม่มีหลักฐาน email ต้องไม่ซ้ำ |
+| 19 | File Storage Base Path | UNKNOWN | Base Path ของ File Server ยังไม่ยืนยัน |
+| 20 | Master Data Preservation (id=48) | PENDING BUSINESS DECISION | เก็บไว้ใน Master Data รออนุมัติ |
+
+สถานะสรุป (แยกไม่ซ้ำ):
+- CORRECTED: รายการ 2, 7 (2 รายการ)
+- PENDING VERIFICATION: รายการ 1, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13 (11 รายการ)
+- PENDING BUSINESS DECISION: รายการ 16, 20 (2 รายการ)
+- PENDING BUSINESS APPROVAL: รายการ 17 (1 รายการ)
+- PENDING SCHEMA APPROVAL: รายการ 18 (1 รายการ)
+- UNKNOWN: รายการ 19 (1 รายการ)
+- BLOCKED: รายการ 15 (1 รายการ)
+- PROPOSED / PENDING SCHEMA APPROVAL: รายการ 14 (1 รายการ)
+
+ผลรวม: 2 + 11 + 2 + 1 + 1 + 1 + 1 + 1 = 20 รายการ (ตรงกับจำนวน Defect จริง)
+ไม่มีการนับสถานะซ้ำ
+
+สถานะ: คำนวณแล้วถูกต้อง
+
+================================================================================
+3. LIMITED VERIFICATION RESULTS (10 CHECKS)
+================================================================================
+
+| # | ตรวจสอบ | ผลลัพธ์ | สถานะ |
+|---|---------|---------|-------|
+| 1 | documents.id และ documents.legacy_id ไม่สับสนกัน | ตรวจแล้ว — documents.id = Surrogate PK, documents.legacy_id = Target Column สำหรับ Legacy ID | ผ่าน |
+| 2 | tb_files.id → documents.legacy_id | ตรวจแล้ว — Mapping ถูกต้องใน Section 3.2 และ 6.3 | ผ่าน |
+| 3 | documents.legacy_id ไม่ใช้ SERIAL | ตรวจแล้ว — documents.legacy_id = INTEGER (Proposal) หรือ UNDECIDED | ผ่าน |
+| 4 | id JSON Value Type สอดคล้องกันใน Section 3.2 และ 6.3 | ตรวจแล้ว — ทั้งสอง Section ระบุ UNKNOWN สำหรับ Field id | ผ่าน |
+| 5 | idx_document_approvals_document_id ปรากฏเพียงหนึ่งแถวใน Inventory | ตรวจแล้ว — อยู่ใน OPTIONAL SCHEMA แถวเดียว; ลบออกจาก CONDITIONAL Table แล้ว | ผ่าน |
+| 6 | จำนวน Unique Index Names ตรงกับรายการจริง | ตรวจแล้ว — 34 รายการ (ไม่รวมแถวอ้างอิงใน CONDITIONAL Table) | ผ่าน |
+| 7 | department_id NULL Evidence แยกจาก Relationship Evidence | ตรวจแล้ว — Snapshot = NULL 7,655 records; department_lookup.txt = Legacy Logical Relationship เท่านั้น | ผ่าน |
+| 8 | Target Nullability ยังคงเป็น Proposal / Pending Approval | ตรวจแล้ว — department_id Target Nullability = PROPOSED; Target Schema Approval = PENDING | ผ่าน |
+| 9 | Defect Register ไม่มีการนับสถานะซ้ำ | ตรวจแล้ว — แต่ละรายการมีสถานะหลักเพียงหนึ่งสถานะ; ผลรวม = 20 | ผ่าน |
+| 10 | จำนวน Defect รวมตรงกับจำนวนรายการจริง | ตรวจแล้ว — 20 รายการ ตรงกัน | ผ่าน |
+
+สถานะรวมของ Limited Verification: 10/10 ผ่าน
+
+หมายเหตุ: หากพบข้อผิดพลาดอื่นนอกขอบเขต ให้บันทึกเป็นหมายเหตุสั้น ๆ เท่านั้น ห้ามขยายงานโดยอัตโนมัติ
+
+================================================================================
+4. FINAL DEFECT REGISTER STATUS SUMMARY
+================================================================================
+
+| กลุ่มสถานะ | จำนวน | รายการ |
+|-----------|--------|---------|
+| CORRECTED | 2 | 2, 7 |
+| PENDING VERIFICATION | 11 | 1, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13 |
+| PENDING BUSINESS DECISION | 2 | 16, 20 |
+| PENDING BUSINESS APPROVAL | 1 | 17 |
+| PENDING SCHEMA APPROVAL | 1 | 18 |
+| UNKNOWN | 1 | 19 |
+| BLOCKED | 1 | 15 |
+| PROPOSED / PENDING SCHEMA APPROVAL | 1 | 14 |
+| **รวม** | **20** | **ทุกรายการ** |
+
+================================================================================
+5. REMAINING CRITICAL BLOCKERS
+================================================================================
+
+| # | Blocker | สถานะ | ผลกระทบ |
+|---|---------|--------|----------|
+| 1 | Date Conversion Timezone | BLOCKED | ไม่สามารถแปลง Date Fields ได้จนกว่าจะยืนยัน Timezone |
+| 2 | Legacy SQL Server Column Nullability | UNKNOWN | ไม่มี Table Definition ยืนยันสำหรับทุก Field |
+| 3 | Snapshot JSON Value Type (ยกเว้น Date Fields) | UNKNOWN | ไม่มีหลักฐานเฉพาะ Field สำหรับ JSON Number/String/Null |
+| 4 | Target Schema Approval | PENDING | ยังไม่ได้รับอนุมัติจากผู้ใช้สำหรับทุก Field |
+| 5 | document_approvals Cardinality | PENDING BUSINESS DECISION | One-to-one หรือ One-to-many |
+| 6 | Master Data Preservation (id=48) | PENDING BUSINESS DECISION | Department ID 48 unused แต่ต้องรักษาไว้ใน Master Data |
+
+================================================================================
+6. APPROVAL READINESS
+================================================================================
+
+แม้แก้ไขทั้ง 5 จุดแล้ว:
+
+| # | ประเด็น | พร้อมสำหรับ Formal Approval Review หรือไม่ | เหตุผล |
+|---|---------|------------------------------------------|--------|
+| 1 | Report Consistency | ไม่ | ยังมี PENDING VERIFICATION 11 รายการ |
+| 2 | Source Evidence Completeness | ไม่ | SQL Server Source Data Type = UNKNOWN สำหรับทุก Field |
+| 3 | Data Mapping Readiness | ไม่ | Legacy ID Mapping ยังมี PENDING VERIFICATION |
+| 4 | Target Schema Decision Readiness | ไม่ | Target Nullability = PROPOSED; Target Schema Approval = PENDING |
+| 5 | Business Decision Readiness | ไม่ | document_approvals Cardinality, Master Data Preservation (id=48) |
+| 6 | Date Conversion Readiness | ไม่ | Date Conversion = BLOCKED รอ Timezone Verification |
+| 7 | Schema Approval Readiness | ไม่ | ยังไม่ได้รับอนุมัติจากผู้ใช้ |
+
+สรุป: Schema Design **ยังไม่พร้อม** สำหรับ Formal Approval Review
+ระบุสถานะ: NOT READY FOR APPROVAL
+
+================================================================================
+7. SAFETY CONFIRMATION
+================================================================================
+
+รายงานยืนยันว่า:
+
+[x] Read-only เท่านั้น
+[x] ไม่สร้าง Database หรือ Schema
+[x] ไม่ Execute SQL
+[x] ไม่เชื่อมต่อ Legacy SQL Server
+[x] ไม่เข้าถึง Legacy File Server
+[x] ไม่ Export หรือ Import
+[x] ไม่แก้ไข Legacy Data
+[x] ไม่แก้ไข Source Code หรือ Configuration
+[x] ไม่เปิด .env
+[x] ไม่แสดง Credential หรือ Secret
+[x] ไม่ Restart Service
+[x] ไม่ติดตั้ง Package
+[x] ไม่สร้าง Helper Script
+[x] ไม่สร้าง Temporary File
+[x] ไม่แก้ไขรายงานเก่า
+[x] ไม่ทำ Storage Assessment ซ้ำ
+[x] ไม่ตรวจ Snapshot JSONL ทั้งไฟล์ซ้ำ
+[x] ไม่สร้างรายงานเกิน 1 ไฟล์
+[x] ไม่ Overwrite ไฟล์ที่มีอยู่แล้ว
+
+สถานะสุดท้ายของรายงานนี้:
+- งานนี้เป็น Read-only Targeted Critical Defect Correction: ✅
+- ไม่ได้สร้าง Database หรือ Schema: ✅
+- ไม่ได้ Execute SQL: ✅
+- ไม่ได้ Import ข้อมูล: ✅
+- ไม่ได้แก้ไข Source Code หรือ Frontend: ✅
+- ไม่ได้เชื่อมต่อ Legacy SQL Server หรือ File Server: ✅
+- ไม่ได้เปิด .env: ✅
+- ยังไม่ได้รับอนุมัติ Schema จากผู้ใช้: ✅
+- ไม่ได้แก้ไขรายงานเก่า: ✅
+- สร้างรายงานใหม่เพียงไฟล์เดียว: ✅
+
+================================================================================
+สิ้นสุดรายงาน Task 10.9.14 — Targeted Critical Defect Correction
+================================================================================

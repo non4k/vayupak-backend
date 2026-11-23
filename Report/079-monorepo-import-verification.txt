@@ -1,0 +1,314 @@
+================================================================================
+79 — Vayupak Task 79: Targeted Monorepo Import Verification
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 79 — Targeted Monorepo Import Verification (based on Task 78 / Report 78)
+Report number: 79 (next after Report 78)
+Date: 2026-11-21
+Mode: READ-ONLY INSPECTION — no files modified, no git state changed
+Stop condition: STOP after this report. No Docker, setup, DB init, import, or deployment.
+
+================================================================================
+1. Executive Summary
+================================================================================
+
+Task 79 verified the Task 78 monorepo import (backend/ and frontend/ copied into
+C:\dev\ministry-monorepo on branch feature/vayupak-monorepo) for correctness.
+
+VERDICT: PASS
+
+All copied files are byte-identical to their sources (SHA-256 verified). No
+missing or extra files. No tracked ministry-root file is affected by the new
+.gitignore rules. Git workspace status shows only the intended changes.
+Source repositories and ministry root files are unmodified.
+
+Notable discrepancy found and explained: Report 78 stated "Frontend 12 files"
+and "Backend 27 files" (hash verification "39 total = 27 + 12"). The actual
+in-scope counts are Frontend 17 files and Backend 22 files. The total of 39 is
+correct (17 + 22 = 39), but the per-directory breakdown in Report 78 was wrong
+(12 + 27 = 39 coincides numerically but misattributes the counts). See Section 6.
+
+================================================================================
+2. Frontend Import Verification
+================================================================================
+
+Source: C:\dev\vayupak-frontend
+Destination: C:\dev\ministry-monorepo\frontend
+
+| Metric | Value |
+|--------|-------|
+| Source file count (in-scope) | 17 |
+| Destination file count | 17 |
+| Missing files (source has, dest lacks) | 0 |
+| Extra files (dest has, source lacks) | 0 |
+| SHA-256 matches | 17 / 17 |
+| SHA-256 mismatches | 0 |
+| Overall | PASS |
+
+Source relative paths (17):
+BACKEND_HANDOFF.txt
+BACKEND_HANDOFF_REVIEW.txt
+README.md
+admin.html
+admin.php
+assets/css/custom.css
+assets/data/documents.json
+assets/images/logo.png
+assets/images/logo.svg
+assets/js/app.js
+director.html
+director.php
+img/Ministry.webp
+index.html
+index.php
+superadmin.html
+superadmin.php
+
+All 17 destination paths match the source paths exactly, and all 17 SHA-256
+hashes are identical between source and destination.
+
+Excluded from source (per Task 78 scope): .git/, MEMORY.md, Report/
+
+Cause of the "12" figure: Report 78 undercounted frontend files. The in-scope
+list in Report 78 itself enumerates 17 items (8 root files + 4 assets/ files +
+1 img/ file + additional root files). The verified count of 17 matches the
+listed items and the actual files on disk in both source and destination.
+
+================================================================================
+3. Backend Import Verification
+================================================================================
+
+Source: C:\dev\vayupak-backend
+Destination: C:\dev\ministry-monorepo\backend
+
+| Metric | Value |
+|--------|-------|
+| Source file count (in-scope) | 22 |
+| Destination file count | 22 |
+| Missing files (source has, dest lacks) | 0 |
+| Extra files (dest has, source lacks) | 0 |
+| SHA-256 matches | 22 / 22 |
+| SHA-256 mismatches | 0 |
+| Overall | PASS |
+
+Source relative paths (22, in-scope):
+.gitignore
+database/migrations/001_initial_schema.sql
+import-snapshot.js
+package-lock.json
+package.json
+server.js
+src/app.js
+src/config/database.js
+src/controllers/category.controller.js
+src/controllers/department.controller.js
+src/controllers/document.controller.js
+src/controllers/health.controller.js
+src/models/category.model.js
+src/models/department.model.js
+src/models/document.model.js
+src/routes/category.routes.js
+src/routes/department.routes.js
+src/routes/document.routes.js
+src/routes/health.routes.js
+test/integration/api-endpoints.test.js
+test/integration/db-connection.test.js
+test/integration/parameterized-query.test.js
+
+All 22 destination paths match the source paths exactly, and all 22 SHA-256
+hashes are identical between source and destination.
+
+Empty directories (no files to track, not counted):
+src/middleware/ — empty in both source and destination
+src/services/ — empty in both source and destination
+
+Excluded from source (per Task 78 scope): .env, .env.example, Report/,
+MEMORY.md, memory/, .git/, and all Task 67/73 evidence files.
+
+Cause of the "27" figure: Report 78 overcounted backend files. The figure of 27
+apparently anticipated files under src/middleware/ and src/services/ (which were
+verified empty/absent) or env/log files (which are excluded from scope). The
+actual in-scope count is 22 files.
+
+================================================================================
+4. Combined SHA-256 Verification Totals
+================================================================================
+
+| Component | Source Count | Dest Count | Hash Matches | Mismatches |
+|-----------|-------------|------------|-------------|------------|
+| Frontend | 17 | 17 | 17 | 0 |
+| Backend | 22 | 22 | 22 | 0 |
+| Total | 39 | 39 | 39 | 0 |
+
+All 39 copied files are byte-identical to their sources. No hash mismatches.
+
+================================================================================
+5. Cause of the 12 vs 17 vs 39 vs 44 Discrepancy
+================================================================================
+
+Report 78 stated:
+- "Frontend 12 files" — WRONG. Actual in-scope frontend count: 17 files.
+- "Backend 27 files" — WRONG. Actual in-scope backend count: 22 files.
+- "Hash verification 39 total (Backend 27 + Frontend 12)" — the SUM (39) is
+  correct, but the breakdown is wrong: 27 + 12 = 39 is a numerical coincidence.
+  The correct breakdown is 22 + 17 = 39.
+
+Where "44" could arise: mixing Report 78's wrong backend count (27) with the
+correct frontend count (17) gives 27 + 17 = 44. This is NOT a real count — it
+mixes an incorrect figure with a correct one. The correct total is 39
+(22 backend + 17 frontend).
+
+Root cause: Report 78's per-directory file counts were estimated rather than
+enumerated from the actual files on disk. Task 79 enumerated all files and
+verified each by SHA-256, establishing the authoritative counts: 17 frontend,
+22 backend, 39 total.
+
+================================================================================
+6. .gitignore Risk Assessment (Read-Only)
+================================================================================
+
+File reviewed: C:\dev\ministry-monorepo\.gitignore
+Vayupak appended section: lines 72-110 (existing ministry rules above line 72
+preserved; no existing rule deleted or overwritten).
+
+Key finding: NO tracked ministry-root file is currently ignored by the Vayupak
+rules. Tracked files take precedence over .gitignore even when they match a
+pattern (`git check-ignore -v` returned exit code 1 for all 18 tracked root
+files).
+
+Tracked ministry root files (18): .DS_Store, .firebaserc, .gitignore, ceo9.jpg,
+fix_css2.py, ict_news.sql, index.php, index.php.bak, into.mp4, migrate_header.py,
+migrate_text_size_mobile.py, package.json, package-lock.json, style, vercel.json,
+firebase.json, firestore.indexes.json, firestore.rules, visitor_stats.json.
+
+check-ignore on new/untracked paths (forward-looking):
+- index.php.bak        -> matches line 93 (*.bak) — but TRACKED, not ignored
+- .DS_Store            -> matches line 100 (.DS_Store) — but TRACKED, not ignored
+- storage/patients.pdf -> matches line 81 (storage/) directory rule
+- secrets/db.pem       -> matches line 77 (secrets/) directory rule
+- keys/server.pem      -> matches line 74 (*.pem)
+
+Risk assessment per Vayupak rule:
+
+| Rule | Line | Scope | Rating | Reason |
+|------|------|-------|--------|--------|
+| *.pem | 74 | extension-wide | POTENTIAL-ISSUE | Blocks any .pem repo-wide; backend may need CA certs/trust bundles |
+| *.key | 75 | extension-wide | OVER-BROAD | Blocks any .key file anywhere; too broad |
+| *.credential | 76 | extension-wide | OVER-BROAD | Blocks any *.credential file repo-wide |
+| secrets/ | 77 | path-specific | SAFE | Directory-scoped secret quarantine; intended |
+| credential/ | 78 | path-specific | SAFE | Directory-scoped; intended |
+| storage/ | 81 | path-specific | SAFE | Canonical Storage must NOT be committed; correct intent |
+| *.pdf | 82 | extension-wide | OVER-BROAD | HIGHEST PRACTICAL RISK: ministry tracks Certificate/NCX2025MOF.pdf; any new PDF anywhere silently untrackable |
+| *.doc | 83 | extension-wide | OVER-BROAD | Blocks any .doc repo-wide |
+| *.docx | 84 | extension-wide | OVER-BROAD | Blocks any .docx repo-wide |
+| *.xls | 85 | extension-wide | OVER-BROAD | Blocks any .xls repo-wide |
+| *.xlsx | 86 | extension-wide | OVER-BROAD | Blocks any .xlsx repo-wide |
+| *.zip | 87 | extension-wide | OVER-BROAD | Blocks any .zip repo-wide |
+| snapshot/ | 90 | path-specific | SAFE | Directory-scoped; intended |
+| export/ | 91 | path-specific | SAFE | Directory-scoped; intended |
+| *.dump | 92 | extension-wide | POTENTIAL-ISSUE | Blocks any .dump; low probability |
+| *.bak | 93 | extension-wide | POTENTIAL-ISSUE | index.php.bak is deliberately tracked; future .bak backups would be dropped |
+| *.tmp | 96 | extension-wide | OVER-BROAD | Blocks any .tmp; low practical risk |
+| *.temp | 97 | extension-wide | OVER-BROAD | Same as *.tmp |
+| .DS_Store | 100 | filename | SAFE | Standard OS ignore (note: .DS_Store itself is tracked at ministry root) |
+| Thumbs.db | 101 | filename | SAFE | Standard |
+| .vscode/ | 102 | path-specific | SAFE | Standard editor ignore |
+| .idea/ | 103 | path-specific | SAFE | Standard editor ignore |
+| *.swp, *.swo | 104-105 | extension | SAFE | Standard editor swap files |
+| *~ | 106 | wildcard | SAFE | Standard backup-file ignore |
+| __pycache__/ | 109 | path-specific | SAFE | Python bytecode only |
+| *.pyc | 110 | extension | SAFE | Python bytecode only |
+
+Recommendations (path-specific changes only; no files modified in Task 79):
+
+1. *.pdf (line 82) — change to path-specific (e.g., storage/*.pdf,
+   secrets/*.pdf, credential/*.pdf). Highest practical impact on ministry PDF
+   handling.
+2. *.bak (line 93) — change to path-specific or remove. index.php.bak is
+   deliberately tracked.
+3. *.pem (line 74) and *.key (line 75) — change to path-specific under
+   secrets/ and credential/. Public CA certs/PEM trust bundles may need tracking.
+4. *.doc, *.docx, *.xls, *.xlsx, *.zip (lines 83-87) — change to path-specific
+   under storage/ / secrets/ / credential/ if document quarantine is the intent.
+5. *.dump (line 92) — optional; scope to a dedicated DB-dump directory if used.
+
+Keep as-is: secrets/, credential/, storage/, snapshot/, export/,
+__pycache__/, *.pyc, and OS/editor rules — these are path-specific or
+conventional with minimal collateral.
+
+================================================================================
+7. Git Workspace Verification
+================================================================================
+
+Workspace: C:\dev\ministry-monorepo
+Source repos: C:\dev\vayupak-backend, C:\dev\vayupak-frontend
+
+| Check | Result |
+|-------|--------|
+| Current branch | feature/vayupak-monorepo (CORRECT) |
+| HEAD commit | d902f6b08a5c0752607af22b7a35c0b4486a9914 (CORRECT — destination main, untouched) |
+| Workspace git status | M .gitignore, ?? backend/, ?? frontend/ (only intended changes) |
+| Ministry root other files modified | NONE |
+| Source backend unchanged | YES (M package.json, M server.js + untracked — pre-Task-78 state) |
+| Source frontend unchanged | YES (M assets/js/app.js + untracked MEMORY.md/Report/ — pre-Task-78 state) |
+| No nested .git in copies | YES (backend/.git and frontend/.git both absent) |
+| No secrets in copies | YES (no .env, storage/, snapshot/, export/ in backend/ or frontend/) |
+| Overall | PASS |
+
+No git state was staged or changed. All commands were read-only
+(`git branch --show-current`, `git rev-parse HEAD`, `git status --porcelain=v1`,
+existence checks).
+
+================================================================================
+8. Impact on Ministry Root
+================================================================================
+
+Ministry root files (assets/, Certificate/, functions/, img/, includes/, public/,
+PHP files, package.json, vercel.json, firebase.json, etc.) were NOT modified.
+Only .gitignore was changed (append-only, Task 78). backend/ and frontend/ are new
+subdirectories and do not collide with existing root files. The Vayupak .gitignore
+rules do not cause any currently tracked ministry-root file to be ignored.
+
+Forward-looking risk: extension-wide rules (*.pdf, *.zip, *.docx, etc.) could
+prevent tracking new files of those types anywhere in the monorepo, with *.pdf
+posing the highest practical risk to the ministry website's certificate/document
+handling. See Section 6 recommendations.
+
+================================================================================
+9. Report Number Check
+================================================================================
+
+Latest existing report: Report 78
+(Report/78-vayupak-monorepo-source-import.txt in C:\dev\vayupak-backend\Report\)
+Reports 71-77 were NOT modified. Report 79 is a new file.
+
+Report 79 written to: C:\dev\vayupak-backend\Report\79-monorepo-import-verification.txt
+No existing report was modified or overwritten.
+
+================================================================================
+10. Conclusion / Verdict
+================================================================================
+
+VERDICT: PASS
+
+- Frontend: 17/17 files byte-identical, 0 missing, 0 extra — PASS
+- Backend: 22/22 files byte-identical, 0 missing, 0 extra — PASS
+- Combined SHA-256: 39/39 files match — PASS
+- .gitignore: no tracked file affected; forward-looking over-broad rules
+  identified with path-specific recommendations — PASS (with recommendations)
+- Git workspace: branch correct, HEAD correct, status shows only intended
+  changes — PASS
+- Source repositories: unchanged — PASS
+- Ministry root: unmodified — PASS
+
+Report 78's per-directory file counts were incorrect (stated Frontend 12,
+Backend 27; actual Frontend 17, Backend 22). The total of 39 was correct by
+coincidence (12+27 = 17+22 = 39). Task 79 establishes the authoritative counts.
+
+No files were modified during Task 79. Stop condition met — no Docker, setup,
+database initialization, import, or deployment was performed. No commit/push.
+
+================================================================================
+END OF REPORT 79
+================================================================================

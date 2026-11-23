@@ -1,0 +1,147 @@
+================================================================================
+81 — Vayupak Task 81: Monorepo Portable Deployment Readiness Assessment
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 81 — Monorepo Portable Deployment Readiness Assessment
+Report number: 81 (next after Report 80)
+Date: 2026-11-21
+Mode: READ-ONLY ASSESSMENT (no files modified; no DB connection opened; nothing committed)
+Stop condition: STOP after this report. No Dockerfile, docker-compose.yml, setup script, import, database setup, deployment, commit/push, or source code modification.
+
+================================================================================
+1. Objective
+================================================================================
+
+Assess whether the Vayupak backend + frontend can be portably deployed inside the
+C:\dev\ministry-monorepo monorepo (branch feature/vayupak-monorepo, from destination
+main d902f6b), covering:
+
+- Backend: runtime, package.json, startup flow, DB config/migration, API bind,
+  health endpoints, download API, NON4K path hygiene
+- Frontend: PHP/Vanilla JS stack, entry point, API base URL, hardcoded URLs,
+  Legacy SQL Server dependencies, CDN dependencies, separability
+- PostgreSQL: version, extensions, schema, foreign keys, indexes, create-DB,
+  import, repeatability, separate steps
+- Storage: storage root env var, path format, mount path, volume type, file count,
+  ready check
+- Architecture proposal: containers, ports, network, env vars, volumes, startup
+  dependencies, safety, Ministry option
+- Component table, implementation plan, and PASS/PARTIAL/FAIL/BLOCKED verdict
+
+All findings are read-only inspection results from the Task 81 verification
+workflow (Backend, Frontend, PostgreSQL, Storage, Architecture agents — all PASS).
+
+================================================================================
+2. Component Readiness Table
+================================================================================
+
+| Component | Runtime | Required Config | Status | Remaining Work |
+|-----------|---------|-----------------|--------|----------------|
+| Frontend | PHP/Vanilla JS (static HTML + ES6+ JS; no framework, no build step; .php files are static-HTML wrappers with zero server-side logic) | API_BASE_URL=http://127.0.0.1:3000/api reachable from browser; backend CORS enabled; internet for Tailwind CSS CDN, Font Awesome, Google Fonts | PASS | Replace hardcoded localhost URL when served off localhost; confirm /api vs /api/v1 contract; enable CORS headers |
+| Backend | Node.js v24.22.3, Express 5.x (^5.3.0), pg ^8.23.1, cors ^2.8.6, helmet ^8.3.0, dotenv ^18.0.10; package.json has no engines field | PORT, DB_HOST=127.0.0.1, DB_PORT=5433, DB_NAME=vayupak_db, DB_USER=vayupak_app, DB_PASSWORD (secret, via env), STORAGE_ROOT, NODE_ENV; fail-closed dev-target validation in src/config/database.js | PASS | Bind 0.0.0.0 inside container (code binds 127.0.0.1 only); scope fail-closed guard for Docker (host=db service name) or gate behind opt-in flag |
+| PostgreSQL | PostgreSQL 18.7 (dev instance, port 5433; port 5432 must NOT be touched) | vayupak_db database + vayupak_app user created out-of-band before migration; DB_PASSWORD from secret store only; no extensions required (core types only) | PASS | Create database/user; migration not yet executed (idempotent IF NOT EXISTS, runs on startup); run import-snapshot.js separately |
+| Storage | Canonical Storage host directory, exposed via bind mount (read-only if no uploads); no separate container required | STORAGE_ROOT env var pointing at the storage directory; backend service account read access | PASS | Installer steps 1–6, then READY_CHECK (1–7) before opening the system; 16,074 files / ~13.52 GB must never be committed to git |
+| Docker / Compose | Greenfield proposal (no Dockerfile or docker-compose.yml exists yet) | vayupak-dev bridge network; volumes vayupak_db_data, vayupak_storage; db publishes no host port; backend 127.0.0.1:3000→3000; frontend 127.0.0.1:8080→80 | PASS | Authoring Dockerfile/docker-compose.yml is OUT OF SCOPE for Task 81 (proposal only) |
+
+================================================================================
+3. Backend Readiness (PASS)
+================================================================================
+
+- Entry point: server.js; PORT = Number(process.env.PORT || 3000); app.listen(PORT, "127.0.0.1").
+- Scripts: start (node server.js), test, test:db, test:api, test:pq, dev (node --watch server.js).
+- Health: GET /api/health and GET /api/health/db; both also mounted under /api/v1.
+- Env vars (names only): PORT, DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD, NODE_ENV, STORAGE_ROOT.
+- DB config: fail-closed validation in src/config/database.js — effective config must equal host 127.0.0.1 / port 5433 / database vayupak_db / user vayupak_app, otherwise process.exit(1). Passwords and connection strings are never logged. Pool: max 10, connectionTimeoutMillis 5000.
+- Migration: applyMigration() runs on startup before app.listen(); reads database/migrations/001_initial_schema.sql; every statement uses IF NOT EXISTS (idempotent); migration errors are caught and logged and the HTTP server still starts.
+- Download API: GET /api/documents/:id/download (also /api/v1/documents/:id/download). STORAGE_ROOT env; document.file_path stored as "main/files/{filename}"; controller extracts the final path segment; rejects empty/traversal/absolute filenames; lstatSync symlink/junction rejection; openSync + fstatSync regular-file check; realpathSync containment check against Canonical Storage; streams from the fd with autoClose; HTTP 404 when the file is missing, HTTP 400 for unsafe paths.
+- NON4K paths: .env sets STORAGE_ROOT=C:\dev\vayupak-storage\main\files (machine-specific, environment-specific). Source code (server.js, src/**, tests) contains no C:\dev\vayupak, NON4K, 127.0.0.1:3000, or localhost:3000 matches; port 3000 is env-driven.
+- Docker note: code binds 127.0.0.1 only — must bind 0.0.0.0 inside the container for published port mapping to work.
+
+================================================================================
+4. Frontend Readiness (PASS)
+================================================================================
+
+- Stack: PHP/Vanilla JS; static HTML + Vanilla JavaScript ES6+; no React/Vue/Angular; no build step (no Webpack/Vite/npm). .php pairs contain only a <?php ... ?> wrapper with zero server-side logic.
+- Pages: index (public portal, 14 mock docs, search, category/urgency/department filters, sorting, pagination, document detail modal, PDF download, star/bookmark), admin (officer portal: document CRUD, categories, departments, trash & recovery, account settings, KPI strip), director (approval queue: approve or send back for revision), superadmin (users & permissions, master documents, audit logs, trash recovery/empty).
+- Entry point: via web server, e.g. Apache at c:\xampp2\htdocs\vayupak/ → http://localhost/vayupak/index.php (admin.php, director.php, superadmin.php); index.html can be opened directly as a static file.
+- API_BASE_URL: hardcoded in assets/js/app.js line 5: const API_BASE_URL = 'http://127.0.0.1:3000/api'. Consumed endpoints: GET /categories, GET /departments, GET /documents, POST /documents/{id}/metrics, GET /documents/{id}/download.
+- Hardcoded URLs: only http://127.0.0.1:3000/api; no NON4K-tied URLs (grep for "NON4K" found nothing); external informational links only (https://www.mof.go.th).
+- Legacy SQL Server: none — no sqlsrv/mssql/ODBC or PHP database endpoints in source.
+- CDN / internet deps: Tailwind CSS v3 CDN (cdn.tailwindcss.com), Font Awesome 6.5.1 (cdnjs), Google Fonts (fonts.googleapis.com + fonts.gstatic.com preconnect).
+- Separable: YES — static tier, talks to backend only via fetch() to API_BASE_URL; can run on a separate web server provided (a) API_BASE_URL is reachable and (b) backend sends CORS headers (Access-Control-Allow-Origin/-Methods/-Headers). Caveat: app.js uses /api/* (non-versioned) while the BACKEND_HANDOFF spec documents /api/v1/* — contract mismatch to confirm; backend in fact mounts both /api and /api/v1.
+
+================================================================================
+5. PostgreSQL Readiness (PASS)
+================================================================================
+
+- Version: PostgreSQL 18.7 on port 5433 (dev). Port 5432 is protected — must not be touched or connected to.
+- Extensions: none required; migration uses only core PostgreSQL types (SERIAL, INTEGER, VARCHAR, TEXT, TIMESTAMP WITH TIME ZONE, DATE, BOOLEAN, JSONB).
+- Schema (database/migrations/001_initial_schema.sql, CREATE TABLE IF NOT EXISTS): departments, categories, users, documents, audit_logs. Note: migration does NOT create a database — vayupak_db must exist first; vayupak_app user created out-of-band (password not recorded in code).
+- Foreign keys: documents.category_id → categories(id); documents.department_id → departments(id); audit_logs.user_id → users(id). Unique constraints on departments.legacy_id, categories.legacy_id, documents.legacy_id, documents.token, users.username.
+- Indexes (all CREATE INDEX IF NOT EXISTS): idx_documents_legacy_id, idx_documents_legacy_category_id, idx_documents_legacy_department_id, idx_documents_category_id, idx_documents_department_id, idx_documents_is_published (partial WHERE deleted_at IS NULL), idx_documents_created_at, idx_documents_doc_type, idx_documents_token, idx_categories_legacy_id, idx_departments_legacy_id.
+- Import: node import-snapshot.js (separate from server startup); reads JSONL from C:\Vayupak-Migration-2026-11-17\SQL\Export (tb_files_department.jsonl, tb_files_category.jsonl, tb_files_snapshot_20261118.jsonl); per-row BEGIN/COMMIT with ROLLBACK on error; skips rows whose legacy_id already exists.
+- Repeatable: migration idempotent; import does not duplicate rows on re-run.
+- Separate steps: migration on server startup; import is a distinct manual script; ordering dependency migration → import.
+
+================================================================================
+6. Storage Readiness (PASS)
+================================================================================
+
+- Env var: STORAGE_ROOT (default resolves to <project>/vayupak-storage/main/files); .env sets STORAGE_ROOT=C:\dev\vayupak-storage\main\files.
+- Path format: document.file_path = "main/files/{filename}"; full disk path = path.resolve(STORAGE_ROOT, filename), verified to remain within STORAGE_ROOT.
+- Mount path: bind mount at STORAGE_ROOT inside the backend container.
+- Volume type: bind mount (16,074 pre-existing installer-supplied files, ~13.52 GB; named volumes impractical for installer-populated static content; read-only mount if no uploads needed).
+- File count: 16,074 files; total size 13,521,068,003 bytes (~13.52 GB). Must never be committed to git (.gitignore /storage/ rules already scoped per Task 78/80).
+- Security: rejects .., /, \, absolute paths; lstatSync symlink/junction rejection; openSync/fstatSync real-file check; realPathSync containment check.
+- Installer steps: (1) deliver payload outside the git repo; (2) add storage path to .gitignore; (3) extract/copy to target host path; (4) write STORAGE_ROOT into .env / container environment; (5) verify directory exists, file count == 16,074, total size == 13,521,068,003 bytes, entries are regular readable files (no symlinks/junctions); (6) grant the backend service account read access.
+- READY_CHECK (execute before opening the system; do not open until it passes): (1) STORAGE_ROOT env var set and points at the storage directory; (2) directory exists and is accessible by the backend process; (3) file count == 16,074 and total size == 13,521,068,003 bytes; (4) spot-check sample files readable, no symlinks/junctions; (5) backend starts cleanly (fail-closed DB validation passes); (6) download API smoke test — known document returns HTTP 200 + stream, DB-record-without-file document (e.g. Document ID 4038 per Task 74A) returns HTTP 404, path-traversal attempt returns HTTP 400. All checks pass => storage ready; any failure => BLOCKED, do not open the system.
+- Storage itself was not accessed (read-only instructions).
+
+================================================================================
+7. Architecture Proposal (PASS)
+================================================================================
+
+Containers (separate lifecycles): backend (Express/Node.js API), frontend (PHP web server), db (PostgreSQL vayupak_db), storage (bind-mounted volume only; no separate container unless direct file serving is later needed).
+
+Ministry Website: stays OUT of Docker. Existing PHP site at monorepo root with firebase.json/vercel.json, separate hosting/deployment lifecycle, large media assets; different stack cadence from the Vayupak app. If later containerized, add an apache/php container under a separate Compose profile or network sharing nothing with the Vayupak dev DB.
+
+Ports: backend 3000 (env PORT), frontend 80, db 5433 internal, storage N/A. Host ports: backend 127.0.0.1:3000→3000, frontend 127.0.0.1:8080→80, db none published (avoids collision with host PostgreSQL on port 5432 and keeps the dev DB unreachable from the host).
+
+Internal network: vayupak-dev bridge network; service aliases backend, db, frontend; db reachable only by backend via db:5433; frontend reaches backend via backend:3000 (server-side); browsers reach backend through published host port 3000; no host network mode.
+
+Env vars (secrets never committed): backend — PORT=3000, DB_HOST=db (Compose service name), DB_PORT=5433, DB_NAME=vayupak_db, DB_USER=vayupak_app, DB_PASSWORD=<secret>, NODE_ENV=development, CORS_ORIGIN=http://localhost:8080; frontend — API_BASE_URL=http://localhost:3000/api (browser-reachable, no DB credentials); db — POSTGRES_USER=vayupak_app, POSTGRES_DB=vayupak_db, POSTGRES_PASSWORD=<secret>, PGDATA=/var/lib/postgresql/data.
+
+Volumes: vayupak_db_data → /var/lib/postgresql/data; vayupak_storage → /app/storage (Canonical Storage; covered by /storage/ gitignore rules); anonymous node_modules volume over any bind mount; frontend code bind-mounted or copied into image (no build step).
+
+Startup order with healthchecks: db first (pg_isready -U vayupak_app -d vayupak_db) → backend (depends_on db condition service_healthy; runs idempotent migration on startup; healthcheck curl -f /api/health and /api/health/db) → frontend (depends_on backend condition service_healthy; healthcheck curl -f http://localhost:80/).
+
+Safety: backend fail-closed DB validation remains active (must not be silently bypassed for Docker); db publishes no host port; host dev PostgreSQL (port 5433, Credential Manager target VayupakDevPostgreSQL) never referenced by containers unless explicitly configured for local dev; DB credentials via secrets/env files only; .env gitignored in root, backend, and frontend; backend binds 0.0.0.0 inside the container but host publishing restricted to 127.0.0.1:3000; /secrets, /credential, /storage, /snapshot, /export gitignored per Task 78/80.
+
+Required adjustments: (a) backend must bind 0.0.0.0 inside the container; (b) the DB fail-closed guard (host=127.0.0.1) must be scoped for Docker or gated behind an explicit opt-in flag, otherwise the containerized backend refuses to start against the db service; (c) frontend API base URL must stay browser-reachable; (d) db must not publish a host port.
+
+================================================================================
+8. Implementation Plan (Prioritized, Proposed — Not Executed)
+================================================================================
+
+1. Create database vayupak_db and user vayupak_app on the dev PostgreSQL (port 5433 only — never 5432); password via secret store, never committed. [Prerequisite: migration does not create the database.]
+2. Verify the idempotent migration applies cleanly on backend startup (database/migrations/001_initial_schema.sql; CREATE TABLE IF NOT EXISTS throughout).
+3. Run node import-snapshot.js separately (repeatable; skips existing legacy_id; per-row transactions with rollback). Requires the snapshot folder at its hardcoded path.
+4. Execute storage installer steps 1–6, then READY_CHECK (1–7) before opening the system.
+5. Frontend: ensure API_BASE_URL (http://127.0.0.1:3000/api) is reachable from the frontend host and backend CORS is enabled; confirm /api vs /api/v1 contract; update the hardcoded URL when deployed off localhost.
+6. Containerize per the Section 7 proposal. Dockerfile/docker-compose.yml authoring is OUT OF SCOPE for Task 81 — proposal only.
+7. Do NOT: touch PostgreSQL port 5432; connect to Legacy SQL Server or Z:; modify Canonical Storage; copy the ~13.52 GB storage payload again; create large test files; show secrets.
+
+================================================================================
+9. Verdict
+================================================================================
+
+VERDICT: PASS
+
+All five components (Frontend, Backend, PostgreSQL, Storage, Docker/Compose proposal) assessed PASS with no blockers. Readiness is confirmed on paper from read-only inspection. Conditions to honor before opening the system: execute the storage READY_CHECK, create vayupak_db/vayupak_app first, run migration then import, and bind the backend to 0.0.0.0 only inside the container (host publishing restricted to 127.0.0.1:3000).
+
+Stop condition met: no Dockerfile, docker-compose.yml, setup script, import, database setup, deployment, commit/push, or source code modification was performed. No secrets or credentials appear in this report.
+
+================================================================================
+END OF REPORT 81
+================================================================================

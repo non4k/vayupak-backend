@@ -1,0 +1,13 @@
+{
+  "task": 67,
+  "phase": "D_sha256_reverification",
+  "manifest_path": "C:/dev/vayupak-backend/copy_manifest_67.json",
+  "total_in_manifest": 16074,
+  "verified": 16074,
+  "missing": 0,
+  "mismatches": 0,
+  "hash_errors": 0,
+  "total_problems": 0,
+  "problems": [],
+  "results": []
+}

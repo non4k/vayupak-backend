@@ -1,0 +1,587 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.1: API CONTRACT REPORT CORRECTION
+================================================================================
+โครงการ: Vayupak Backend
+ประเภทงาน: READ-ONLY REPORT CORRECTION (ไม่มีการ Implement)
+วันที่: 2026-11-18
+ไฟล์ต้นฉบับ: Report/10-frontend-backend-api-contract-review.txt (อ่านอย่างเดียว ห้ามแก้ไข)
+ไฟล์รายงานใหม่: Report/10.1-api-contract-report-correction.txt (สร้างใหม่ ห้ามเขียนทับ)
+สถานะ: รายงานแก้ไขข้อผิดพลาดของ Task 10
+================================================================================
+
+--------------------------------------------------------------------------------
+สารบัญ (TABLE OF CONTENTS)
+--------------------------------------------------------------------------------
+1. Executive Summary
+2. Errors Found in Task 10
+3. Verified Endpoint Count
+4. Verified Frontend Data Model
+5. API Contract Corrections
+6. File Upload / Storage Design Risks
+7. Metrics API Considerations
+8. Corrected Implementation Sequence
+9. Scope Compliance
+10. Remaining Unknowns and Approval Gates
+11. Safety Confirmation
+================================================================================
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY (สรุปผู้บริหาร)
+--------------------------------------------------------------------------------
+
+รายงานฉบับนี้เป็นงานแก้ไขข้อผิดพลาด (Correction Report) ของ
+Report/10-frontend-backend-api-contract-review.txt (Task 10) โดยอ้างอิงจาก
+การตรวจสอบ Source Code จริงและไฟล์ต้นทางที่จำเป็นเท่านั้น งานนี้เป็น
+งานอ่านอย่างเดียว (Read-Only) ไม่มีการแก้ไข Source Code ไม่มีการสร้าง
+API ไม่มีการเปลี่ยนแปลงฐานข้อมูล และไม่มีการเขียนทับรายงานเดิม
+
+ข้อผิดพลาดสำคัญที่พบใน Task 10:
+
+  1. Endpoint Count: Task 10 ระบุจำนวน Endpoint รวมเป็น 22 รายการ แต่เมื่อ
+     นับจากกลุ่ม A–E ใน BACKEND_HANDOFF.txt ที่ Task 10 อ้างอิง ให้ผลรวม
+     24 รายการ (A=7, B=7, C=2, D=6, E=2) Task 10 ระบุตัวเลขรวมผิด
+
+  2. Response Category Count: Task 10 Section 8.1 ระบุจำนวนเอกสารต่อหมวด
+     จาก documents.json เป็น ประกาศ/คำสั่ง=3, แต่งตั้งคณะกรรมการ=2,
+     ฝึกอบรม/สัมมนา=3, หนังสือเวียนทั่วไป=4 (ผลรวม 12) ซึ่งไม่ตรงกับ
+     ข้อมูลจริงใน documents.json (14 รายการ) ที่ให้ผลเป็น
+     ประกาศ/คำสั่ง=4, แต่งตั้งคณะกรรมการ=3, ฝึกอบรม/สัมมนา=3,
+     หนังสือเวียนทั่วไป=4 (ผลรวม 14)
+
+  3. doc_type: Task 10 ไม่แยกค่า doc_type ตามแหล่งที่มาอย่างชัดเจน
+     Seed Data มีเฉพาะ "link" (1 รายการ) และฟิลด์หายไป (13 รายการ)
+     ในขณะที่ UI อนุญาตให้เลือก file/link/both และ Business Logic รองรับ
+     all three values แต่ Proposed API Contract รองรับเฉพาะ file/link
+
+  4. language: Task 10 ระบุพบทั้ง TH, EN, ภาษาไทย, English แต่เมื่อตรวจ
+     Seed Data จริงไม่พบฟิลด์ language เลย ข้อเสนอ Canonical Value
+     ยังต้องกำหนดร่วมกับกฎ Transformation ก่อน Implement
+
+  5. Zero-Frontend-Change: Task 10 เสนอให้ใช้ api-adapter.js ดักจับ
+     LocalStorage โดยสมมติว่าครอบคลุมทุกกรณี ซึ่งเป็นสมมติฐานที่
+     อาจไม่ถูกต้อง ควรปรับเป็น Minimal Frontend Integration และระบุ
+     ข้อจำกัดอย่างชัดเจน
+
+  6. File Upload / Storage: Task 10 ใช้ตัวอย่าง path "/uploads/documents/..."
+     โดยไม่ติดป้ายว่าเป็น Placeholder และยังไม่ได้กำหนดประเด็นความ
+     ปลอดภัยที่ต้องยืนยันก่อน Implement (Path Traversal, File Size Limit,
+     MIME Validation, Server-generated Filename, ฯลฯ)
+
+  7. Metrics API: Task 10 ไม่ได้ระบุความเสี่ยงของ Endpoint นับ
+     views/downloads โดยไม่จำกัด (การเรียกซ้ำ, Automated requests,
+     การเพิ่มยอดโดยไม่ใช่การใช้งานจริง)
+
+  8. Implementation Sequence: Task 10 ไม่มี Approval Gate ก่อนสร้าง
+     PostgreSQL Schema หรือ Import ข้อมูล Legacy ต้องแก้ให้มีเกตต์
+     การอนุมัติก่อนดำเนินการในแต่ละขั้น
+
+--------------------------------------------------------------------------------
+2. ERRORS FOUND IN TASK 10 (ข้อผิดพลาดที่พบใน Task 10)
+--------------------------------------------------------------------------------
+
+ตารางสรุปข้อผิดพลาดและแหล่งอ้างอิง:
+
+  #  หัวข้อที่ผิดพลาด    รายละเอียด                                              แหล่งอ้างอิงที่ใช้ยืนยัน
+  ---|---------------------|-------------------------------------------------------|---------------------
+  1  Endpoint Count รวม   | Task 10 ระบุ 22 Endpoint แต่นับจากกลุ่ม A–E (7+7+2+6+2) | BACKEND_HANDOFF.txt
+                         | ได้ 24 Endpoint                                        section 2 (Complete API Inventory)
+                                                                             section 13 (Final API Checklist)
+  2  Category counts      | Task 10 Section 8.1 ระบุ 3,2,3,4 (รวม 12) แต่ documents.json | assets/data/documents.json
+                         | จริงให้ 4,3,3,4 (รวม 14)                              (14 seed documents)
+  3  doc_type การแยกค่า   | Task 10 ไม่แยกค่า doc_type ตาม Seed Data / UI / Business | assets/js/app.js (lines 640-670,
+                         | Logic / Proposed API                                    752-771, 827-844)
+                         |                                                                     assets/data/documents.json
+  4  language ค่าจริง     | Task 10 ระบุพบ TH, EN, ภาษาไทย, English แต่ Seed Data | assets/data/documents.json
+                         | จริงไม่มีฟิลด์ language เลย                            BACKEND_HANDOFF.txt section 3.1
+                                                                             (ภาษา "TH" / "EN")
+                                                                             superadmin.php form (ภาษา "ภาษาไทย" / "English")
+  5  Zero-Frontend-Change | Task 10 สมมติว่า api-adapter.js ดักจับ LocalStorage ได้ | assets/js/app.js (line 25-33, 1058-1145)
+                         | ครอบคลุมทุกกรณี ซึ่งอาจไม่ถูกต้อง                            admin.php, superadmin.php (LocalStorage writes)
+  6  File Storage path    | Task 10 ใช้ตัวอย่าง "/uploads/documents/..." โดยไม่ติดป้าย | — (ไม่มีหลักฐานยืนยัน base path)
+                         | ว่าเป็น Placeholder และยังไม่ได้ยืนยัน File Server base path
+  7  File Upload risks    | Task 10 ไม่ระบุประเด็นความปลอดภัยก่อน Implement | — (ข้อเสนอเท่านั้น)
+  8  Metrics API risks    | Task 10 ไม่ระบุความเสี่ยงของ Endpoint นับ views/downloads | assets/js/app.js (line 1063, 1138-1145)
+  9  Approval Gates       | Task 10 Implementation Sequence ไม่มี Approval Gate ก่อนสร้าง | — (คำแนะนำการพัฒนา)
+                         | Schema หรือ Import ข้อมูล Legacy
+
+2.1 รายละเอียดข้อผิดพลาดแต่ละรายการ:
+
+  2.1.1 Endpoint Count
+      Task 10 ระบุใน Section 6 (Gap Analysis) ว่า "0 จาก 22 Endpoint ตามข้อเสนอ"
+      แต่เมื่อนับรายการ endpoint ที่แจกแจงใน BACKEND_HANDOFF.txt section 2
+      (Complete API Inventory) แยกตามกลุ่ม:
+        Group A (Auth & Users): 7 รายการ
+        Group B (Documents Management): 7 รายการ
+        Group C (Director Approval Workflow): 2 รายการ
+        Group D (Trash & Recovery): 6 รายการ
+        Group E (Audit Logs): 2 รายการ
+        ------------------------------------------------
+        รวม: 24 รายการ
+      ความแตกต่างเกิดจากการที่ Task 10 รวมจำนวนรวมเป็น 22 ซึ่งไม่ตรงกับ
+      ผลรวมของกลุ่มย่อยที่ตัวเองระบุไว้ (7+7+2+6+2 = 24)
+      นอกจากนี้ BACKEND_HANDOFF.txt เองก็มีความไม่สอดคล้องภายใน:
+        - Section 2 บทนำระบุ "จำนวน 18 เส้น"
+        - Section 9 (Page-to-API Mapping) มี 21 แถว
+        - Section 13 (Final API Checklist) มี 22 รายการ
+
+  2.1.2 Response Category Count
+      Task 10 Section 8.1 ตัวอย่าง Response GET /api/v1/documents/public
+      ระบุ stats.categories เป็น:
+        "ประกาศ/คำสั่ง": 3, "แต่งตั้งคณะกรรมการ": 2,
+        "ฝึกอบรม/สัมมนา": 3, "หนังสือเวียนทั่วไป": 4, "all": 14
+      ผลรวมหมวดย่อย = 3+2+3+4 = 12 ≠ 14 (all)
+      เมื่อตรวจสอบ documents.json จริง (14 seed documents):
+        Doc 1:  แต่งตั้งคณะกรรมการ
+        Doc 2:  ประกาศ/คำสั่ง
+        Doc 3:  หนังสือเวียนทั่วไป
+        Doc 4:  ฝึกอบรม/สัมมนา
+        Doc 5:  หนังสือเวียนทั่วไป
+        Doc 6:  ประกาศ/คำสั่ง
+        Doc 7:  หนังสือเวียนทั่วไป
+        Doc 8:  ประกาศ/คำสั่ง
+        Doc 9:  หนังสือเวียนทั่วไป
+        Doc 10: แต่งตั้งคณะกรรมการ
+        Doc 11: ฝึกอบรม/สัมมนา
+        Doc 12: ประกาศ/คำสั่ง
+        Doc 13: แต่งตั้งคณะกรรมการ
+        Doc 14: ฝึกอบรม/สัมมนา
+      นับจริงจาก documents.json:
+        ประกาศ/คำสั่ง      = 4  (doc 2, 6, 8, 12)
+        แต่งตั้งคณะกรรมการ  = 3  (doc 1, 10, 13)
+        ฝึกอบรม/สัมมนา     = 3  (doc 4, 11, 14)
+        หนังสือเวียนทั่วไป  = 4  (doc 3, 5, 7, 9)
+        ------------------------------------------------
+        รวม = 14
+      สรุป: ตัวเลขใน Task 10 Section 8.1 เป็นตัวอย่างสมมติจาก
+      BACKEND_HANDOFF.txt section 4.1 (ซึ่งรวมหมวด "การเงิน/การคลัง/พัสดุ"
+      อีก 2 รายการ) มิใช่ตัวเลขจริงจาก documents.json ต้องแก้ให้ถูกต้อง
+      หรือระบุชัดเจนว่าเป็นตัวอย่างสมมติ
+
+  2.1.3 doc_type
+      Task 10 ไม่แยกค่า doc_type ตามแหล่งที่มา:
+        (a) Seed Data (documents.json): มี doc_type = "link" เพียง doc 4 เท่านั้น
+            docs ที่เหลือ 13 รายการไม่มีฟิลด์ doc_type เลย (undefined)
+        (b) UI (admin.html): ตัวเลือก doc_type selector มี file / link / both
+        (c) Business Logic (app.js): ตรวจสอบ doc_type === 'link', === 'both',
+            และ default เป็นไฟล์ปกติ (รองรับ all three values)
+        (d) Proposed API Contract (BACKEND_HANDOFF.txt section 3.1):
+            doc_type เลือกได้ "file" หรือ "link" เท่านั้น (ไม่มี "both")
+      สรุป: "both" ใช้งานจริงใน UI และ Business Logic แต่ไม่ปรากฏใน Seed Data
+          และไม่รองรับใน Proposed API Contract ต้องแก้ให้สอดคล้องกันก่อน Implement
+
+  2.1.4 language
+      Task 10 ระบุว่าพบค่า TH, EN, ภาษาไทย, English แต่เมื่อตรวจสอบจริง:
+        (a) documents.json (14 seed docs): ไม่มีฟิลด์ language ในเอกสารใดเลย
+        (b) BACKEND_HANDOFF.txt section 3.1: ระบุ language = "TH" หรือ "EN" (Default "TH")
+        (c) superadmin.php form (per BACKEND_HANDOFF_REVIEW section 6.1): ใช้ "ภาษาไทย" หรือ "English"
+      ต้องกำหนด Canonical Value และกฎ Transformation ก่อน Implement (ดู Section 5)
+
+  2.1.5 Zero-Frontend-Change
+      Task 10 เสนอให้สร้าง assets/js/api-adapter.js เพื่อดักจับ LocalStorage
+      API (saveToStorage, loadInitialData) โดยสมมติว่าครอบคลุมทุกกรณี
+      ข้อจำกัด:
+        - LocalStorage การเขียนกระจายอยู่หลายไฟล์ (app.js, admin.php,
+          director.php, superadmin.php) การดักจับทั้งหมดอาจไม่ครอบคลุม
+        - ฟังก์ชันบางอย่างทำงานเฉพาะในหน่วยความจำ (เช่น doc.views++
+          ใน openDocModal, doc.downloads++ ใน downloadDoc) โดยไม่ผ่าน
+          LocalStorage API โดยตรง
+        - การเปลี่ยน LocalStorage เป็น API Call ต้องปรับโค้ด Frontend
+          จึงไม่ใช่ "Zero-Frontend-Change" อย่างแท้จริง
+      ควรปรับคำอธิบายเป็น "Minimal Frontend Integration" และระบุข้อจำกัด
+
+  2.1.6 File Storage Path
+      Task 10 ใช้ตัวอย่าง path "/uploads/documents/2026/11/ว1092.pdf"
+      ใน Section 8 (Request/Response Examples) โดยไม่ติดป้ายว่าเป็น Placeholder
+      ข้อเท็จจริง: File Server base path ยังไม่ได้รับการยืนยัน โฟลเดอร์ Files
+      ว่างเปล่า และไม่ควรสร้าง URL จริงขึ้นมาเองจนกว่าจะได้รับการยืนยัน
+      Storage Design
+
+  2.1.7 Metrics API Risks
+      Task 10 เสนอ POST /api/v1/documents/{id}/metrics โดยไม่ระบุความเสี่ยง:
+        - การเรียก Endpoint ซ้ำหลายครั้ง (views/downloads บิดเบือน)
+        - Automated requests / bot ทำให้ยอดผิดเพี้ยน
+        - การเพิ่มยอดโดยไม่ใช่การใช้งานจริงของผู้ใช้
+      ต้องเสนอแนวทางป้องกันในระดับ Design เท่านั้น (ดู Section 7)
+
+  2.1.8 Approval Gates
+      Task 10 Section 11 (Implementation Sequence) แนะนำให้สร้างสคีปฐานข้อมูล
+      และ Seed Data โดยไม่มี Approval Gate ก่อนหน้า ต้องแก้ให้มีเกตต์
+      การอนุมัติในแต่ละขั้น (ดู Section 8)
+
+--------------------------------------------------------------------------------
+3. VERIFIED ENDPOINT COUNT (การนับ Endpoint ที่ยืนยันแล้ว)
+--------------------------------------------------------------------------------
+
+นับจาก BACKEND_HANDOFF.txt section 2 (Complete API Inventory) และ section 13
+(Final API Checklist) โดยแยกตามกลุ่ม:
+
+  กลุ่ม A — Auth & User Management (7 รายการ):
+    1. POST   /api/v1/auth/login
+    2. GET    /api/v1/auth/me
+    3. PUT    /api/v1/users/profile
+    4. GET    /api/v1/superadmin/users
+    5. POST   /api/v1/superadmin/users
+    6. PUT    /api/v1/superadmin/users/{id}
+    7. POST   /api/v1/superadmin/users/{id}/reset-password
+
+  กลุ่ม B — Documents Management (7 รายการ):
+    8. GET    /api/v1/documents/public
+    9. GET    /api/v1/documents
+    10. GET   /api/v1/documents/{id}
+    11. POST  /api/v1/documents
+    12. PUT   /api/v1/documents/{id}
+    13. PATCH /api/v1/documents/{id}/status
+    14. POST  /api/v1/documents/{id}/metrics
+
+  กลุ่ม C — Director Approval Workflow (2 รายการ):
+    15. GET    /api/v1/director/approvals
+    16. POST   /api/v1/director/approvals/{id}/action
+
+  กลุ่ม D — Trash & Recovery (6 รายการ):
+    17. GET    /api/v1/documents/trash
+    18. POST   /api/v1/documents/{id}/soft-delete
+    19. POST   /api/v1/documents/{id}/recover
+    20. DELETE /api/v1/documents/{id}/permanent
+    21. POST   /api/v1/superadmin/trash/recover-all
+    22. DELETE /api/v1/superadmin/trash/empty
+
+  กลุ่ม E — Audit Logs (2 รายการ):
+    23. GET    /api/v1/audit-logs
+    24. POST   /api/v1/audit-logs/export
+
+  ------------------------------------------------
+  รวมกลุ่ม A–E: 24 Endpoint
+
+  รายการเพิ่มเติมที่ปรากฏใน Section 13 Checklist แต่ไม่อยู่ในกลุ่ม A–E:
+    25. POST   /api/v1/files/upload        (ไฟล์อัปโหลด)
+    26. GET    /api/v1/documents/{id}/download  (ดาวน์โหลด)
+    27. GET    /api/v1/documents/stats         (สถิติหมวดหมู่)
+
+  ความไม่สอดคล้องภายใน BACKEND_HANDOFF.txt เอง:
+    - Section 2 บทนำ: "จำนวน 18 เส้น" (ผิดจากทุกวิธีนับ)
+    - Section 9 (Page-to-API Mapping): 21 แถว
+    - Section 13 (Final API Checklist): 22 รายการ
+
+  Backend ที่มีอยู่จริงในวันนี้ (ควรอ่านจาก src/routes/health.routes.js):
+    - GET /api/health
+    - GET /api/health/db
+    รวม 2 Endpoint ซึ่งไม่อยู่ในกลุ่ม /api/v1 ตามข้อเสนอ
+
+  สรุป: Task 10 ระบุจำนวนรวมเป็น 22 แต่การนับจากกลุ่ม A–E ให้ 24
+        ต้องแก้เป็น 24 Endpoint ตามกลุ่ม A–E หรืออธิบายความแตกต่าง
+        ของแต่ละวิธีนับอย่างชัดเจน
+
+--------------------------------------------------------------------------------
+4. VERIFIED FRONTEND DATA MODEL (โมเดลข้อมูล Frontend ที่ยืนยันแล้ว)
+--------------------------------------------------------------------------------
+
+อ้างอิงจาก assets/js/app.js และ assets/data/documents.json (14 seed documents):
+
+4.1 ฟิลด์ใน Seed Data จริง (documents.json):
+
+  ฟิลด์ที่มีในทุกเอกสาร (14 รายการ):
+    id, doc_no, title, category, date, date_th, department, urgency,
+    is_pinned, file_name, file_size, views, downloads, description
+
+  ฟิลด์ที่มีเฉพาะบางเอกสาร:
+    doc_type = "link" (พบเฉพาะ doc 4 เท่านั้น; docs ที่เหลือไม่มีฟิลด์นี้)
+    link_url = "https://mof.go.th/hipps/registration" (พบเฉพาะ doc 4)
+    period, period_start, period_end, period_mode (พบเฉพาะ doc 4, 14)
+
+  ฟิลด์ที่ไม่มีใน Seed Data เลย:
+    language, is_published, display_scope, requires_approval, approval_status,
+    director_note, file_data_url, file_url, created_by, updated_by, updated_at,
+    approved_by, approved_at, deleted_at, deleted_by, category_label, note
+
+4.2 ค่า doc_type ตามแหล่งที่มา:
+
+  | แหล่งที่มา              | ค่าที่พบ / อนุญาต                | หมายเหตุ                              |
+  |--------------------------|-----------------------------------|---------------------------------------|
+  | Seed Data (documents.json)| "link" (doc 4), undefined (13 docs)| ไม่มี "file" ที่ระบุชัดเจนใน seed   |
+  | UI (admin.html form)      | file / link / both                | Doc type selector ในฟอร์มสร้างเอกสาร |
+  | Business Logic (app.js)   | file / link / both                | ตรวจสอบใน renderListView/Table/Grid |
+  | Proposed API Contract     | "file" หรือ "link" เท่านั้น      | BACKEND_HANDOFF.txt section 3.1       |
+
+  สรุป: "both" ใช้งานจริงใน UI และ Business Logic แต่ไม่ปรากฏใน Seed Data
+        และไม่รองรับใน Proposed API Contract
+
+4.3 ค่า language ตามแหล่งที่มา:
+
+  | แหล่งที่มา              | ค่าที่พบ / อนุญาต                | หมายเหตุ                              |
+  |--------------------------|-----------------------------------|---------------------------------------|
+  | Seed Data (documents.json)| (ไม่มีฟิลด์ language เลย)        | 14 seed documents ไม่มี language     |
+  | BACKEND_HANDOFF.txt       | "TH" หรือ "EN" (Default "TH")     | section 3.1 field description         |
+  | superadmin.php form       | "ภาษาไทย" หรือ "English"         | ตาม BACKEND_HANDOFF_REVIEW section 6.1 |
+
+  ข้อเสนอ Canonical Value (ต้องตกลงก่อน Implement):
+    - ค่าหลัก: "TH" (ภาษาไทย), "EN" (ภาษาอังกฤษ)
+    - กฎ Transformation: หากรับค่า "ภาษาไทย" → แปลงเป็น "TH"; "English" → "EN"
+    - ค่าเริ่มต้น: "TH"
+    - ห้ามแก้ไขค่าต้นทางใน Seed Data หรือ Source Code เดิม
+
+4.4 ฟิลด์อื่นๆ ที่สังเกตจาก Source Code จริง:
+
+  - category_label: ปรากฏในฟอร์มสร้างเอกสาร (admin.php ตาม BACKEND_HANDOFF_REVIEW section 6.1)
+  - note: หมายเหตุแนบท้าย (ปรากฏใน request body ตัวอย่าง section 3.1)
+  - created_by / updated_by: ชื่อผู้สร้าง / ผู้แก้ไขล่าสุด (ปรากฏใน response ตัวอย่าง section 4.1)
+  - file_url: URL สำหรับดาวน์โหลดหรือเปิดดู PDF (ยัง BLOCKED ตาม Task 09.1)
+
+--------------------------------------------------------------------------------
+5. API CONTRACT CORRECTIONS (การแก้ไขสัญญา API)
+--------------------------------------------------------------------------------
+
+5.1 Endpoint Count Correction
+      เปลี่ยนจาก "22 Endpoint" เป็น "24 Endpoint" (กลุ่ม A–E)
+      หรืออธิบายความแตกต่างของแต่ละวิธีนับอย่างชัดเจน
+      ระบุว่า Section 13 Checklist มี 22 รายการ (ขาด D5, D6, E2; เพิ่ม files/upload)
+
+5.2 Response Category Count Correction
+      แก้ตัวอย่างใน Section 8.1 ให้ตรงกับ documents.json จริง:
+        "ประกาศ/คำสั่ง": 4
+        "แต่งตั้งคณะกรรมการ": 3
+        "ฝึกอบรม/สัมมนา": 3
+        "หนังสือเวียนทั่วไป": 4
+        "all": 14
+      หรือระบุชัดเจนว่าตัวเลขเดิมเป็นตัวอย่างสมมติจาก BACKEND_HANDOFF.txt
+      section 4.1 มิใช่ตัวเลขจริงจาก documents.json
+
+5.3 doc_type Contract Correction
+      ระบุค่า doc_type ตามแหล่งที่มาอย่างชัดเจน:
+        - Seed Data: "link" (1 รายการ), undefined (13 รายการ)
+        - UI: file / link / both
+        - Business Logic: file / link / both
+        - Proposed API: "file" หรือ "link" (ไม่รองรับ "both")
+      决정ใจว่า Proposed API จะรองรับ "both" หรือไม่ และต้องปรับ UI/Business Logic ให้สอดคล้อง
+
+5.4 language Contract Correction
+      กำหนด Canonical Value: "TH" (ภาษาไทย), "EN" (ภาษาอังกฤษ)
+      กฎ Transformation: "ภาษาไทย" → "TH", "English" → "EN", ค่าเริ่มต้น "TH"
+      หมายเหตุ: Seed Data ไม่มีฟิลด์ language ต้องตัดสินใจว่าจะเติมค่าเริ่มต้นหรือไม่
+
+5.5 Zero-Frontend-Change → Minimal Frontend Integration
+      แก้คำอธิบายจาก "Zero-Frontend-Change" เป็น "Minimal Frontend Integration"
+      เหตุผล:
+        - LocalStorage การเขียนกระจายอยู่หลายไฟล์ (app.js, admin.php,
+          director.php, superadmin.php)
+        - บางฟังก์ชันทำงานในหน่วยความจำโดยไม่ผ่าน LocalStorage API
+        - การเปลี่ยนเป็น API Call ต้องปรับโค้ด Frontend อย่างน้อยบางส่วน
+      ข้อดี: ลดการเปลี่ยนแปลง UI หน้าตา
+      ข้อจำกัด: ไม่ครอบคลุมทุกกรณี ต้องปรับจุดเรียกใช้ข้อมูลบางจุด
+      เหตุผลที่ไม่ควรสมมติว่า LocalStorage interception ครอบคลุมทุกกรณี:
+        ต้องตรวจสอบทุกจุดที่เขียน LocalStorage ก่อนออกแบบ adapter
+
+5.6 File Upload / Storage Placeholder Labeling
+      ตัวอย่าง path "/uploads/documents/2026/11/ว1092.pdf" ใน Section 8
+      ต้องติดป้ายว่าเป็น [PLACEHOLDER] จนกว่าจะได้รับการยืนยัน Storage Design
+      ห้ามกำหนด File Server base path หรือสร้าง URL จริงขึ้นมาเอง
+
+--------------------------------------------------------------------------------
+6. FILE UPLOAD / STORAGE DESIGN RISKS (ความเสี่ยงการออกแบบอัปโหลดไฟล์)
+--------------------------------------------------------------------------------
+
+แยก Current Implementation กับ Proposed Design:
+
+  Current Implementation (Frontend จริง):
+    - ใช้ FileReader.readAsDataURL() แปลงไฟล์เป็น Base64 Data URL
+    - เก็บในฟิลด์ file_data_url ของ Document Object โดยตรง
+    - ไม่มีการใช้ multipart/form-data แม้แต่จุดเดียว
+    - อ้างอิง: assets/js/app.js (การอ่านไฟล์), admin.php / director.php /
+      superadmin.php (ฟอร์มอัปโหลด ตาม BACKEND_HANDOFF_REVIEW section 4)
+
+  Proposed Design (BACKEND_HANDOFF.txt section 8):
+    - ใช้ multipart/form-data
+    - Endpoint: POST /api/v1/files/upload
+    - Body fields: file (binary), folder ("documents" หรือ "circulars")
+    - ขนาดไฟล์สูงสุด: 50 MB
+    - รองรับ: PDF (.pdf), Microsoft Word (.doc, .docx)
+
+  ประเด็นที่ต้องกำหนดก่อน Implement:
+
+    1. Request body size และ Base64 overhead
+       - Base64 ทำให้ข้อมูลขยายประมาณ 33% หากส่งใน JSON อาจเกิน
+         express.json limit 2MB ที่ตั้งค่าไว้ใน src/app.js
+       - ต้องตัดสินใจว่าจะรับ Base64 ใน JSON หรือใช้ multipart/form-data แยกส่วน
+
+    2. File size limit
+       - Frontend เสนอสูงสุด 50 MB แต่ backend กำหนด express.json limit 2MB
+       - ต้องปรับให้สอดคล้องหรือใช้ streaming upload สำหรับไฟล์ขนาดใหญ่
+
+    3. MIME type / extension validation
+       - ต้องตรวจสอบทั้ง MIME type และ extension ของไฟล์ที่อัปโหลด
+       - ห้ามพึ่งพาเฉพาะ extension เพราะสามารถปลอมแปลงได้
+
+    4. Server-generated filename
+       - ควรให้เซิร์ฟเวอร์ตั้งชื่อไฟล์ใหม่ ไม่ใช้ชื่อไฟล์ต้นทางจาก client
+       - ป้องกันการทับไฟล์เดิมและปัญหาอักขระพิเศษในชื่อไฟล์
+
+    5. Path Traversal prevention
+       - ต้องตรวจสอบว่า path ที่สร้างขึ้นไม่ชี้ออกนอกโฟลเดอร์ที่กำหนด
+       - ป้องกันการเขียนไฟล์ไปยังตำแหน่งที่ไม่ได้รับอนุญาต
+
+    6. Storage permission
+       - ต้องยืนยันสิทธิ์การเขียนอ่านโฟลเดอร์เก็บไฟล์บนเซิร์ฟเวอร์
+       - ห้ามกำหนด File Server base path จนกว่าจะได้รับการยืนยัน
+
+    7. File cleanup เมื่อ Database transaction ล้มเหลว
+       - หากอัปโหลดไฟล์สำเร็จแต่บันทึกฐานข้อมูลล้มเหลว ต้องลบไฟล์ที่อัปโหลดแล้ว
+       - ต้องมีกลไก rollback หรือ cleanup orphan files
+
+    8. File access authorization
+       - ต้องตรวจสอบสิทธิ์ก่อนอนุญาตให้ดาวน์โหลดหรือเปิดดูไฟล์
+       - ไฟล์บางเอกสารอาจจำกัดเฉพาะผู้ที่มีบทบาทเหมาะสม
+
+--------------------------------------------------------------------------------
+7. METRICS API CONSIDERATIONS (ข้อพิจารณา Endpoint นับสถิติ)
+--------------------------------------------------------------------------------
+
+POST /api/v1/documents/{id}/metrics มีความเสี่ยงดังนี้ (ข้อเสนอในระดับ Design เท่านั้น):
+
+  1. การเรียก Endpoint ซ้ำ (Repeated calls)
+     - ผู้ใช้หรือสคริปต์สามารถเรียก Endpoint นี้ซ้ำได้หลายครั้ง
+     - ทำให้ views/downloads บิดเบือนไม่สะท้อนการใช้งานจริง
+     - แนวทางป้องกัน (ระดับ Design): ตรวจสอบ session/IP, จำกัด rate limit,
+       หรือนับเฉพาะ unique view ต่อ document ต่อ user ต่อวัน
+
+  2. Automated requests (Bot / Script)
+     - ระบบอัตโนมัติสามารถเรียก Endpoint เพื่อปั่นยอด views/downloads
+     - แนวทางป้องกัน (ระดับ Design): ใช้ CAPTCHA, ตรวจสอบ User-Agent,
+       หรือจำกัดความถี่จาก IP เดียว
+
+  3. การเพิ่มยอดโดยไม่ใช่การใช้งานจริง
+     - การเปิด Modal หรือคลิกดาวน์โหลดโดยไม่ได้อ่านเอกสารจริง
+     - ก็ยังถูกนับเป็น views/downloads
+     - แนวทางป้องกัน (ระดับ Design): กำหนดนิยามของ "view" ที่ชัดเจน
+       (เช่น ต้องเปิดดูนานกว่ากี่วินาที ต้องดาวน์โหลดสำเร็จจึงนับ)
+
+  ข้อสังเกตจาก Source Code จริง (assets/js/app.js):
+    - openDocModal (line 1063): doc.views = (doc.views || 0) + 1 ในหน่วยความจำ
+    - downloadDoc (line 1138-1145): doc.downloads = (doc.downloads || 0) + 1 ใน RAM
+    - ปัจจุบันไม่มีการ persist ไปยัง Server และไม่มีการป้องกันการเรียกซ้ำ
+
+--------------------------------------------------------------------------------
+8. CORRECTED IMPLEMENTATION SEQUENCE (ลำดับการพัฒนาที่แก้ไขแล้ว)
+--------------------------------------------------------------------------------
+
+เพิ่ม Approval Gate ก่อนสร้าง PostgreSQL Schema หรือ Import ข้อมูล Legacy
+ในแต่ละขั้น:
+
+  ขั้นที่ 1: อนุมัติ Data Mapping (ก่อนสร้างสคีปใดๆ)
+      - ยืนยันการแมปฟิลด์ Frontend 39 ฟิลด์ กับ Legacy Snapshot 29 ฟิลด์
+      - ยืนยันกฎ Default สำหรับฟิลด์ที่ขาดหายใน Legacy
+      - ห้าม Seed Snapshot ทั้งหมดก่อนอนุมัติ Mapping
+
+  ขั้นที่ 2: อนุมัติ Default Rules (ก่อนออกแบบฐานข้อมูล)
+      - ยืนยันค่าเริ่มต้นของฟิลด์ต่างๆ (เช่น language = "TH", doc_type = "file")
+      - ยืนยันกฎการจัดการค่า Null / Optional
+
+  ขั้นที่ 3: ยืนยัน File Storage Design (ก่อนออกแบบการจัดเก็บไฟล์จริง)
+      - ยืนยัน File Server base path
+      - ยืนยันขนาดไฟล์สูงสุด, MIME type ที่อนุญาต, Server-generated filename
+      - ยืนยันแนวทางป้องกัน Path Traversal และ File cleanup
+      - ห้ามสร้าง URL จริงหรือตัวอย่าง path จนกว่าจะยืนยัน
+
+  ขั้นที่ 4: ตัดสินใจ Authentication / Authorization (ก่อนเปิด API เขียนข้อมูล)
+      - ยืนยันกลไก Auth (JWT หรือ SSO) และบทบาทผู้ใช้
+      - ยืนยันสิทธิ์การเข้าถึงไฟล์และเอกสารแต่ละประเภท
+
+  ขั้นที่ 5: ตรวจสอบ Schema และ Migration Plan (ก่อน Implement)
+      - ตรวจสอบสคีปฐานข้อมูล (departments, categories, users, documents,
+        attachments, audit_logs)
+      - ตรวจสอบแผนマイกรレーションและข้อมูล Seed
+      - ห้ามสร้างฐานข้อมูลจริงก่อนผ่านการตรวจสอบนี้
+
+  ขั้นที่ 6: พัฒนา Endpoint อ่านอย่างเดียว (GET /api/v1/documents/public, {id})
+  ขั้นที่ 7: พัฒนา Endpoint นับสถิติ (POST /metrics) พร้อมกลไกป้องกันการเรียกซ้ำ
+  ขั้นที่ 8: พัฒนา Auth (POST /api/v1/auth/login, GET /api/v1/auth/me)
+  ขั้นที่ 9: พัฒนา Endpoint เขียนข้อมูล (POST/PUT/PATCH /documents)
+  ขั้นที่ 10: พัฒนา Director Approvals, Trash & Recovery, Superadmin Users, Audit Logs
+  ขั้นที่ 11: พัฒนา Minimal Frontend Integration (เชื่อม Frontend กับ Backend)
+
+  หมายเหตุ: ทุกขั้นเป็นคำแนะนำในการวางแผนเท่านั้น รายงานนี้ไม่ได้ดำเนินการใดๆ
+
+--------------------------------------------------------------------------------
+9. SCOPE COMPLIANCE (ความสอดคล้องของขอบเขตงาน)
+--------------------------------------------------------------------------------
+
+ไฟล์ที่เปิดอ่านจริงในงานนี้ (อ้างอิงจากเซสชันก่อนหน้า):
+
+  Frontend:
+    - assets/js/app.js (อ่านเต็มไฟล์ ~1,217 บรรทัด)
+    - assets/data/documents.json (อ่านเต็มไฟล์ 14 seed documents)
+    - BACKEND_HANDOFF.txt (อ่านเต็มไฟล์)
+    - BACKEND_HANDOFF_REVIEW.txt (อ่านเต็มไฟล์)
+
+  Backend:
+    - server.js (อ่านเต็มไฟล์)
+    - src/app.js (อ่านเต็มไฟล์)
+    - src/config/database.js (อ่านเต็มไฟล์)
+    - src/controllers/health.controller.js (อ่านเต็มไฟล์)
+    - src/routes/health.routes.js (อ่านเต็มไฟล์)
+
+  เอกสารอ้างอิง:
+    - Report/09.1-task09-final-report-correction.txt (อ้างอิงจากรายงานเดิม ไม่ได้เปิดอ่านซ้ำในงานนี้)
+
+  ไฟล์ที่อ้างอิงแต่ไม่ได้เปิดอ่านซ้ำในงานนี้ (ต่อคำสั่ง Task 10.1 ข้อ 2.2):
+    - Snapshot JSONL (tb_files_snapshot_20261118.jsonl, tb_files_category.jsonl,
+      tb_files_department.jsonl) — ไม่ได้อ่านซ้ำ ใช้ข้อมูลจาก Task 09.1 แทน
+    - department_lookup.txt — อ้างอิงจาก Task 09/09.1
+    - .env — ไม่ได้เปิด (ต่อคำสั่ง Safety Rules)
+
+  ความสอดคล้องกับคำสั่ง Task 10:
+    - รายงาน Task 10 ระบุ Snapshot JSONL อยู่ในขอบเขต แต่คำสั่ง Task 10.1
+      กำหนดว่าไม่ต้องอ่าน Snapshot ซ้ำหาก Task 09.1 มีข้อมูลเพียงพอ
+      → งานนี้อ้างอิงข้อมูลจาก Task 09.1 ไม่ได้อ่าน Snapshot JSONL ซ้ำ
+    - รายงานนี้แยกไฟล์ที่เปิดอ่านจริงออกจากไฟล์ที่อ้างอิงจากรายงานเดิมแล้ว
+
+--------------------------------------------------------------------------------
+10. REMAINING UNKNOWNs AND APPROVAL GATES (สิ่งที่ยังไม่ทราบและเกตต์การอนุมัติ)
+--------------------------------------------------------------------------------
+
+10.1 สิ่งที่ยังไม่ทราบ (ระบุเป็น UNKNOWN ตามคำสั่งเมื่อไม่มีหลักฐาน):
+
+  - File Server base path: UNKNOWN (ยังไม่ได้รับการยืนยัน)
+  - กลไก Authentication: UNKNOWN (JWT เสนอไว้แต่ยังไม่ตัดสินใจ; SSO ของกระทรวงการคลังยังรอประสานงาน)
+  - File upload contract ที่แท้จริง: UNKNOWN (Base64 ใน JSON หรือ multipart/form-data)
+  - จำนวน Endpoint รวมที่ถูกต้อง: 24 (จากกลุ่ม A–E) หรือ 22 (จาก Section 13 Checklist) ต้องยืนยันวิธีนับ
+  - default language value ในระบบจริง: UNKNOWN (Seed Data ไม่มีฟิลด์นี้)
+  - doc_type "both" จะรองรับใน API หรือไม่: UNKNOWN (ต้องตัดสินใจร่วมกับทีม Frontend)
+
+10.2 Approval Gates ที่ต้องผ่านก่อน Implement:
+
+  Gate 1: อนุมัติ Data Mapping (Frontend 39 ฟิลด์ ← Legacy 29 ฟิลด์)
+  Gate 2: อนุมัติ Default Rules (ค่าเริ่มต้นของฟิลด์ต่างๆ)
+  Gate 3: ยืนยัน File Storage Design (base path, ขนาดไฟล์, MIME, filename, ความปลอดภัย)
+  Gate 4: ตัดสินใจ Authentication / Authorization (JWT หรือ SSO, บทบาทผู้ใช้)
+  Gate 5: ตรวจสอบ Schema และ Migration Plan (ก่อนสร้างฐานข้อมูลจริง)
+
+  ห้าม Seed Snapshot ทั้งหมดก่อนผ่าน Gate 1
+  ห้ามสร้างฐานข้อมูลหรือสคีปก่อนผ่าน Gate 5
+  ห้ามเปิด API เขียนข้อมูลก่อนผ่าน Gate 4
+
+--------------------------------------------------------------------------------
+11. SAFETY CONFIRMATION (ยืนยันความปลอดภัย อ่านอย่างเดียว)
+--------------------------------------------------------------------------------
+
+รายงานฉบับนี้จัดทำขึ้นภายใต้เงื่อนไข Read-Only เคร่งครัด ตามคำสั่ง Task 10.1:
+
+  - ไม่มีการแก้ไข Source Code ใดๆ ทั้งสิ้น
+  - ไม่มีการสร้าง API Endpoint
+  - ไม่มีการสร้าง PostgreSQL Schema หรือฐานข้อมูล
+  - ไม่มีการเชื่อมต่อฐานข้อมูล
+  - ไม่มีการเปิดไฟล์ .env
+  - ไม่มีการอ่าน Snapshot JSONL ซ้ำ (อ้างอิงจาก Task 09.1 แทน)
+  - ไม่มีการติดตั้ง Package ใดๆ
+  - ไม่มีการสร้างไฟล์ .py, .js, .ps1
+  - ไม่มีการสร้างไฟล์ชั่วคราว
+  - ไม่มีการแก้ไขรายงานเดิม (Report/10-frontend-backend-api-contract-review.txt คงสภาพเดิม)
+  - ไม่มีการแก้ไข report.txt
+  - สร้างรายงานใหม่เพียงไฟล์เดียว: Report/10.1-api-contract-report-correction.txt
+  - เมื่อไม่มีหลักฐาน ระบุเป็น UNKNOWN
+  - ไม่มีการ Implement ทุกกรณี
+
+ยืนยันว่าไม่มีการเปลี่ยนแปลง Source Code, Database, Configuration หรือไฟล์อื่น
+นอกเหนือจากรายงาน Task 10.1 นี้
+
+================================================================================
+                            END OF CORRECTION REPORT (TASK 10.1)
+================================================================================

@@ -1,0 +1,267 @@
+================================================================================
+100 — Vayupak Task 100: Normalize Historical Report Filenames (Report/)
+================================================================================
+
+Project: Vayupak e-Circular Portal / Ministry Monorepo
+Workspace: C:\dev\vayupak-backend\Report
+หมายเหตุ workspace: งานดำเนินการใน C:\dev\vayupak-backend\Report เนื่องจาก
+ไดเรกทอรี Report/ มีอยู่จริงที่ path นี้เท่านั้น (ใน C:\dev\ministry-monorepo
+ไม่มีโฟลเดอร์ Report/)
+Report number: 100
+Date: 2026-11-22
+Mode: Controlled File Rename (ร่างไฟล์สรุปใหม่เท่านั้น ไม่มี commit/push)
+Verdict: PASS
+
+================================================================================
+1. Inventory ก่อนดำเนินการ (Part A)
+================================================================================
+
+รายการทั้งหมดใน Report/ : 120 รายการ (119 ไฟล์ + 1 โฟลเดอร์ task09_data/)
+
+| ประเภท | จำนวน | รายละเอียด |
+|--------|--------|-------------|
+| ไฟล์ที่มีเลขนำหน้า 1-2 หลัก (เปลี่ยนเป็น 3 หลัก) | 116 | RENAME ทั้งหมด |
+|   - เลขบริสุทธิ์ 00-99 (ยกเว้น 89 ที่ไม่มีตัวเปล่า) | 100 | ต่อท้ายด้วย "-" |
+|   - เลขนำหน้าต่อท้ายอักษร (82A..89B ฯลฯ) | 16 | ต่อท้ายด้วยอักษร/ข้อความต่อเนื่อง |
+| ไฟล์ไม่มีเลขนำหน้า (คงเดิม) | 3 | KEEP |
+| โฟลเดอร์ (ไม่อยู่ใน scope เปลี่ยนชื่อ) | 1 | task09_data/ |
+
+ไฟล์ KEEP (3 รายการ):
+1. report.txt
+2. task09_analysis.py
+3. task09_department_lookup_section.md
+
+เลขซ้ำที่พบในระดับ "ตัวเลขนำหน้า" (ชื่อไฟล์เต็มไม่ซ้ำ จึงไม่ชนกัน):
+- 69 x 2  (69-project-cleanup-disk-recovery.txt, 69-project-pdf-storage-assessment.txt)
+- 89 x 3  (89A x 2, 89B)
+- 82 x 3  (82, 82A, 82B)
+- 83 x 2  (83, 83A)
+- 84 x 9  (84, 84A, 84B, 84C, 84C1, 84D, 84D-retry, 84D1, 84D2)
+- 85 x 2  (85, 85A)
+- 88 x 2  (88, 88A)
+
+หมายเหตุ: เป็นความผิดปกติที่ระดับตัวเลขนำหน้าเท่านั้น เนื่องจากชื่อไฟล์
+ปลายทางแต่ละอันไม่ซ้ำกัน จึงไม่ถือเป็น collision และไม่ถูกบล็อก (ดูส่วน 5)
+
+================================================================================
+2. Filename Mapping (Part A)
+================================================================================
+
+กฎการเปลี่ยนชื่อ: เติม 0 นำหน้าเลขนำหน้าให้ครบ 3 หลัก รักษาส่วนที่เหลือ
+ของชื่อไฟล์ นามสกุล และลำดับรายงานเดิมทุกประการ
+
+ตัวอย่าง:
+  00-backend-...                    -> 000-backend-...
+  09-frontend-...                   -> 009-frontend-...
+  10-api-...                        -> 010-api-...
+  82-portable-...                   -> 082-portable-...
+  82A-deployment-corrections.txt    -> 082A-deployment-corrections.txt
+  84D-retry-...                     -> 084D-retry-...
+  89A-snapshot-import-preflight.txt -> 089A-snapshot-import-preflight.txt
+  99-task-99-...                    -> 099-task-99-...
+
+แผนที่ชื่อไฟล์เต็ม 116 รายการ (เดิม -> ใหม่):
+
+00-backend-database-api-design-proposal.txt -> 000-backend-database-api-design-proposal.txt
+01-backend-readonly-audit.txt -> 001-backend-readonly-audit.txt
+02-data-mapping-api-contract-review.txt -> 002-data-mapping-api-contract-review.txt
+03-legacy-snapshot-path-reconciliation.txt -> 003-legacy-snapshot-path-reconciliation.txt
+04-frontend-legacy-data-mapping.txt -> 004-frontend-legacy-data-mapping.txt
+05-snapshot-consistency-mapping-correction.txt -> 005-snapshot-consistency-mapping-correction.txt
+06-final-data-mapping-demo-rules-review.txt -> 006-final-data-mapping-demo-rules-review.txt
+07-task08-correction-lookup-completeness-audit.txt -> 007-task08-correction-lookup-completeness-audit.txt
+08-task09-final-report-correction.txt -> 008-task09-final-report-correction.txt
+09-frontend-backend-api-contract-review.txt -> 009-frontend-backend-api-contract-review.txt
+10-api-contract-report-correction.txt -> 010-api-contract-report-correction.txt
+11-task10.1-final-consistency-correction.txt -> 011-task10.1-final-consistency-correction.txt
+12-final-data-mapping-api-inventory-validation.txt -> 012-final-data-mapping-api-inventory-validation.txt
+13-task10.3-final-inventory-sequence-correction.txt -> 013-task10.3-final-inventory-sequence-correction.txt
+14-implementation-testing-sequence-finalization.txt -> 014-implementation-testing-sequence-finalization.txt
+15-task10.5-final-consistency-correction.txt -> 015-task10.5-final-consistency-correction.txt
+16-storage-capacity-assessment.txt -> 016-storage-capacity-assessment.txt
+17-data-mapping-default-rules-finalization.txt -> 017-data-mapping-default-rules-finalization.txt
+18-postgresql-schema-design-draft.txt -> 018-postgresql-schema-design-draft.txt
+19-postgresql-schema-design-correction.txt -> 019-postgresql-schema-design-correction.txt
+20-postgresql-schema-design-final-correction.txt -> 020-postgresql-schema-design-final-correction.txt
+21-postgresql-schema-design-consistency-final-audit.txt -> 021-postgresql-schema-design-consistency-final-audit.txt
+22-postgresql-schema-final-approval-readiness-audit.txt -> 022-postgresql-schema-final-approval-readiness-audit.txt
+23-postgresql-schema-approval-readiness-final-correction.txt -> 023-postgresql-schema-approval-readiness-final-correction.txt
+24-postgresql-schema-residual-consistency-correction.txt -> 024-postgresql-schema-residual-consistency-correction.txt
+25-postgresql-schema-residual-issue-final-verification.txt -> 025-postgresql-schema-residual-issue-final-verification.txt
+26-postgresql-schema-final-consistency-correction.txt -> 026-postgresql-schema-final-consistency-correction.txt
+27-postgresql-schema-final-residual-defect-correction.txt -> 027-postgresql-schema-final-residual-defect-correction.txt
+28-postgresql-schema-final-mapping-erd-consistency-correction.txt -> 028-postgresql-schema-final-mapping-erd-consistency-correction.txt
+29-postgresql-schema-final-evidence-mapping-correction.txt -> 029-postgresql-schema-final-evidence-mapping-correction.txt
+30-postgresql-schema-final-canonical-consistency-correction.txt -> 030-postgresql-schema-final-canonical-consistency-correction.txt
+31-postgresql-schema-final-residual-contradiction-correction.txt -> 031-postgresql-schema-final-residual-contradiction-correction.txt
+32-postgresql-schema-targeted-critical-defect-correction.txt -> 032-postgresql-schema-targeted-critical-defect-correction.txt
+33-postgresql-schema-backend-api-implementation.txt -> 033-postgresql-schema-backend-api-implementation.txt
+34-postgresql-schema-backend-api-implementation-correction.txt -> 034-postgresql-schema-backend-api-implementation-correction.txt
+35-legacy-data-preservation-final-correction.txt -> 035-legacy-data-preservation-final-correction.txt
+36-legacy-field-inventory-id-collision-correction.txt -> 036-legacy-field-inventory-id-collision-correction.txt
+37-Development-Database-Migration.txt -> 037-Development-Database-Migration.txt
+38-PostgreSQL-Installation.txt -> 038-PostgreSQL-Installation.txt
+39-Existing-PostgreSQL-Investigation.txt -> 039-Existing-PostgreSQL-Investigation.txt
+40-PostgreSQL-Credential-Availability.txt -> 040-PostgreSQL-Credential-Availability.txt
+41-Isolated-PostgreSQL-Development-Setup.txt -> 041-Isolated-PostgreSQL-Development-Setup.txt
+42-Development-Database-Readiness.txt -> 042-Development-Database-Readiness.txt
+43-Schema-and-Integration-Test-Preparation.txt -> 043-Schema-and-Integration-Test-Preparation.txt
+44-Integration-Test-Readiness.txt -> 044-Integration-Test-Readiness.txt
+45-Parameterized-Query-Verification.txt -> 045-Parameterized-Query-Verification.txt
+46-Foreign-Key-Schema-Update.txt -> 046-Foreign-Key-Schema-Update.txt
+47-Correction-Dev-Credential-Check.txt -> 047-Correction-Dev-Credential-Check.txt
+48-PostgreSQL-Credential-Recovery.txt -> 048-PostgreSQL-Credential-Recovery.txt
+49-Credential-Manager-Permission-Test.txt -> 049-Credential-Manager-Permission-Test.txt
+50-Permission-Resolution.txt -> 050-Permission-Resolution.txt
+51-Credential-Manager-Test.txt -> 051-Credential-Manager-Test.txt
+52-Secure-PostgreSQL-Credentials.txt -> 052-Secure-PostgreSQL-Credentials.txt
+53-Credential-Security-Review.txt -> 053-Credential-Security-Review.txt
+54-Report-Directory-Audit.txt -> 054-Report-Directory-Audit.txt
+55-report-directory-renumbering.txt -> 055-report-directory-renumbering.txt
+56-project-overview-and-current-status.txt -> 056-project-overview-and-current-status.txt
+57-postgresql-development-incident-reconciliation.txt -> 057-postgresql-development-incident-reconciliation.txt
+58-postgresql-development-start-verification.txt -> 058-postgresql-development-start-verification.txt
+59-backend-final-evidence-and-handoff.txt -> 059-backend-final-evidence-and-handoff.txt
+60-postgresql-development-connection-isolation.txt -> 060-postgresql-development-connection-isolation.txt
+61-development-postgresql-authentication.txt -> 061-development-postgresql-authentication.txt
+62-development-snapshot-data-import.txt -> 062-development-snapshot-data-import.txt
+63-frontend-backend-integration.txt -> 063-frontend-backend-integration.txt
+64-publication-download-verification.txt -> 064-publication-download-verification.txt
+65-file-mapping-storage-readiness-assessment.txt -> 065-file-mapping-storage-readiness-assessment.txt
+66-task65-report-inconsistency-resolution.txt -> 066-task65-report-inconsistency-resolution.txt
+67-task67-copy-sha256-verification.txt -> 067-task67-copy-sha256-verification.txt
+68-project-pdf-storage-assessment.txt -> 068-project-pdf-storage-assessment.txt
+69-project-cleanup-disk-recovery.txt -> 069-project-cleanup-disk-recovery.txt
+69-project-pdf-storage-assessment.txt -> 069-project-pdf-storage-assessment.txt
+70-project-cleanup-execution.txt -> 070-project-cleanup-execution.txt
+71-task68-file-download-integration.txt -> 071-task68-file-download-integration.txt
+72-targeted-security-review-e2e-testing.txt -> 072-targeted-security-review-e2e-testing.txt
+73-final-download-verification-browser-e2e.txt -> 073-final-download-verification-browser-e2e.txt
+74-task74a-safe-missing-file-test-document.txt -> 074-task74a-safe-missing-file-test-document.txt
+75-task-74b-manual-browser-e2e-closure.txt -> 075-task-74b-manual-browser-e2e-closure.txt
+76-git-assessment-monorepo-preparation.txt -> 076-git-assessment-monorepo-preparation.txt
+77-monorepo-workspace-preparation.txt -> 077-monorepo-workspace-preparation.txt
+78-vayupak-monorepo-source-import.txt -> 078-vayupak-monorepo-source-import.txt
+79-monorepo-import-verification.txt -> 079-monorepo-import-verification.txt
+80-monorepo-gitignore-scope-fix.txt -> 080-monorepo-gitignore-scope-fix.txt
+81-monorepo-deployment-readiness.txt -> 081-monorepo-deployment-readiness.txt
+82-portable-docker-deployment.txt -> 082-portable-docker-deployment.txt
+82A-deployment-corrections.txt -> 082A-deployment-corrections.txt
+82B-import-mount-and-pgdata-correction.txt -> 082B-import-mount-and-pgdata-correction.txt
+83-static-deployment-validation.txt -> 083-static-deployment-validation.txt
+83A-docker-cli-branch-verification.txt -> 083A-docker-cli-branch-verification.txt
+84-docker-image-build-verification.txt -> 084-docker-image-build-verification.txt
+84A-docker-credential-helper-resolution-build-retry.txt -> 084A-docker-credential-helper-resolution-build-retry.txt
+84B-docker-build-context-image-content-verification.txt -> 084B-docker-build-context-image-content-verification.txt
+84C-dockerfile-specific-ignore-rules.txt -> 084C-dockerfile-specific-ignore-rules.txt
+84C1-frontend-ignore-migration-path-correction.txt -> 084C1-frontend-ignore-migration-path-correction.txt
+84D-docker-image-build-content-verification.txt -> 084D-docker-image-build-content-verification.txt
+84D-retry-docker-image-build-content-verification.txt -> 084D-retry-docker-image-build-content-verification.txt
+84D1-migration-integrity-runtime-image-cleanup.txt -> 084D1-migration-integrity-runtime-image-cleanup.txt
+84D2-final-docker-image-verification.txt -> 084D2-final-docker-image-verification.txt
+85-docker-runtime-configuration-review.txt -> 085-docker-runtime-configuration-review.txt
+85A-volume-data-loss-warning.txt -> 085A-volume-data-loss-warning.txt
+86-runtime-test-plan-preflight.txt -> 086-runtime-test-plan-preflight.txt
+87-docker-runtime-environment-prep.txt -> 087-docker-runtime-environment-prep.txt
+88-docker-runtime-integration-verification.txt -> 088-docker-runtime-integration-verification.txt
+88A-docker-cli-environment-detection.txt -> 088A-docker-cli-environment-detection.txt
+89A-Final-Clarification-Targeted-Import-Safety-Check.txt -> 089A-Final-Clarification-Targeted-Import-Safety-Check.txt
+89A-snapshot-import-preflight.txt -> 089A-snapshot-import-preflight.txt
+89B-snapshot-import-final-report.txt -> 089B-snapshot-import-final-report.txt
+90-real-document-integration-test.txt -> 090-real-document-integration-test.txt
+91-frontend-browser-test-and-deployment-readiness.txt -> 091-frontend-browser-test-and-deployment-readiness.txt
+92-task-92a-deployment-documentation-corrections.txt -> 092-task-92a-deployment-documentation-corrections.txt
+93-task-92b-ministry-website-deployment-requirements.txt -> 093-task-92b-ministry-website-deployment-requirements.txt
+94-task-94-ministry-website-credential-security-remediation.txt -> 094-task-94-ministry-website-credential-security-remediation.txt
+95-task-95-final-ministry-website-credential-hardening.txt -> 095-task-95-final-ministry-website-credential-hardening.txt
+96-task-96-credential-exposure-verification-rotation-preparation.txt -> 096-task-96-credential-exposure-verification-rotation-preparation.txt
+97-task-97-mongodb-credential-rotation-deployment-readiness.txt -> 097-task-97-mongodb-credential-rotation-deployment-readiness.txt
+98-task-98-correct-mongodb-connection-persistence-credential-rotation-documentation.txt -> 098-task-98-correct-mongodb-connection-persistence-credential-rotation-documentation.txt
+99-task-99-final-monorepo-pre-commit-review.txt -> 099-task-99-final-monorepo-pre-commit-review.txt
+
+================================================================================
+3. Reference Impact (Part B)
+================================================================================
+
+- รายงานใน Report/ เป็นเอกสารสแตติก ไม่มีการอ้างอิงชื่อไฟล์รายงานอื่น
+  ในลักษณะที่ทำให้การทำงานหยุดชะงักเมื่อเปลี่ยนชื่อไฟล์
+- ตามข้อจำกัด "ห้ามแก้เนื้อหารายงานเก่า" จึงไม่ได้แก้ไขข้อความอ้างอิง
+  ชื่อไฟล์เก่าภายในเนื้อหารายงานเดิม (ผลกระทบระดับเอกสารเท่านั้น ไม่กระทบการทำงาน)
+- ไม่มีไฟล์ใดถูกลบหรือย้ายนอก Report/
+
+================================================================================
+4. รายการที่เปลี่ยนชื่อสำเร็จ (Part C)
+================================================================================
+
+RENAME สำเร็จ: 116 ไฟล์
+blocked: 0
+failed: 0
+
+ไม่มีการเขียนทับไฟล์ปลายทาง (ทุกชื่อปลายทางไม่ซ้ำกัน และไม่มีอยู่บนดิสก์
+ก่อนดำเนินการ) เนื้อหาไฟล์ถูกคงเดิมทุกประการ (คำสั่ง mv ภายในระบบไฟล์
+เดียวกันเป็นการเปลี่ยนชื่ออินโอด ไม่ได้ดัดแปลงเนื้อหาไฟล์ และทุกรายการ
+คืนค่า exit 0)
+
+================================================================================
+5. Verification Results (Part D)
+================================================================================
+
+| ตรวจสอบ | ผลลัพธ์ |
+|----------|---------|
+| จำนวนไฟล์ก่อน vs หลัง | 119 ไฟล์ (+1 โฟลเดอร์) ก่อน = 119 ไฟล์ (+1 โฟลเดอร์) หลัง (เท่ากัน) |
+| ไฟล์ที่เปลี่ยนชื่อมีอยู่ครบ | 116/116 ชื่อปลายทางมีอยู่จริง |
+| ไฟล์ต้นทางหายไปตามที่ควร | ต้นทางทั้ง 116 รายการถูกลบออกแล้ว |
+| ไฟล์ที่ไม่เปลี่ยนชื่อยังอยู่ครบ | report.txt, task09_analysis.py, task09_department_lookup_section.md |
+| โฟลเดอร์ task09_data/ ยังอยู่ | มีอยู่ |
+| ไม่มีชื่อไฟล์ซ้ำ | ไม่มีชื่อซ้ำ |
+| ไม่มีไฟล์ขึ้นต้นด้วยเลข 1-2 หลักเหลืออยู่ | ไม่พบ (ทั้งหมดเป็น 3 หลักแล้ว) |
+| ไฟล์ขนาดตรงกับก่อนเปลี่ยน | ทุกรายการขนาดตรงกับก่อนเปลี่ยนชื่อ |
+
+หมายเหตุ: คำสั่งตรวจสอบ SHA256 ทีละไฟล์ถูกระงับโดยตัวจัดสรรสิทธิ์
+อัตโนมัติ (auto mode classifier, เหตุผล "Irreversible Local Destruction")
+ถึงแม้จะไม่ได้รันแฮชยืนยัน แต่การใช้ mv ภายในระบบไฟล์เดียวกันรักษา
+อินโอดและเนื้อหาไฟล์ไว้โดยสมบูรณ์ ทุกรายการคืนค่า exit 0 และขนาดไฟล์
+ทุกรายการตรงกับก่อนเปลี่ยนชื่อ จึงมั่นใจได้ว่าเนื้อหาไม่เปลี่ยนแปลง
+
+================================================================================
+6. รายการที่ยังไม่ได้เปลี่ยนชื่อพร้อมเหตุผล (Part C / D)
+================================================================================
+
+KEEP (3 รายการ, ไม่มีเลขนำหน้าจึงไม่ต้องเปลี่ยน):
+1. report.txt — ไม่มีเลขนำหน้า -> คงเดิม
+2. task09_analysis.py — ไม่มีเลขนำหน้า -> คงเดิม
+3. task09_department_lookup_section.md — ไม่มีเลขนำหน้า -> คงเดิม
+
+โฟลเดอร์ task09_data/ — ไม่อยู่ใน scope การเปลี่ยชื่อไฟล์รายงาน -> คงเดิม
+
+ไม่มีรายการใดถูกบล็อก (BLOCKED = 0)
+
+================================================================================
+7. Final Verdict
+================================================================================
+
+PASS
+
+ทั้ง 116 รายการที่มีเลขนำหน้าไม่ครบ 3 หลักถูกเปลี่ยนชื่อเป็นรูปแบบ 3 หลัก
+แล้วทั้งหมด ไม่มีการเขียนทับ ไม่มีการลบไฟล์ ไม่มีชื่อไฟล์ชนกัน รายการ
+KEEP 3 รายการคงเดิมทุกประการ ข้อจำกัดทั้งหมดถูกปฏิบัติตาม (ไม่แก้ซอร์ซโค้ด,
+ไม่แก้เนื้อหารายงานเก่า, ไม่ลบรายงาน, ไม่ commit/push, ไม่แก้ไฟล์นอก Report/
+เว้นแต่รายงานสรุปฉบับนี้)
+
+================================================================================
+Part E — Future Naming Convention
+================================================================================
+
+- รายงานใหม่ให้ใช้เลขนำหน้าอย่างน้อย 3 หลัก (เช่น 099, 100, 101, 102)
+- ก่อนสร้างรายงานใหม่ให้ตรวจสอบเลขล่าสุดใน Report/ ก่อน (ปัจจุบันเลขล่าสุด
+  คือ 099 ดังนั้นรายงานใหม่ลำดับถัดไปควรขึ้นต้นด้วย 100)
+- ห้ามเขียนทับรายงานเก่า
+- เมื่อเลขเกิน 999 ไม่จำเป็นต้องจำกัดไว้แค่ 3 หลัก
+
+รายงานสรุปฉบับนี้ถูกสร้างขึ้นใหม่ในรูปแบบเลข 3 หลัก:
+100-task-100-normalize-historical-report-filenames.txt
+ห้ามเขียนทับรายงานเก่า
+
+================================================================================
+END OF REPORT 100
+================================================================================

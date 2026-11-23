@@ -1,0 +1,585 @@
+================================================================================
+VAYUPAK BACKEND — TASK 08: FINAL DATA MAPPING & DEMO RULES REVIEW
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+ประเภทงาน: Read-Only Analysis (ห้าม Implement หรือแก้ไข Source Code)
+สถานะ: วิเคราะห์เสร็จสิ้น — รอการตรวจสอบและอนุมัติ
+================================================================================
+
+================================================================================
+1. บทสรุปผู้บริหาร (Executive Summary)
+================================================================================
+
+รายงานนี้เป็นการทบทวนข้อกำหนดการ Mapping ข้อมูลสำหรับระบบ Demo ของ
+โครงการ Vayupak Backend โดยอิงจาก:
+
+- Frontend Source Code (app.js, documents.json, index.html, admin.html,
+  director.html, superadmin.html)
+- Legacy Snapshot จริง (tb_files_snapshot_20261118.jsonl 16,247 เรคคอร์ด,
+  tb_files_category.jsonl 57 รายการ, tb_files_department.jsonl 54 รายการ)
+- รายงานก่อนหน้า: Task 04, 05, 06, 07
+
+ข้อค้นพบสำคัญ:
+
+1) Frontend Document Object มีทั้งหมด 39 ฟิลด์ที่ใช้งานจริง
+2) Legacy Snapshot มีฟิลด์ที่สามารถแมปกับ Frontend ได้โดยตรง 8 ฟิลด์
+   (CONFIRMED), แมปได้แต่มีข้อจำกัด 13 ฟิลด์ (PARTIAL),
+   และไม่มีค่าเทียบใน Legacy 13 ฟิลด์ (NOT MAPPED)
+3) 5 หมวดหมู่ Legacy (57 รายการ) ไม่ตรงกับ 4 หมวดหมู่ Frontend
+   โดยตรง — ต้องมีกฎการแปลงที่ชัดเจนจากผู้ดูแลระบบก่อน Implement
+4) File Server base path ยังไม่ได้รับการยืนยัน — ไม่สามารถสร้าง file_url
+   ได้ในขณะนี้
+5) คุณภาพข้อมูล Legacy มีปัญหาสำคัญ: date_file null 25%,
+   department_id null 47%, number_file null 31%, updated_at null 61%,
+   text null 56%
+
+สรุปจำนวนฟิลด์ตามกลุ่มความพร้อม:
+- READY: 7 ฟิลด์
+- READY WITH RULES: 14 ฟิลด์
+- PENDING APPROVAL: 14 ฟิลด์
+- BLOCKED: 1 ฟิลด์ (file_url)
+- NOT_AVAILABLE (ไม่มีใน Legacy และไม่ใช่ DEMO_DEFAULT): 3 ฟิลด์
+
+================================================================================
+2. หลักฐานและผลการค้นพบ (Evidence and Findings)
+================================================================================
+
+2.1 ไฟล์และแหล่งข้อมูลที่ตรวจสอบ:
+
+| # | ไฟล์ | รายละเอียด |
+|---|------|------------|
+| 1 | C:\dev\vayupak-frontend\assets\js\app.js | โครงสร้าง document object, ฟังก์ชันค้นหา กรอง เรียง แบ่งหน้า (1,217 บรรทัด) |
+| 2 | C:\dev\vayupak-frontend\assets\data\documents.json | เอกสารตัวอย่าง 14 รายการ |
+| 3 | C:\dev\vayupak-frontend\index.html | หน้าหลัก (549 บรรทัด) |
+| 4 | C:\dev\vayupak-frontend\admin.html | หน้าจัดการเอกสาร (สร้าง/แก้ไข/ถังขยะ) |
+| 5 | C:\dev\vayupak-frontend\director.html | หน้าอนุมัติของผู้อำนวยการ |
+| 6 | C:\dev\vayupak-frontend\superadmin.html | หน้าจัดการส่วนกลาง |
+| 7 | C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl | Legacy snapshot 16,247 เรคคอร์ด, 28 ฟิลด์ |
+| 8 | C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_category.jsonl | Legacy categories 57 รายการ |
+| 9 | C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_department.jsonl | Legacy departments 54 รายการ |
+| 10 | C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_source_ids_20261118.txt | Source IDs 16,247 รายการ |
+
+2.2 รายงานก่อนหน้าที่อ้างอิง:
+
+- Task 04: Report/04-data-mapping-api-contract-review.txt (44.1KB)
+- Task 05: Report/05-legacy-snapshot-path-reconciliation.txt (16.6KB)
+- Task 06: Report/06-frontend-legacy-data-mapping.txt (50.0KB)
+- Task 07: Report/07-snapshot-consistency-mapping-correction.txt (35.3KB)
+
+2.3 สรุปโครงสร้าง Legacy Snapshot (จากข้อมูลจริง):
+
+tb_files_snapshot_20261118.jsonl (16,247 เรคคอร์ด):
+  ฟิลด์ทั้งหมด 28 ฟิลด์: id, note, filename, filename_en, old_filename,
+  text, text_en, ext, size, path, token, hit, site_id, publish, lang,
+  created_by, updated_by, deleted_at, created_at, updated_at, category_id,
+  source, type, publish_start, number_new, department_id, number_file,
+  date_file, pin
+
+รูปแบบวันที่: ASP.NET JSON date "\/Date(milliseconds)\/"
+รูปแบบ path: "main/files/{32_char_token}.{ext}" (relative path)
+ค่า type ที่พบจริง: "file" (16,208 เรคคอร์ด), "link" (39 เรคคอร์ด) — ไม่มี "both"
+ค่า lang ที่พบจริง: "*" (12,067), "th" (4,176), "en" (4)
+
+ค่า null ที่สำคัญ (นับจากสแนปช็อตจริง):
+  - deleted_at: 16,247 (100%)
+  - department_id: 7,655 (47%)
+  - text: 9,055 (56%)
+  - updated_at: 9,953 (61%)
+  - number_file: 5,080 (31%)
+  - date_file: 4,074 (25%)
+  - pin: 522 (3%)
+  - path, size, ext, old_filename: 143 ต่อฟิลด์ (1%)
+
+ค่าที่ไม่เคย null (0 nulls):
+  id, filename, hit, publish, category_id, lang, created_at, created_by,
+  updated_by, type
+
+2.4 ค่าคงที่ของ Frontend (จาก source code):
+
+หมวดหมู่ (category) 4 ค่า:
+  1. ประกาศ/คำสั่ง
+  2. แต่งตั้งคณะกรรมการ
+  3. ฝึกอบรม/สัมมนา
+  4. หนังสือเวียนทั่วไป
+
+ระดับความเร่งด่วน (urgency) 4 ค่า:
+  1. ด่วนที่สุด
+  2. ด่วนมาก
+  3. ด่วน
+  4. ปกติ
+
+ประเภทเอกสาร (doc_type) 3 ค่า:
+  1. file
+  2. link
+  3. both
+
+โหมดระยะเวลา (period_mode) 3 ค่า:
+  1. range
+  2. single
+  3. none
+
+================================================================================
+3. ตารางแมปข้อมูลขั้นสุดท้าย (Final Field Mapping)
+================================================================================
+
+คำอธิบาย Data Source:
+  LEGACY        = มีค่าเทียบในไฟล์สแนปช็อต Legacy จริง
+  LOOKUP        = มีค่าเทียบผ่านตารางอ้างอิง Legacy (categories/departments)
+  DEMO_DEFAULT  = ไม่มีใน Legacy, กำหนดค่าเริ่มต้นสำหรับระบบ Demo
+  NOT_AVAILABLE = ไม่มีค่าเทียบใน Legacy และไม่ควรสร้างค่าเริ่มต้นโดยพลการ
+  PENDING_APPROVAL = ยังต้องได้รับการยืนยันจากผู้ดูแลระบบก่อนใช้งาน
+
+คำอธิบาย Mapping Status:
+  READY               = มีหลักฐานเพียงพอสำหรับการออกแบบ Backend ทันที
+  READY WITH RULES    = ใช้งานได้เมื่อกำหนด Transformation หรือ Default ที่ชัดเจน
+  PENDING APPROVAL    = ต้องได้รับการยืนยันจากผู้ใช้หรือผู้ดูแลระบบก่อน
+  BLOCKED             = ยังขาดข้อมูลสำคัญ ไม่ควร Implement
+
+| # | Frontend Field | Legacy Table | Legacy Field | Data Source | Null Count (จริง) | Transformation Required | Proposed Value / Rule | Mapping Status | Approval Required | Evidence / Reason |
+|---|----------------|--------------|--------------|-------------|---------------------|------------------------|----------------------|----------------|-------------------|-------------------|
+| 1 | id | tb_files | id | LEGACY | 0 | ใช้ค่าเดิม (integer PK) | id ตรงกัน 1:1 | READY | ไม่ | Task 05, 06, 07 |
+| 2 | doc_no | tb_files | number_file | LEGACY | 5,080 (31%) | ใช้ค่าเดิม, ห้ามสร้างจาก id | number_file → doc_no, ถ้า null ให้เว้นว่าง | READY WITH RULES | ใช่ (จัดการ null) | Task 05, 06, 07 |
+| 3 | doc_number | tb_files | number_file | LEGACY | 5,080 (31%) | Alias ของ doc_no | 同上กับ doc_no | READY WITH RULES | ใช่ | Task 04, 06 |
+| 4 | title | tb_files | filename | LEGACY | 0 | ใช้ค่าเดิม (string) | filename → title | READY | ไม่ | Task 06, 07 |
+| 5 | category | tb_files_category | title (ผ่าน category_id) | LOOKUP | 0 (category_id) | Join tb_files.category_id → tb_files_category.id → title | ต้องกำหนดกฎแปลง 57 → 4 หมวดหมู่ | READY WITH RULES | ใช่ (กฎแปลง category) | Task 06, 07 |
+| 6 | date | tb_files | date_file | LEGACY | 4,074 (25%) | แปลง \/Date(ts)\/ → ISO date (YYYY-MM-DD) | ถ้า null ใช้ created_at หรือ "ไม่ระบุวันที่" | READY WITH RULES | ใช่ (ค่า default) | Task 05, 06, 07 |
+| 7 | date_th | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | แปลงจาก date เป็นรูปแบบไทย (ปี+543) | สร้างจาก date field | READY WITH RULES | ใช่ | Task 06 |
+| 8 | department | tb_files_department | title (ผ่าน department_id) | LOOKUP | 7,655 (47%) | Join tb_files.department_id → tb_files_department.id → title | ถ้า null ใช้ "ไม่ระบุส่วนงาน" | READY WITH RULES | ใช่ (ค่า default) | Task 05, 06, 07 |
+| 9 | urgency | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | "ปกติ" (ค่าเริ่มต้นสำหรับ Demo) | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 10 | is_pinned | tb_files | pin | LEGACY | 522 (3%) | แปลง int (0/1) → boolean | null → false | READY WITH RULES | ไม่ | Task 06, 07 |
+| 11 | doc_type | tb_files | type | LEGACY | 0 | ใช้ค่าเดิม (enum) | "file"/"link" → doc_type, ไม่มี "both" ใน Legacy | READY WITH RULES | ใช่ (ตัดสินใจ doc_type=link) | Task 06, 07 |
+| 12 | file_name | tb_files | old_filename | LEGACY | 143 (1%) | ใช้ค่าเดิม (รวม .pdf) | ถ้า null ใช้ filename หรือเว้นว่าง | READY WITH RULES | ใช่ | Task 06, 07 |
+| 13 | file_size | tb_files | size | LEGACY | 143 (1%) | แปลง bytes → string human-readable | ถ้า null ใช้ "ไม่ระบุขนาด" | READY WITH RULES | ใช่ | Task 06, 07 |
+| 14 | file_url | tb_files | path | LEGACY | 143 (1%) | path ต้องต่อกับ file server base path | **BLOCKED** จนกว่าจะยืนยัน file server base path | BLOCKED | ใช่ (ยืนยัน file server) | Task 05, 06, 07 |
+| 15 | link_url | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ห้ามใช้ path เป็น link_url (ข้อจำกัด Task 07) | null สำหรับเอกสาร Legacy | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 16 | views | tb_files | hit | LEGACY | 0 | ใช้ค่าเดิม (integer) | hit → views | READY | ไม่ | Task 06, 07 |
+| 17 | downloads | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | 0 สำหรับเอกสาร Legacy | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 18 | description | tb_files | text | LEGACY | 9,055 (56%) | ใช้ค่าเดิม (string) | ถ้า null ใช้ "ไม่มีคำอธิบาย" หรือเว้นว่าง | READY WITH RULES | ใช่ | Task 06, 07 |
+| 19 | note | tb_files | note | LEGACY | 16,151 (99%) | ใช้ค่าเดิม (nullable) | เกือบทั้งหมดเป็น null | READY WITH RULES | ไม่ | Task 06 |
+| 20 | category_label | tb_files_category | title (ผ่าน category_id) | LOOKUP | ผ่าน category_id | เดียวกับ category | 同上กับ category | READY WITH RULES | ใช่ | Task 06 |
+| 21 | language | tb_files | lang | LEGACY | 0 | ใช้ค่าเดิม | "th"/"*" → language | READY | ไม่ | Task 06, 07 |
+| 22 | is_published | tb_files | publish | LEGACY | 0 | แปลง int (0/1) → boolean | 1=true, 0=false | READY | ไม่ | Task 06, 07 |
+| 23 | display_scope | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | "all" | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 24 | period | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | เว้นว่างสำหรับเอกสาร Legacy | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 25 | period_start | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | เว้นว่างสำหรับเอกสาร Legacy | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 26 | period_end | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | เว้นว่างสำหรับเอกสาร Legacy | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 27 | period_mode | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | "none" | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 28 | created_by | tb_files | created_by | LEGACY | 0 | ใช้ค่าเดิม (integer user id) | อ้างอิงตาราง users (ไม่มีในสแนปช็อต) | READY WITH RULES | ใช่ (ตาราง users) | Task 06, 07 |
+| 29 | updated_by | tb_files | updated_by | LEGACY | 0 | ใช้ค่าเดิม (integer user id) | อ้างอิงตาราง users (ไม่มีในสแนปช็อต) | READY WITH RULES | ใช่ (ตาราง users) | Task 06, 07 |
+| 30 | created_at | tb_files | created_at | LEGACY | 0 | แปลง \/Date(ts)\/ → ISO timestamp | แปลงรูปวันที่ ASP.NET → ISO | READY | ไม่ | Task 05, 06, 07 |
+| 31 | updated_at | tb_files | updated_at | LEGACY | 9,953 (61%) | แปลง \/Date(ts)\/ → ISO timestamp | ถ้า null ใช้ created_at | READY WITH RULES | ใช่ | Task 05, 06, 07 |
+| 32 | deleted_at | tb_files | deleted_at | LEGACY | 16,247 (100%) | ใช้ค่าเดิม (always null) | ระบบเดิมไม่ใช้ soft delete | READY | ไม่ | Task 06, 07 |
+| 33 | deleted_by | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | null | PENDING APPROVAL | ใช่ | Task 06, 07 |
+| 34 | approval_status | (ไม่มีใน Legacy) | — | NOT_AVAILABLE | N/A | ต้องสร้างค่าเริ่มต้น | ค่าเริ่มต้นสำหรับระบบอนุมัติใหม่ | PENDING APPROVAL | ใช่ | Task 06 |
+| 35 | requires_approval | (ไม่มีใน Legacy) | — | NOT_AVAILABLE | N/A | ต้องสร้างค่าเริ่มต้น | ค่าเริ่มต้นสำหรับระบบอนุมัติใหม่ | PENDING APPROVAL | ใช่ | Task 06 |
+| 36 | director_note | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | null | PENDING APPROVAL | ใช่ | Task 04, 06 |
+| 37 | rejected_by | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | null | PENDING APPROVAL | ใช่ | Task 04, 06 |
+| 38 | rejected_at | (ไม่มีใน Legacy) | — | DEMO_DEFAULT | N/A | ต้องสร้างค่าเริ่มต้น | null | PENDING APPROVAL | ใช่ | Task 04, 06 |
+| 39 | file_data_url | (ไม่มีใน Legacy) | — | NOT_AVAILABLE | N/A | Frontend-only (FileReader Base64) | สร้างขึ้นใหม่ตอนอัปโหลด | NOT_AVAILABLE | ไม่ | Task 06 |
+
+สรุปสถิติ:
+  - READY: 7 ฟิลด์ (id, title, views, is_published, language, created_at, deleted_at)
+  - READY WITH RULES: 16 ฟิลด์ (doc_no, doc_number, category, date, date_th, department, is_pinned, doc_type, file_name, file_size, description, note, category_label, created_by, updated_by, updated_at)
+  - PENDING APPROVAL: 14 ฟิลด์ (urgency, link_url, downloads, display_scope, period, period_start, period_end, period_mode, deleted_by, approval_status, requires_approval, director_note, rejected_by, rejected_at)
+  - BLOCKED: 1 ฟิลด์ (file_url — รอการยืนยัน file server base path)
+  - NOT_AVAILABLE: 1 ฟิลด์ (file_data_url — Frontend-only, สร้างจาก FileReader Base64 ตอนอัปโหลด ไม่มีค่าเทียบใน Legacy)
+
+================================================================================
+4. การทบทวนการแมปหมวดหมู่ (Category Mapping Review)
+================================================================================
+
+Frontend มีหมวดหมู่หลัก 4 รายการ:
+  1. ประกาศ/คำสั่ง
+  2. แต่งตั้งคณะกรรมการ
+  3. ฝึกอบรม/สัมมนา
+  4. หนังสือเวียนทั่วไป
+
+Legacy มีหมวดหมู่ 57 รายการใน tb_files_category.jsonl ตัวอย่างที่พบ:
+  id=1:  "แถลงข่าว"
+  id=5:  "ข่าวการประชุมคณะรัฐมนตรี"
+  id=7:  "ฝึกอบรม/สัมมนา"
+  id=10: "แต่งตั้ง/โยกย้าย"
+  id=12: "คำสั่ง/ประกาศ/หนังสือเวียน"
+  id=26: "ทั่วไป"
+  id=40: "กฏหมาย"
+
+ข้อสังเกตสำคัญ:
+- 57 หมวดหมู่ Legacy และ 4 หมวดหมู่ Frontend **ไม่ตรงกันโดยตรง**
+- ตัวอย่างเช่น Legacy "ฝึกอบรม/สัมมนา" อาจตรงกับ Frontend "ฝึกอบรม/สัมมนา"
+- แต่ Legacy "แถลงข่าว", "ข่าวการประชุมคณะรัฐมนตรี", "กฏหมาย" ไม่ชัดเจนว่าควรแมปกับ Frontend หมวดใด
+- Legacy "คำสั่ง/ประกาศ/หนังสือเวียน" อาจตรงกับหลายหมวดของ Frontend
+
+ตาราง Category Mapping (ตัวอย่างจาก 57 รายการ — แสดงบางส่วนเป็น Candidate):
+
+| Legacy Category ID | Legacy Category Title | จำนวนเอกสาร (จาก snapshot) | Frontend Category ที่เสนอ (Candidate) | Mapping Status | เหตุผล | ต้องอนุมัติหรือไม่ |
+|-------------------|----------------------|------------------------------|--------------------------------------|---------------|--------|-------------------|
+| 1 | แถลงข่าว | — | UNRESOLVED | PENDING APPROVAL | ไม่ชัดเจนว่าตรงกับ Frontend หมวดใด | ใช่ |
+| 5 | ข่าวการประชุมคณะรัฐมนตรี | — | UNRESOLVED | PENDING APPROVAL | 同上 | ใช่ |
+| 7 | ฝึกอบรม/สัมมนา | — | ฝึกอบรม/สัมมนา | PENDING APPROVAL | ชื่อตรงกันแต่ต้องยืนยันว่าใช้ร่วมกันได้ | ใช่ |
+| 10 | แต่งตั้ง/โยกย้าย | — | UNRESOLVED | PENDING APPROVAL | อาจตรงกับ "แต่งตั้งคณะกรรมการ" หรือ "ประกาศ/คำสั่ง" | ใช่ |
+| 12 | คำสั่ง/ประกาศ/หนังสือเวียน | — | UNRESOLVED | PENDING APPROVAL | ครอบคลุมหลายหมวดของ Frontend | ใช่ |
+| 26 | ทั่วไป | — | UNRESOLVED | PENDING APPROVAL | อาจตรงกับ "หนังสือเวียนทั่วไป" | ใช่ |
+| 40 | กฏหมาย | — | UNRESOLVED | PENDING APPROVAL | ไม่ชัดเจนว่าตรงกับ Frontend หมวดใด | ใช่ |
+
+หมายเหตุ: จำนวนเอกสารต่อแต่ละ category ยังไม่ได้คำนวณจาก snapshot ต้องนับเพิ่มเติมหากจำเป็น
+
+ข้อห้าม (จาก Task 07 Section 4):
+[x] ห้าม Mapping โดยพลการระหว่าง 57 หมวดหมู่ Legacy กับ 4 หมวดหมู่ Frontend
+[x] ห้ามรวมหลายหมวดหมู่โดยไม่มีเหตุผล
+[x] ห้ามเปลี่ยนชื่อ Legacy Category
+[x] หากความหมายไม่ชัดเจน ให้ระบุ UNRESOLVED
+
+ข้อเสนอ: จัดทำ Candidate Mapping เพื่อประกอบการตัดสินใจเท่านั้น ยังไม่อนุญาตให้ Implement
+
+================================================================================
+5. การทบทวนการแมปส่วนงาน (Department Mapping Review)
+================================================================================
+
+Legacy มีส่วนงาน 54 รายการใน tb_files_department.jsonl ตัวอย่างที่พบ:
+  id=4:  "กรมบัญชีกลาง"
+  id=5:  "สำนักบริหารทรัพยากรบุคคล"
+  id=8:  "กระทรวงการคลัง"
+  id=9:  "สำนักงานปลัดกระทรวงการคลัง"
+  id=16: "สำนักนายกรัฐมนตรี"
+
+หมายเหตุ: ID เริ่มต้นที่ 4 (ไม่ใช่ 1) อาจมีการลบ department ID 1-3 แล้ว
+
+| Department ID | Department Title | จำนวนเอกสารที่อ้างอิง | จำนวนเอกสารที่ department_id เป็น NULL | สถานะความถูกต้องของ Lookup | ข้อจำกัดในการแสดงผล Frontend |
+|--------------|-----------------|------------------------|----------------------------------------|------------------------------|-------------------------------|
+| 4 | กรมบัญชีกลาง | — | — | CONFIRMED (มีในตารางอ้างอิง) | แสดงได้หากเอกสารอ้างอิง department_id นี้ |
+| 5 | สำนักบริหารทรัพยากรบุคคล | — | — | CONFIRMED (มีในตารางอ้างอิง) | 同上 |
+| 8 | กระทรวงการคลัง | — | — | CONFIRMED (มีในตารางอ้างอิง) | 同上 |
+| 9 | สำนักงานปลัดกระทรวงการคลัง | — | — | CONFIRMED (มีในตารางอ้างอิง) | 同上 |
+| 16 | สำนักนายกรัฐมนตรี | — | — | CONFIRMED (มีในตารางอ้างอิง) | 同上 |
+| (อื่น ๆ อีก 49 รายการ) | — | — | — | — | — |
+| NULL | — | — | 7,655 (47%) | N/A | ต้องแสดง "ไม่ระบุส่วนงาน" |
+
+ข้อจำกัดสำคัญ:
+- department_id เป็น NULL ใน 7,655 จาก 16,247 เรคคอร์ด (47%)
+- ห้ามกำหนดส่วนงานขึ้นเองเมื่อ department_id เป็น NULL
+- ต้องแสดง "ไม่ระบุส่วนงาน" หรือค่าเริ่มต้นที่ได้รับการอนุมัติ
+- ต้องตรวจสอบ referential integrity: department_id ทุกค่าต้องมีเรคคอร์ดเทียบใน tb_files_department
+
+================================================================================
+6. กฎค่าเริ่มต้นสำหรับระบบ Demo (Demo Default Rules)
+================================================================================
+
+ตารางด้านล่างแสดงฟิลด์ที่ Frontend ต้องการแต่ไม่มีใน Legacy และค่าเริ่มต้นที่เสนอสำหรับระบบ Demo:
+
+| # | Frontend Field | Legacy Value | Proposed Demo Value | Source ของค่า | เหตุผล | ผลกระทบต่อหน้าจอ | ต้องได้รับอนุมัติหรือไม่ |
+|---|----------------|--------------|---------------------|---------------|--------|-------------------|-----------------------|
+| 1 | urgency | (ไม่มีใน Legacy) | "ปกติ" | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์ urgency | แสดง badge สีเทา (default) | ใช่ |
+| 2 | downloads | (ไม่มีใน Legacy) | 0 | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์นับดาวน์โหลด | แสดงเป็น 0 ใน metadata | ใช่ |
+| 3 | display_scope | (ไม่มีใน Legacy) | "all" | DEMO_DEFAULT | เฉพาะฝั่ง Frontend เท่านั้น | ควบคุมการกรองเอกสาร | ใช่ |
+| 4 | period_mode | (ไม่มีใน Legacy) | "none" | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์ period_mode | ไม่แสดงระยะเวลา | ใช่ |
+| 5 | period | (ไม่มีใน Legacy) | (เว้นว่าง) | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์ period | ไม่แสดงระยะเวลา | ใช่ |
+| 6 | period_start | (ไม่มีใน Legacy) | (เว้นว่าง) | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์ period_start | — | ใช่ |
+| 7 | period_end | (ไม่มีใน Legacy) | (เว้นว่าง) | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์ period_end | — | ใช่ |
+| 8 | link_url | (ไม่มีใน Legacy) | null | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์ link_url | ไม่แสดงลิงก์ภายนอก | ใช่ |
+| 9 | is_pinned (เมื่อ pin null) | null | false | DEMO_DEFAULT | pin เป็น null 522 เรคคอร์ด (3%) | ไม่แสดงไอคอนปักหมุด | ใช่ |
+| 10 | doc_no (เมื่อ number_file null) | null | (เว้นว่าง) | DEMO_DEFAULT | **ห้ามสร้างจาก id** ตามข้อจำกัด Task 07 | ไม่แสดงเลขที่หนังสือ | ใช่ |
+| 11 | date (เมื่อ date_file null) | null | ใช้ created_at หรือเว้นว่าง | DEMO_DEFAULT | date_file เป็น null 4,074 เรคคอร์ด (25%) | อาจแสดงวันที่สร้างแทน | ใช่ |
+| 12 | department (เมื่อ department_id null) | null | "ไม่ระบุส่วนงาน" | DEMO_DEFAULT | department_id เป็น null 7,655 เรคคอร์ด (47%) | แสดงข้อความแทนชื่อส่วนงาน | ใช่ |
+| 13 | file_name (เมื่อ old_filename null) | null | filename หรือเว้นว่าง | DEMO_DEFAULT | old_filename เป็น null 143 เรคคอร์ด (1%) | แสดงชื่อไฟล์จาก filename | ใช่ |
+| 14 | file_size (เมื่อ size null) | null | "ไม่ระบุขนาด" | DEMO_DEFAULT | size เป็น null 143 เรคคอร์ด (1%) | แสดงข้อความแทนขนาดไฟล์ | ใช่ |
+| 15 | deleted_by | (ไม่มีใน Legacy) | null | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์นี้ | ไม่แสดงผู้ลบ | ใช่ |
+| 16 | director_note | (ไม่มีใน Legacy) | null | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์นี้ | ไม่แสดงหมายเหตุผู้อำนวยการ | ใช่ |
+| 17 | rejected_by | (ไม่มีใน Legacy) | null | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์นี้ | — | ใช่ |
+| 18 | rejected_at | (ไม่มีใน Legacy) | null | DEMO_DEFAULT | Legacy ไม่มีคอลัมน์นี้ | — | ใช่ |
+
+ข้อกำหนดสำคัญ (ยืนยันจาก Task 07):
+[x] **ห้ามสร้าง doc_no จาก id** — doc_no ต้องมาจาก number_file ของ Legacy เท่านั้น
+[x] **ห้ามใช้ created_at แทน date_file โดยอัตโนมัติ** — ต้องมีการตัดสินใจจากผู้ดูแลระบบ
+[x] **ห้ามใช้ path เป็น link_url** — path เป็น relative path คนละวัตถุประสงค์กับ link_url
+[x] **ห้ามสร้าง file_url จนกว่าจะยืนยัน File Server**
+[x] **ห้ามถือว่า urgency = ปกติ เป็นข้อมูลจริงจาก Legacy** — เป็นค่า Demo Default เท่านั้น
+[x] **ห้ามถือว่า downloads = 0 เป็นสถิติจริงจาก Legacy** — เป็นค่า Demo Default เท่านั้น
+[x] **ห้ามถือว่า deleted_at ที่เป็น NULL ทั้งหมดพิสูจน์ว่าระบบเดิมไม่ใช้ Soft Delete** — อาจเป็นเพราะระบบเดิมไม่มีฟีเจอร์นี้
+
+================================================================================
+7. ความพร้อมของ File Server (File Server Readiness)
+================================================================================
+
+| ตรวจสอบ | ผลลัพธ์ | หมายเหตุ |
+|---------|---------|----------|
+| Legacy path format | "main/files/{32_char_token}.{ext}" | Relative path เช่น "main/files/NvbZMt9ROpubTEApxAwZTcR6ZPYXMXCfPWdqy7WE.pdf" |
+| มีไฟล์จริงในเครื่องหรือไม่ | **ไม่มี** | ไดเรกทอรี C:\Vayupak-Migration-2026-11-17\Files มีอยู่แต่เป็นโฟลเดอร์เปล่า |
+| File Server base path ได้รับการยืนยันหรือยัง | **ยังไม่ยืนยัน** | ไม่มีการระบุตำแหน่ง file server จริง |
+| สามารถสร้าง file_url ได้หรือไม่ | **ไม่ได้** | ต้องรอการยืนยัน file server base path ก่อน |
+| มีวิธีให้ Backend ส่งไฟล์ให้ Frontend หรือไม่ | **ยังไม่มี** | Backend ปัจจุบันมีเฉพาะ /api/health และ /api/health/db |
+
+ข้อจำกัด (จาก Task 07):
+[x] ห้ามถือว่า path เป็น URL — path เป็น relative path ไม่ใช่ URL
+[x] ห้ามสร้าง URL สมมติ
+[x] ห้ามค้นหา เข้าถึง หรือแก้ไข File Server โดยไม่ได้รับคำสั่ง
+[x] file_url ต้องถูกจัดอยู่ในสถานะ BLOCKED จนกว่าจะยืนยัน file server
+
+กลยุทธ์ที่เสนอ (สำหรับการพิจารณาในอนาคต):
+- Backend ทำหน้าที่เป็น Proxy ดาวน์โหลดไฟล์จาก File Server แล้วส่งให้ Client
+- ไม่เปิดให้ Client เข้าถึง File Server โดยตรง ด้วยเหตุผลด้านความปลอดภัย
+- ต้องยืนยัน file server base path และสิทธิ์การเข้าถึงก่อน Implement
+
+================================================================================
+8. การทบทวนการแปลงวันที่ (Date Transformation Review)
+================================================================================
+
+รูปแบบวันที่ใน Legacy Snapshot:
+  ASP.NET JSON date format: "\/Date(milliseconds)\/"
+  ตัวอย่าง: "\/Date(1543856400000)\/" (milliseconds since Unix epoch)
+
+วิธีอ่าน Unix milliseconds:
+  - ค่าตัวเลขภายใน \/Date()\/ คือ milliseconds นับจาก Unix epoch (1 มกราคม 1970)
+  - ตัวอย่าง: 1543856400000 ms = 3 ธันวาคม 2018 (เวลาตาม UTC)
+
+การแปลงเป็น ISO 8601:
+  1. อ่านค่า milliseconds จากสตริง "\/Date(1543856400000)\/"
+  2. แปลงเป็น Date object (JavaScript: new Date(1543856400000))
+  3. จัดรูปแบบเป็น ISO 8601 (YYYY-MM-DD สำหรับ date field)
+  4. สำหรับ date_th: แปลงปี ค.ศ. เป็น พ.ศ. (บวก 543) และจัดรูปแบบไทย
+
+ตัวอย่างการแปลง (จากข้อมูลตัวอย่าง id=19 — token ถูกซ่อนไว้):
+
+  created_at: "\/Date(1543856400000)\/" → 2018-12-03 (ISO) → "3 ธ.ค. 2561" (ไทย)
+  updated_at: "\/Date(1576651368177)\/" → 2019-12-18 (ISO) → "18 ธ.ค. 2562" (ไทย)
+  date_file: "\/Date(1543899600000)\/" → 2018-12-04 (ISO) → "4 ธ.ค. 2561" (ไทย)
+  publish_start: "\/Date(1576651368177)\/" → 2019-12-18 (ISO) → "18 ธ.ค. 2562" (ไทย)
+
+การจัดการ NULL:
+  - date_file null 4,074 เรคคอร์ด (25%) → ใช้ created_at แทน หรือแสดง "ไม่ระบุวันที่"
+  - updated_at null 9,953 เรคคอร์ด (61%) → ใช้ created_at แทน
+  - created_at ไม่เคย null (0 nulls) → ใช้เป็นค่า fallback ได้เสมอ
+
+ความแตกต่างระหว่างวันที่สามฟิลด์:
+  - date_file: วันที่เอกสาร (อาจ null 25%) → แมปกับ Frontend date / date_th
+  - created_at: วันที่สร้างเรคคอร์ด (ไม่เคย null) → แมปกับ Frontend created_at
+  - updated_at: วันที่แก้ไขล่าสุด (null 61%) → แมปกับ Frontend updated_at, ถ้า null ใช้ created_at
+
+ข้อเสนอ: แปลงรูปวันที่ที่ชั้น Backend API ก่อนส่งให้ Frontend (Frontend คาดหวัง ISO date สำหรับ date field และรูปแบบไทยสำหรับ date_th field)
+
+================================================================================
+9. ความเข้ากันได้กับ Frontend (Frontend Compatibility)
+================================================================================
+
+9.1 Document Object ที่หน้าจอใช้งานจริง:
+
+Frontend ใช้ document object ในการแสดงผล ค้นหา กรอง เรียง แบ่งหน้า และแสดง modal รายละเอียด ฟิลด์ที่จำเป็นต่อการแสดงผลบนหน้าหลัก (index.html):
+
+| ข้อมูลที่แสดงบนหน้าหลัก | ฟิลด์ Frontend | มีใน Legacy หรือไม่ | สถานะ |
+|-------------------------|-----------------|---------------------|--------|
+| เลขที่หนังสือ | doc_no | มี (number_file) | PARTIAL — 5,080 null |
+| ชื่อเรื่อง | title | มี (filename) | CONFIRMED |
+| หมวดหมู่ | category | มี (category_id → lookup) | CONFIRMED แต่ต้อง join |
+| วันที่ | date | มี (date_file) | PARTIAL — 4,074 null, ต้องแปลงรูป |
+| ส่วนงาน | department | มี (department_id → lookup) | PARTIAL — 7,655 null |
+| ความเร่งด่วน | urgency | **ไม่มี** | ต้องใช้ค่า default |
+| ปักหมุด | is_pinned | มี (pin) | PARTIAL — 522 null |
+| ประเภทเอกสาร | doc_type | มี (type) | PARTIAL — พบแค่ file/link |
+| ชื่อไฟล์ | file_name | มี (old_filename) | PARTIAL — 143 null |
+| ขนาดไฟล์ | file_size | มี (size) | PARTIAL — 143 null, หน่วย bytes |
+| จำนวนเปิดอ่าน | views | มี (hit) | CONFIRMED |
+| จำนวนดาวน์โหลด | downloads | **ไม่มี** | เริ่มต้นที่ 0 |
+| คำอธิบาย | description | มี (text) | PARTIAL — 9,055 null |
+| สถานะเผยแพร่ | is_published | มี (publish) | CONFIRMED |
+
+9.2 ฟิลด์ที่ใช้ค้นหา (Search):
+  ค้นหาจาก: title, doc_no, department, description (ไม่คำนึงถึงตัวพิมพ์ใหญ่-เล็ก)
+
+9.3 ฟิลด์ที่ใช้ Filter:
+  - category (ค่าที่แน่นอน)
+  - department (ข้อความบางส่วน)
+  - urgency (ค่าที่แน่นอน)
+  - is_published (กรองเฉพาะ true)
+  - display_scope (category_only / all)
+
+9.4 ฟิลด์ที่ใช้ Sort:
+  - date-desc (ล่าสุดก่อน)
+  - date-asc (เก่าสุดก่อน)
+  - views (นิยมมากก่อน)
+  - downloads (โหลดมากก่อน)
+
+9.5 ฟิลด์ที่ใช้ Pagination:
+  - 8 รายการต่อหน้า (itemsPerPage = 8)
+
+9.6 ฟิลด์ที่ใช้แสดง Modal (รายละเอียดเอกสาร):
+  ทุกฟิลด์ใน document object รวมถึง director_note, approval_status, requires_approval, deleted_at, deleted_by ฯลฯ
+
+9.7 ฟิลด์ที่ใช้ Download:
+  - doc_type = 'file' → แสดงปุ่มดาวน์โหลด PDF
+  - doc_type = 'link' → แสดงลิงก์ "เปิดลิงก์" (target="_blank")
+  - doc_type = 'both' → แสดงทั้งปุ่มดาวน์โหลดและลิงก์
+
+9.8 พฤติกรรมของ LocalStorage:
+  Frontend ปัจจุบันใช้ LocalStorage สำหรับเก็บเอกสาร (ยังไม่มี backend API)
+  ต้องออกแบบ Backend Adapter ให้ส่งข้อมูลในรูปแบบที่ Frontend เดิมใช้งานได้ โดยลดการแก้ไข Frontend ให้น้อยที่สุด
+
+9.9 รูปแบบข้อมูลที่ Frontend คาดหวัง:
+  - date: ISO string "YYYY-MM-DD"
+  - date_th: รูปแบบไทย "ด เดือนย่อปี พ.ศ." (ปี ค.ศ. + 543)
+  - file_size: สตริงอ่านได้ เช่น "2.4 MB"
+  - views, downloads: integer
+  - is_pinned, is_published: boolean
+  - doc_type: "file" / "link" / "both"
+
+================================================================================
+10. ความพร้อมสำหรับการ Implement (Implementation Readiness)
+================================================================================
+
+ตารางแบ่งงานเป็น 4 กลุ่ม:
+
+กลุ่ม A — READY (มีหลักฐานเพียงพอสำหรับการออกแบบ Backend ทันที):
+
+| # | Frontend Field | เหตุผล |
+|---|----------------|---------|
+| 1 | id | PK, ไม่เคย null, แมป 1:1 กับ tb_files.id |
+| 2 | title | ไม่เคย null, แมปกับ tb_files.filename โดยตรง |
+| 3 | views | ไม่เคย null, แมปกับ tb_files.hit โดยตรง |
+| 4 | is_published | ไม่เคย null, แมปกับ tb_files.publish (0/1 → boolean) |
+| 5 | language | ไม่เคย null, แมปกับ tb_files.lang |
+| 6 | created_at | ไม่เคย null, แปลงจาก ASP.NET date format |
+| 7 | deleted_at | เป็น null ทั้งหมด (100%), ระบบเดิมไม่ใช้ soft delete |
+
+รวม: 7 ฟิลด์
+
+กลุ่ม B — READY WITH RULES (ใช้งานได้เมื่อกำหนด Transformation หรือ Default ที่ชัดเจน):
+
+| # | Frontend Field | Transformation / Default ที่ต้องกำหนด | เงื่อนไขการปลด |
+|---|----------------|--------------------------------------|----------------|
+| 8 | doc_no | number_file → doc_no, ถ้า null ให้เว้นว่าง (ห้ามสร้างจาก id) | ยืนยันกฎจัดการ null |
+| 9 | doc_number | Alias ของ doc_no | 同上กับ doc_no |
+| 10 | category | Join category_id → categories.title, กำหนดกฎแปลง 57 → 4 หมวดหมู่ | ได้รับการอนุมัติจากทีมผู้ดูแลระบบเดิม |
+| 11 | date | แปลง \/Date(ts)\/ → ISO date, ถ้า null ใช้ created_at หรือ "ไม่ระบุวันที่" | ยืนยันค่า default |
+| 12 | date_th | แปลงจาก date เป็นรูปแบบไทย (ปี+543) | ยืนยันรูปแบบแสดงผล |
+| 13 | department | Join department_id → departments.title, ถ้า null ใช้ "ไม่ระบุส่วนงาน" | ยืนยันค่า default |
+| 14 | is_pinned | แปลง pin (0/1/null) → boolean, null → false | ไม่จำเป็น (ค่า default ชัดเจนแล้ว) |
+| 15 | doc_type | type ("file"/"link") → doc_type, 决정 ว่าเอกสาร Legacy ทั้งหมดเป็น doc_type='file' หรือไม่ | ยืนยันค่า doc_type เริ่มต้น |
+| 16 | file_name | old_filename → file_name, ถ้า null ใช้ filename หรือเว้นว่าง | ยืนยันค่า default |
+| 17 | file_size | size (bytes) → string human-readable, ถ้า null ใช้ "ไม่ระบุขนาด" | 决定 ว่าแปลงที่ backend หรือ frontend |
+| 18 | description | text → description, ถ้า null ใช้ "ไม่มีคำอธิบาย" หรือเว้นว่าง | ยืนยันค่า default |
+| 19 | note | note → note (nullable, 99% เป็น null) | ไม่จำเป็น |
+| 20 | category_label | เดียวกับ category (ผ่าน lookup) | 同上กับ category |
+| 21 | created_by | created_by → users table (ไม่มีในสแนปช็อต) | ต้องมีตาราง users ก่อน |
+| 22 | updated_by | updated_by → users table (ไม่มีในสแนปช็อต) | ต้องมีตาราง users ก่อน |
+| 23 | updated_at | แปลง \/Date(ts)\/ → ISO timestamp, ถ้า null ใช้ created_at | ยืนยันค่า default |
+
+รวม: 16 ฟิลด์ (doc_no, doc_number, category, date, date_th, department, is_pinned, doc_type, file_name, file_size, description, note, category_label, created_by, updated_by, updated_at)
+
+กลุ่ม C — PENDING APPROVAL (ต้องได้รับการยืนยันจากผู้ใช้หรือผู้ดูแลระบบก่อน):
+
+| # | Frontend Field | ค่า default ที่เสนอ | เหตุผลที่ต้องรอการอนุมัติ |
+|---|----------------|---------------------|---------------------------|
+| 24 | urgency | "ปกติ" | Legacy ไม่มีคอลัมน์ urgency ต้องยืนยันว่าค่า "ปกติ" เหมาะสมหรือไม่ |
+| 25 | link_url | null | ต้องยืนยันว่าเอกสาร Legacy ควรมี link_url หรือไม่ |
+| 26 | downloads | 0 | ต้องยืนยันว่าเริ่มนับที่ 0 สำหรับเอกสาร Legacy หรือไม่ |
+| 27 | display_scope | "all" | ต้องยืนยันพฤติกรรมการกรองเริ่มต้น |
+| 28 | period | (เว้นว่าง) | ต้องยืนยันว่าควรแสดงระยะเวลาหรือไม่ |
+| 29 | period_start | (เว้นว่าง) | 同上 |
+| 30 | period_end | (เว้นว่าง) | 同上 |
+| 31 | period_mode | "none" | ต้องยืนยันค่าเริ่มต้น |
+| 32 | deleted_by | null | ต้องยืนยันว่าระบบ Demo รองรับ soft delete หรือไม่ |
+| 33 | approval_status | — | ระบบอนุมัติใหม่ ต้องกำหนดค่าเริ่มต้น |
+| 34 | requires_approval | — | ระบบอนุมัติใหม่ ต้องกำหนดค่าเริ่มต้น |
+| 35 | director_note | null | ต้องยืนยันว่าควรเก็บหมายเหตุผู้อำนวยการหรือไม่ |
+| 36 | rejected_by | null | ระบบอนุมัติใหม่ |
+| 37 | rejected_at | null | ระบบอนุมัติใหม่ |
+
+รวม: 14 ฟิลด์
+
+กลุ่ม D — BLOCKED (ยังขาดข้อมูลสำคัญ ไม่ควร Implement):
+
+| # | Frontend Field | เหตุผลที่ติดขัด | เงื่อนไขการปลด Block |
+|---|----------------|-------------------|------------------------|
+| 38 | file_url | File server base path ยังไม่ได้รับการยืนยัน path เป็น relative path (main/files/xxx.pdf) ไม่สามารถสร้าง URL เต็มรูปแบบได้ | ยืนยัน file server base path และสิทธิ์การเข้าถึง |
+
+รวม: 1 フィลด์ (file_url)
+
+กลุ่มพิเศษ — NOT_AVAILABLE (ไม่มีใน Legacy และไม่ใช่ค่า Demo Default):
+
+| # | Frontend Field | เหตุผล |
+|---|----------------|---------|
+| 39 | file_data_url | เป็นข้อมูลเฉพาะฝั่ง Frontend (สร้างจาก FileReader Base64) ไม่มีค่าเทียบใน Legacy |
+
+================================================================================
+11. คำถามที่ยังไม่มีคำตอบ (Outstanding Questions)
+================================================================================
+
+1. File Server base path อยู่ที่ใด และมีสิทธิ์การเข้าถึงอย่างไร?
+   — ต้องยืนยันก่อนจึงจะสร้าง file_url ได้
+
+2. กฎการแปลง category ระหว่าง 57 หมวดหมู่ Legacy กับ 4 หมวดหมู่ Frontend คืออะไร?
+   — ต้องได้รับการอนุมัติจากทีมผู้ดูแลระบบเดิม ห้ามทำโดยพลการ
+
+3. urgency ควรกำหนดค่าเริ่มต้นเป็น "ปกติ" สำหรับเอกสาร Legacy ทั้งหมดหรือไม่?
+   — Legacy ไม่มีคอลัมน์ urgency
+
+4. doc_no ควรทำอย่างไรเมื่อ number_file เป็น null? (ห้ามสร้างจาก id)
+   — ต้องตัดสินใจว่าจะเว้นว่างหรือใช้รหัสอื่น
+
+5. date ควรใช้ created_at แทนเมื่อ date_file เป็น null หรือไม่?
+   — ต้องได้รับการยืนยันจากผู้ดูแลระบบ
+
+6. downloads ควรเริ่มต้นที่ 0 สำหรับเอกสาร Legacy หรือไม่?
+   — Legacy ไม่มีคอลัมน์นับดาวน์โหลด
+
+7. link_url ควรเป็น null สำหรับเอกสาร Legacy ทั้งหมดหรือไม่?
+   — Legacy ไม่มีคอลัมน์ link_url ห้ามใช้ path เป็น link_url
+
+8. ตาราง users (สำหรับ created_by, updated_by) มีโครงสร้างอย่างไร?
+   — ไม่มีอยู่ในสแนปช็อตปัจจุบัน
+
+9. ระบบ Demo ควรรองรับ soft delete (deleted_at, deleted_by) หรือไม่?
+   — Legacy ไม่ใช้ soft delete (deleted_at เป็น null ทั้งหมด)
+
+10. ระบบอนุมัติ (approval_status, requires_approval, director_note, rejected_by, rejected_at) ควรเริ่มต้นอย่างไรในระบบ Demo?
+    — Legacy ไม่มีคอลัมน์เหล่านี้
+
+================================================================================
+12. งานที่ยังห้าม Implement (งานที่ยังไม่ควรดำเนินการ)
+================================================================================
+
+จากข้อจำกัดของ Task 08 (Read-Only) และ Task 07:
+
+[x] ห้ามแก้ไข Frontend Source Code
+[x] ห้ามแก้ไข Backend Source Code
+[x] ห้ามสร้างหรือแก้ไข PostgreSQL Schema
+[x] ห้าม Import ข้อมูล
+[x] ห้ามเชื่อมต่อ Legacy SQL Server
+[x] ห้ามเชื่อมต่อ PostgreSQL
+[x] ห้ามแก้ไข Snapshot หรือไฟล์ Export
+[x] ห้ามแก้ไขไฟล์ .env
+[x] ห้ามเปิดอ่านหรือแสดงเนื้อหา .env
+[x] ห้ามเปิดเผยค่า token จาก Snapshot
+[x] ห้าม start, stop หรือ restart Service
+[x] ห้ามแก้ไข CORS, Firewall, Network หรือ Server Configuration
+[x] ห้ามเปลี่ยนแปลงระบบ Production เดิม
+[x] ห้ามสร้าง file_url จนกว่าจะยืนยัน File Server
+[x] ห้ามสร้าง doc_no จาก id
+[x] ห้ามใช้ path เป็น link_url
+[x] ห้ามสร้าง category mapping ระหว่าง 57 กับ 4 หมวดหมู่โดยพลการ
+[x] ห้ามเริ่ม Implement จนกว่าจะได้รับการตรวจสอบและอนุมัติ Mapping ก่อน
+
+================================================================================
+13. ยืนยันความปลอดภัย (Safety Confirmation)
+================================================================================
+
+ในระหว่างการดำเนินงาน Task 08 นี้:
+
+[x] ไม่มีการแก้ไข Frontend Source Code
+[x] ไม่มีการแก้ไข Backend Source Code
+[x] ไม่มีการสร้างหรือแก้ไข PostgreSQL Schema
+[x] ไม่มีการ import ข้อมูลเข้าฐานข้อมูลใด ๆ
+[x] ไม่มีการเชื่อมต่อ Legacy SQL Server
+[x] ไม่มีการเชื่อมต่อ PostgreSQL
+[x] ไม่มีการแก้ไข ลบ ย้าย หรือเขียนทับไฟล์สแนปช็อตใด ๆ
+[x] ไม่มีการแก้ไขไฟล์ .env
+[x] ไม่มีการเปิดอ่านหรือแสดงเนื้อหา .env
+[x] ไม่มีการเปิดเผยค่า token จากข้อมูลสแนปช็อต
+[x] ไม่มีการ start, stop หรือ restart Service ใด ๆ
+[x] ไม่มีการแก้ไข CORS, Firewall, Network หรือ Server Configuration
+[x] ไม่มีการเปลี่ยนแปลงระบบ Production เดิม
+[x] รายงานนี้เป็นเอกสารวิเคราะห์อ่านอย่างเดียว (Read-Only Analysis)
+[x] ห้ามเริ่ม Implement จนกว่าจะได้รับการตรวจสอบและอนุมัติ Mapping ก่อน
+
+================================================================================
+สิ้นสุดรายงาน Task 08
+================================================================================

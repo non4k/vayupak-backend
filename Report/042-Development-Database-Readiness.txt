@@ -1,0 +1,159 @@
+================================================================================
+TASK 12.0-A — ตรวจสอบความพร้อมก่อนสร้าง Development Database
+================================================================================
+วันที่: 2026-11-19
+โครงการ: Vayupak Backend (Express 5.x + PostgreSQL)
+เครื่อง: NON4K
+สถานะ: ตรวจสอบเสร็จสมบูรณ์ (อ่านอย่างเดียว ไม่มีการแก้ไข)
+
+================================================================================
+1. สรุปผลการตรวจสอบแยกตามหัวข้อ
+================================================================================
+
+| หัวข้อ | ผลลัพธ์ |
+|---|---|
+| PostgreSQL Readiness | PASS |
+| Database Connection Test | PASS |
+| Migration SQL Review | PASS |
+| Backend Readiness | PASS (มีข้อควรแก้ไขก่อน Integration Test) |
+
+สรุปภาพรวม: ระบบพร้อมสำหรับการสร้างฐานข้อมูลพัฒนา แต่ยังไม่ควร Execute Migration จนกว่าจะแก้ไขการตั้งค่า DB_PORT และสร้าง Database ก่อน
+
+================================================================================
+2. PostgreSQL Readiness (ตรวจสอบแบบ Read-only)
+================================================================================
+
+2.1 สถานะ Instance
+- PostgreSQL Development Instance: ทำงานอยู่ (PID: 31200)
+- Port: 5433
+- Host: 127.0.0.1
+- Data Directory: C:\Users\USER\postgresql\data_dev
+- ตรวจสอบผ่าน: pg_ctl status (อ่านอย่างเดียว)
+
+2.2 รุ่นและ Encoding
+- PostgreSQL Version: 18.7 on x86_64-windows
+- Server Encoding: UTF8
+
+2.3 Credential
+- Credential Target: VayupakDevPostgreSQL (อยู่ใน Windows Credential Manager)
+- Credential User: postgres
+- Persistence: Local Machine
+- การตรวจสอบ: cmdkey /list (อ่านอย่างเดียว ไม่แสดงรหัสผ่าน)
+- psql Connection Test: PASS (เชื่อมต่อด้วย PGPASSWORD จาก Credential Manager โดยไม่แสดงรหัสผ่าน)
+
+2.4 Database และ Role ปัจจุบัน
+- Database ที่มีอยู่: postgres (เท่านั้น)
+- vayupak_dev_task12: ยังไม่มี (ต้องสร้างก่อน Migration)
+- Role ที่มีอยู่: postgres และ Role ฐานในระบบ PostgreSQL (pg_database_owner, pg_read_all_data, ฯลฯ)
+- ไม่มี Role/Specific User สำหรับแอปพลิเคชัน
+
+================================================================================
+3. Database Connection Test
+================================================================================
+
+การทดสอบเชื่อมต่อฐานข้อมูลโดยใช้รหัสผ่านจาก Windows Credential Manager:
+
+- Credential Read (CredRead): PASS
+- psql -h 127.0.0.1 -p 5433 -U postgres -d postgres -w -c "SELECT 1;": PASS
+- รหัสผ่านไม่ถูกแสดงในผลลัพธ์ใด ๆ (ใช้ผ่านตัวแปรสภาพแวดล้อม PGPASSWORD เท่านั้น)
+- การเชื่อมต่อสำเร็จ ยืนยันว่า Credential ที่จัดเก็บไว้ใช้งานได้จริง
+
+================================================================================
+4. Migration SQL Review (database/migrations/001_initial_schema.sql)
+================================================================================
+
+4.1 โครงสร้างตาราง (CREATE TABLE เท่านั้น)
+- departments: id (SERIAL PK), legacy_id (INTEGER UNIQUE), name, publish, created_at, updated_at, created_by, updated_by
+- categories: id (SERIAL PK), legacy_id (INTEGER UNIQUE), name, title_en, text, text_en, alias, publish, created_at, updated_at, created_by, updated_by
+- users: id (VARCHAR(50) PK), username (VARCHAR(100) UNIQUE NOT NULL), name, position, department, email, phone, role, status, permissions (JSONB), last_login, created_at, updated_at
+- documents: id (SERIAL PK), legacy_id (INTEGER UNIQUE), フィลด์ Legacy 29 フィลด์ครบถ้วน, category_id, department_id (PENDING SCHEMA APPROVAL), soft delete fields (deleted_at, deleted_by)
+- audit_logs: id (SERIAL PK), user_id (REFERENCES users(id)), user_name, action, target, ip_address, status, created_at
+
+4.2 ตรวจสอบคำสั่งที่อันตราย
+- DROP TABLE: ไม่พบ (PASS)
+- TRUNCATE: ไม่พบ (PASS)
+- ALTER TABLE DROP: ไม่พบ (PASS)
+- คำสั่งทำลายข้อมูลอื่น ๆ: ไม่พบ (PASS)
+
+4.3 Primary Key และ Unique Constraints
+-ทุกตารางมี Primary Key ที่ชัดเจน
+- legacy_id เป็น UNIQUE ใน departments, categories, documents
+- username เป็น UNIQUE NOT NULL ใน users
+- token เป็น UNIQUE ใน documents
+
+4.4 ชนิดข้อมูลและ Nullable
+- ชนิดข้อมูลเหมาะสม (SERIAL, INTEGER, VARCHAR, TEXT, TIMESTAMP WITH TIME ZONE, BOOLEAN, JSONB, DATE)
+- Nullable ถูกกำหนดตามความเหมาะสม (เช่น publish BOOLEAN DEFAULT TRUE, role VARCHAR(50) NOT NULL DEFAULT 'viewer')
+
+4.5 ความสอดคล้องกับ Task 11.3 (Legacy Field Mapping)
+- Legacy 29 Fields จาก tb_files ถูกเก็บไว้ครบถ้วนใน documents table
+- Legacy ID (documents.legacy_id) แยกออกจาก Primary Key ใหม่ (documents.id = Surrogate PK)
+- Field เดิมถูกเก็บในคอลัมน์ที่มีชื่อเดียวกัน (text, text_en, publish_start, number_file ฯลฯ)
+- Field ที่มี Mapping ระบุชัดเจนในคอมเมนต์
+
+4.6 Foreign Key Constraints
+- ไม่มี Foreign Key Constraint ถูกสร้างในไฟล์นี้ (รอการยืนยันจากเจ้าของโครงการ)
+- documents.category_id → categories.id: PENDING SCHEMA APPROVAL
+- documents.department_id → departments.id: PENDING SCHEMA APPROVAL
+- audit_logs.user_id → users(id): มี REFERENCES แต่อนุมัติแล้ว (เป็น Future Schema)
+
+4.7 ปัญหาที่อาจทำให้ Migration ล้มเหลว
+- ไม่มีปัญหาด้าน SQL Syntax
+- ไม่มีคำสั่งทำลายข้อมูล
+- ตารางทั้งหมดยังไม่มีอยู่ในฐานข้อมูล (ฐานข้อมูลมีแค่ postgres) → สร้างใหม่ได้ไม่ชนกับตารางเดิม
+- ต้องสร้าง Database vayupak_dev_task12 ก่อน Execute Migration
+
+================================================================================
+5. Backend Readiness
+================================================================================
+
+5.1 Database Connection Configuration (ไม่ได้อ่านหรือแสดง .env)
+- ไฟล์: src/config/database.js
+- ใช้ pg Pool เชื่อมต่อ PostgreSQL
+- อ่านค่าจากตัวแปรสภาพแวดล้อม: DB_HOST, DB_PORT (ค่าเริ่มต้น 5432), DB_NAME, DB_USER, DB_PASSWORD
+- หมายเหตุ: DB_PORT ค่าเริ่มต้นคือ 5432 แต่ Development Instance ใช้ Port 5433 → ต้องตั้งค่าใน .env
+
+5.2 Model, Controller และ Routes
+- Models: document.model.js, category.model.js, department.model.js (ทั้งหมดใช้ pool.query แบบ parameterized query)
+- Controllers: document.controller.js, category.controller.js, department.controller.js, health.controller.js
+- Routes: document.routes.js, category.routes.js, department.routes.js, health.routes.js
+- app.js: Express 5.x พร้อม helmet, cors, body-parser, error handling, 404 handler
+
+5.3 Mock Data
+- ไม่พบ Mock Data ใน Models, Controllers หรือ Routes
+- ทุกฟังก์ชันสืบค้นข้อมูลจากฐานข้อมูลจริงผ่าน pool.query
+
+5.4 Test สำหรับ Integration Test
+- ไม่พบไฟล์ Test (*.test.js หรือ *.spec.js) ในโปรเจกต์ (พบเฉพาะใน node_modules)
+- จำเป็นต้องสร้าง Integration Test ก่อนทดสอบกับ PostgreSQL จริง
+
+================================================================================
+6. Issues Blocking Next Step (ปัญหาที่ขัดขวางขั้นตอนถัดไป)
+================================================================================
+
+1. DB_PORT ค่าเริ่มต้นใน database.js คือ 5432 แต่ Development Instance ใช้ Port 5433
+   → ต้องตั้งค่า DB_PORT=5433 ใน .env ก่อนเชื่อมต่อ
+
+2. Database vayupak_dev_task12 ยังไม่มีอยู่
+   → ต้องสร้าง Database ก่อน Execute Migration
+
+3. ไม่มี Role/Specific User สำหรับแอปพลิเคชัน
+   → อาจต้องสร้าง Role หรือใช้ role postgres ที่มีอยู่
+
+4. ไม่มี Integration Test สำหรับทดสอบกับ PostgreSQL จริง
+   → ต้องสร้าง Test ก่อน Integration Test
+
+================================================================================
+7. Recommended Next Action (ข้อเสนอแนะขั้นตอนถัดไป)
+================================================================================
+
+1. ตั้งค่า .env: DB_HOST=127.0.0.1, DB_PORT=5433, DB_NAME=vayupak_dev_task12, DB_USER=postgres, DB_PASSWORD (จาก Credential Manager)
+2. สร้าง Database vayupak_dev_task12 ใน PostgreSQL Port 5433
+3. รอการอนุมัติ Schema ก่อน Execute Migration (FK constraints ยัง Pending)
+4. Execute Migration database/migrations/001_initial_schema.sql
+5. สร้าง Integration Test สำหรับทดสอบกับ PostgreSQL จริง
+6. รัน Integration Test เพื่อยืนยันการทำงาน
+
+================================================================================
+END OF REPORT
+================================================================================

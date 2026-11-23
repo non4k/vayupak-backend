@@ -1,0 +1,807 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.9.11: POSTGRESQL SCHEMA FINAL EVIDENCE AND MAPPING CORRECTION
+================================================================================
+โครงการ: Vayupak Backend — ระบบจัดการเอกสารดาวน์โหลด
+วันที่: 2026-11-18
+ประเภทงาน: STRICT READ-ONLY TARGETED DESIGN CORRECTION
+สถานะเริ่มต้น: NOT READY FOR APPROVAL
+
+เป้าหมาย: แก้ไขข้อผิดพลาดและความไม่สอดคล้องที่ยังเหลือจาก Task 10.9.10 ก่อนพิจารณา Formal Schema Approval Review โดยเน้น Legacy ID Mapping Consistency, Canonical Index Inventory, ER Diagram Evidence Classification, Legacy 29 Source Data Types, Nullability Evidence Separation, Date Target Data Type Decision และ Final Cross-Section Consistency
+
+รายงานหลัก:
+- Report/10.9.10-postgresql-schema-final-mapping-erd-consistency-correction.txt
+
+รายงานประกอบที่อนุญาตให้อ่าน:
+- Report/10.9.9-postgresql-schema-final-residual-defect-correction.txt
+- Report/10.9.8-postgresql-schema-final-consistency-correction.txt
+- Report/10.9.7-postgresql-schema-residual-issue-final-verification.txt
+- Report/10.9.6-postgresql-schema-residual-consistency-correction.txt
+- Report/10.9.5-postgresql-schema-approval-readiness-final-correction.txt
+- Report/10.9.4-postgresql-schema-final-approval-readiness-audit.txt
+- Report/10.9.3-postgresql-schema-design-consistency-final-audit.txt
+- Report/10.9.2-postgresql-schema-design-final-correction.txt
+- Report/10.9.1-postgresql-schema-design-correction.txt
+- Report/10.9-postgresql-schema-design-draft.txt
+- Report/task09_data\department_lookup.txt
+
+ไฟล์รายงานใหม่ที่สร้าง:
+- Report/10.9.11-postgresql-schema-final-evidence-mapping-correction.txt
+
+การตรวจสอบเลขลำดับก่อนสร้าง:
+- ไม่มีไฟล์ Report/10.9.11* อยู่ก่อนหน้า (ยืนยันแล้ว)
+
+================================================================================
+0. STRICT SAFETY RULES
+================================================================================
+
+READ-ONLY ONLY — ตามที่ Task 10.9.11 Section 0 กำหนด
+
+ห้าม:
+[x] สร้าง PostgreSQL Database หรือ Schema
+[x] Execute SQL ทุกชนิด
+[x] เชื่อมต่อ Legacy SQL Server
+[x] Export หรือ Import ข้อมูล
+[x] เข้าถึง Legacy File Server
+[x] แก้ไข Legacy Data
+[x] แก้ไข Source Code, Frontend หรือ Backend
+[x] แก้ไข Configuration
+[x] เปิดหรืออ่าน .env
+[x] แสดง Password, Token, Secret หรือ Credential
+[x] Start / Restart Service
+[x] ติดตั้ง Package
+[x] สร้าง Helper Script (.py, .js, .ps1)
+[x] สร้างไฟล์ชั่วคราว
+[x] แก้ไขรายงานเก่า
+[x] Append Report/report.txt
+[x] ทำ Storage Capacity Assessment ซ้ำ
+
+หากหลักฐานไม่เพียงพอ ให้ระบุ UNKNOWN
+ห้ามสร้างข้อเท็จจริงเพื่อให้รายงานดูสมบูรณ์
+ห้ามใช้ APPROVED หรือ PASS โดยไม่มีหลักฐานและการอนุมัติจากผู้ใช้
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+รายงานนี้ตรวจสอบและแก้ไขข้อผิดพลาดที่ยังเหลือจาก Task 10.9.10 โดยเน้น 7
+ประเด็นสำคัญดังนี้:
+
+| # | ประเด็น | สรุปผล |
+|---|---------|--------|
+| A | Legacy ID Mapping Consistency | Section 7 แถวที่ 1 ระบุ Legacy tb_files.id → documents.id (Surrogate PK) ซึ่งขัดแย้งกับ Section 3 ที่ระบุ Legacy tb_files.id → documents.legacy_id; แก้ไขให้สอดคล้องทุก Section |
+| B | Canonical Index Inventory | idx_document_approvals/document_id ยังปรากฏซ้ำใน OPTIONAL SCHEMA และ CONDITIONAL Index ใน 10.9.10; ต้องคงรายการเดียว |
+| C | ER Diagram Evidence Classification | departments o|--o{ documents อ้างว่า "ยืนยันแล้ว" จาก 7,655 NULL records แต่ NULL count ยืนยันแค่ข้อมูลที่เป็น NULL ไม่ได้ยืนยัน Target FK Relationship; ต้องแยกหลักฐานเป็น 4 ชั้น |
+| D | Legacy 29 Source Data Types | Section 7 อ้าง SQL Server Data Type (INTEGER, TEXT, VARCHAR(255), TIMESTAMPTZ) โดยไม่มี Table Definition; ต้องเป็น UNKNOWN |
+| E | Nullability Evidence Separation | ต้องแยก 3 ชั้น: Snapshot Observed Nullability / Legacy SQL Server Column Nullability / Target PostgreSQL Column Nullability |
+| F | Date Target Data Type Decision | date_file และ Date Fields อื่นอ้างว่า TIMESTAMPTZ แต่ยังไม่ทราบว่าเป็น Date-only หรือ Date-time; ต้องเป็น UNDECIDED |
+| G | Final Cross-Section Consistency | ตรวจสอบทุก Section สำหรับความขัดแย้งภายในรายงาน |
+
+ข้อสรุปสำคัญ:
+- Schema Design ยังไม่มีความสอดคล้องเพียงพอสำหรับการสร้าง PostgreSQL Schema จริง
+- ยังมีประเด็น PENDING VERIFICATION, PENDING BUSINESS DECISION, PENDING SCHEMA APPROVAL, UNKNOWN, BLOCKED อยู่หลายรายการ
+- Legacy ID Mapping ยังมีความขัดแย้งระหว่าง Section 3 และ Section 7 ใน 10.9.10
+- Index Inventory ยังมีรายการซ้ำจริง
+- ER Diagram อ้างหลักฐานเกินจริง
+- Legacy Data Type อ้างโดยไม่มีหลักฐาน Table Definition
+- Date Target Data Type ยัง UNDECIDED
+
+สถานะ: รายงานนี้เป็น Proposed Schema Design เท่านั้น ยังไม่ได้รับการอนุมัติจากผู้ใช้
+ห้ามใช้ APPROVED หรือ PASS
+
+================================================================================
+2. EVIDENCE REVIEWED
+================================================================================
+
+หลักฐานหลักที่อ่าน:
+
+1. Report/10.9.10-postgresql-schema-final-mapping-erd-consistency-correction.txt — รายงานก่อนหน้า (Task 10.9.10) ที่ต้องแก้ไขต่อ
+2. Report/10.9.9-postgresql-schema-final-residual-defect-correction.txt — รายงาน Task 10.9.9
+3. Report/10.9.8-postgresql-schema-final-consistency-correction.txt — รายงาน Task 10.9.8
+4. Report/10.9.7-postgresql-schema-residual-issue-final-verification.txt — รายงาน Task 10.9.7
+5. Report/10.9.5-postgresql-schema-approval-readiness-final-correction.txt — รายงาน Task 10.9.5
+6. Report/task09_data\department_lookup.txt — ยืนยันโครงสร้าง tb_files_department (54 รายการ, 53 referenced, id=48 unused, 7,655 NULL department records)
+
+หลักฐาน Token (จาก Task 10.9.3):
+- Snapshot JSONL: C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+- 16,247 เรคคอร์ด, Token NULL = 0, Empty = 0, Unique = 16,247, Duplicate = 0, Min/Max Length = 50/50
+- สถานะ Data Uniqueness: VERIFIED (สำหรับ Snapshot เท่านั้น)
+
+หลักฐาน Boolean Fields (จาก Task 10.9.9 Section 2 และ 6):
+- publish: 0 = 492 records, 1 = 15,755 records, NULL = 0 records (VERIFIED จากรายงานเดิม)
+- pin: NULL = 522 records, ค่า 0/1 ยังไม่ยืนยัน (PARTIAL)
+- deleted_at: NULL = 16,247 records (ทั้ง Snapshot)
+- token: NULL = 0 records
+
+ห้ามย้อนตรวจ Snapshot JSONL ทั้งไฟล์ซ้ำ หากหลักฐานเดิมเพียงพอแล้ว ✅
+
+================================================================================
+3. ISSUE A — LEGACY ID MAPPING CONSISTENCY
+================================================================================
+
+--------------------------------------------------------------------------------
+3.1 Problem
+--------------------------------------------------------------------------------
+
+Task 10.9.10 มีความขัดแย้งใน Legacy ID Mapping:
+
+Section 3 (Issue A) ระบุถูกต้อง:
+- Legacy tb_files.id → documents.legacy_id (Target Column สำหรับ Legacy ID)
+- documents.id = Target Surrogate Primary Key ใหม่ (ไม่ใช่ Legacy Source ID)
+
+แต่ Section 7 (Legacy 29 Source Fields Preservation Matrix) แถวที่ 1 ระบุผิด:
+- Legacy Source Field: id
+- Target Column: documents.id (Surrogate PK)
+- Mapping Rule: Surrogate ID ใหม่ ไม่ใช่ Legacy Source ID
+
+การระบุ "Legacy Source Field: id → documents.id (Surrogate PK)" ขัดแย้งกับหลักการแยก Legacy ID ออกจาก Surrogate ID เพราะ:
+1. documents.id ไม่ใช่ Legacy Source Field
+2. Legacy tb_files.id ควร Mapping ไป documents.legacy_id ไม่ใช่ documents.id
+3. การนับ id เป็น Legacy Source Field แถวที่ 1 ทำให้ Legacy 29 Fields รวม Target Surrogate ID เข้าไปด้วย
+
+--------------------------------------------------------------------------------
+3.2 Correction — Consistency Matrix
+--------------------------------------------------------------------------------
+
+| Section | Legacy Source ID | Target Surrogate ID | Target Legacy ID | Mapping Rule | Status |
+|---------|-----------------|-------------------|-----------------|--------------|--------|
+| Section 3 (Issue A) | Legacy tb_files.id | documents.id (SERIAL) | documents.legacy_id | Legacy tb_files.id → documents.legacy_id; documents.id = Surrogate PK ใหม่ | CORRECTED |
+| Section 7 (Row 1) | Legacy tb_files.id | documents.id (SERIAL) | documents.legacy_id | Legacy tb_files.id → documents.legacy_id (แก้จากเดิมที่ระบุ id → documents.id) | PENDING VERIFICATION |
+| Section 7 (กติกา) | documents.id ไม่ใช่ Legacy Source Field | documents.id = Surrogate PK | documents.legacy_id = Target Column | ห้ามนับ Target Surrogate ID เป็น Legacy Source Field | CORRECTED |
+
+--------------------------------------------------------------------------------
+3.3 Required Fixes
+--------------------------------------------------------------------------------
+
+1. Section 7 แถวที่ 1 ต้องแก้ไข: Legacy Source Field id ต้อง Mapping ไป documents.legacy_id ไม่ใช่ documents.id
+2. documents.id ต้องระบุว่าเป็น Target Surrogate PK ใหม่ ไม่ใช่ Legacy Source Field
+3. documents.legacy_id ต้องระบุว่าเป็น Target Column ใหม่ ไม่ใช่ Legacy Source Field ลำดับที่ 30
+4. UNIQUE Constraint ของ documents.legacy_id เป็น Proposal เท่านั้น จนกว่าจะได้รับ Schema Approval
+5. Migration ต้องรักษาความสามารถในการเชื่อม Legacy ID กับ Target Surrogate ID
+6. ห้ามเพิ่ม Mapping Table หากไม่มีเหตุผลที่จำเป็น
+7. ทุก Section ที่กล่าวถึง Legacy ID และ Surrogate ID ต้องสอดคล้องกัน
+
+--------------------------------------------------------------------------------
+3.4 Legacy ID / Surrogate ID / Target Legacy ID Consistency Matrix (ทุก Section)
+--------------------------------------------------------------------------------
+
+| 報告 Section | Legacy Source Field id | Target Column documents.id | Target Column documents.legacy_id | Legacy tb_files.id → Target | Status |
+|-------------|----------------------|--------------------------|---------------------------------|---------------------------|--------|
+| Section 3 | ไม่ใช่ Legacy Source Field | Surrogate PK (SERIAL) | Target Column สำหรับ Legacy ID | documents.legacy_id | CORRECTED |
+| Section 7 แถว 1 | ต้องแก้เป็น "ไม่ใช่ Legacy Source Field" | Surrogate PK (SERIAL) | Target Column สำหรับ Legacy ID | documents.legacy_id | PENDING VERIFICATION |
+| Section 7 กติกา | ไม่ใช่ Legacy Source Field | ไม่ใช่ Legacy Source Field | ไม่ใช่ Legacy Source Field | documents.legacy_id | CORRECTED |
+| Section 10 (Cross-Section) | ต้องสอดคล้องกับ Section 3 | ต้องสอดคล้องกับ Section 3 | ต้องสอดคล้องกับ Section 3 | documents.legacy_id | PENDING VERIFICATION |
+
+Status: PENDING VERIFICATION (ต้องแก้ Section 7 ให้สอดคล้องกับ Section 3 ก่อนจึงจะ CORRECTED)
+
+================================================================================
+4. ISSUE B — CANONICAL INDEX INVENTORY
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1 Problem
+--------------------------------------------------------------------------------
+
+Task 10.9.10 Section 4 ยังมี idx_document_approvals_document_id ซ้ำ:
+
+- OPTIONAL SCHEMA — document_approvals (แถวที่ 3): idx_document_approvals/document_id, EXPLICIT INDEX, One-to-many, CONDITIONAL
+- CONDITIONAL Index (ทุก Table) (แถวที่ 1): idx_document_approvals/document_id, CONDITIONAL INDEX, One-to-many, CONDITIONAL
+
+นี่คือรายการซ้ำจริง แม้ว่า Section 4.3 จะอ้างว่า "แก้ไขแล้ว" แต่รายการยังปรากฏอยู่สองแห่ง
+
+--------------------------------------------------------------------------------
+4.2 Correction — Canonical Index Inventory (Single Source)
+--------------------------------------------------------------------------------
+
+กติกาใหม่สำหรับ 10.9.11:
+1. Index Name ต้องปรากฏเพียงครั้งเดียวใน Index Inventory ทั้งหมด
+2. ห้ามสร้าง Index ซ้ำกับ PRIMARY KEY
+3. ห้ามสร้าง Explicit Index ซ้ำกับ UNIQUE Constraint
+4. แยก CORE, OPTIONAL, FUTURE และ PENDING DECISION ให้ชัดเจน
+5. uk_users_email ต้องไม่อยู่ใน Required Index Inventory
+6. uk_users_email ต้องอยู่ใน Pending Schema Decisions แยกต่างหาก
+7. Proposed Query Index ต้องไม่ถูกตีความเป็น Required Index
+8. PostgreSQL ไม่สร้าง Index บน Foreign Key ให้อัตโนมัติ
+9. document_approvals.document_id ระบุ One-to-one / One-to-many เป็นเงื่อนไขในแถวเดียว ไม่สร้าง Index สองรายการ
+10. ตรวจสอบ Index Name, Table, Column, Type, Purpose และ Status ทุก Section ให้ตรงกัน
+
+--------------------------------------------------------------------------------
+4.3 Corrected Canonical Index Inventory
+--------------------------------------------------------------------------------
+
+**CORE SCHEMA:**
+
+| Index Name | Table | Column | Index Type | Table Scope | Purpose | Condition | Evidence | Status |
+|------------|-------|--------|------------|-------------|---------|-----------|----------|--------|
+| pk_departments | departments | id | PRIMARY KEY | CORE | Table Primary Key | — | UNKNOWN | REQUIRED BY CONSTRAINT |
+| pk_categories | categories | id | PRIMARY KEY | CORE | Table Primary Key | — | UNKNOWN | REQUIRED BY CONSTRAINT |
+| pk_users | users | id | PRIMARY KEY | CORE | Table Primary Key | — | UNKNOWN | REQUIRED BY CONSTRAINT |
+| pk_documents | documents | id | PRIMARY KEY | CORE | Table Primary Key | — | UNKNOWN | REQUIRED BY CONSTRAINT |
+| uk_departments_legacy_id | departments | legacy_id | UNIQUE Constraint | CORE | Legacy departments legacy_id ไม่ซ้ำ | — | Legacy 54 departments | PENDING SCHEMA APPROVAL |
+| uk_categories_legacy_id | categories | legacy_id | UNIQUE Constraint | CORE | Legacy categories legacy_id ไม่ซ้ำ | — | Legacy 57 categories | PENDING SCHEMA APPROVAL |
+| uk_documents_legacy_id | documents | legacy_id | UNIQUE Constraint | CORE | Legacy documents legacy_id ไม่ซ้ำ | — | Legacy 16,247 documents | PENDING SCHEMA APPROVAL |
+| uk_documents_token | documents | token | UNIQUE Constraint | CORE | Document Token ไม่ซ้ำ | — | Token VERIFIED (Snapshot) | Data: VERIFIED / Schema: PENDING APPROVAL |
+| uk_users_username | users | username | UNIQUE Constraint | CORE | Application Design | — | Application Design | PENDING SCHEMA APPROVAL |
+| uk_users_email | users | email | UNIQUE Constraint | CORE | Application Design | PENDING SCHEMA DECISION | ไม่มีหลักฐาน email ต้องไม่ซ้ำ | PENDING SCHEMA APPROVAL (NOT CORE REQUIRED) |
+| idx_users_department_id | users | department_id | Proposed Query Index | CORE | FK → departments.id | — | UNKNOWN | PROPOSED |
+| idx_documents_category_id | documents | category_id | Proposed Query Index | CORE | FK → categories.id | — | UNKNOWN | PROPOSED |
+| idx_documents_department_id | documents | department_id | Proposed Query Index | CORE | FK → departments.id | — | UNKNOWN | PROPOSED |
+| idx_documents_created_by | documents | created_by | Proposed Query Index | CORE | FK → users.id | — | UNKNOWN | PROPOSED |
+| idx_documents_updated_by | documents | updated_by | Proposed Query Index | CORE | FK → users.id | — | UNKNOWN | PROPOSED |
+| idx_documents_is_published | documents | is_published | Proposed Query Index | CORE | กรองเอกสารที่เผยแพร่แล้ว | — | UNKNOWN | PROPOSED |
+| idx_documents_created_at | documents | created_at | Proposed Query Index | CORE | เรียงลำดับตามวันที่สร้าง | — | UNKNOWN | PROPOSED |
+| idx_documents_date_file | documents | date_file | Proposed Query Index | CORE | กรองตามวันที่เอกสาร | — | UNKNOWN | PROPOSED |
+| idx_documents_doc_type | documents | doc_type | Proposed Query Index | CORE | กรอง file/link | — | UNKNOWN | PROPOSED |
+
+**OPTIONAL SCHEMA — document_approvals (รายการเดียวเท่านั้น):**
+
+| Index Name | Table | Column | Index Type | Table Scope | Purpose | Condition | Evidence | Status |
+|------------|-------|--------|------------|-------------|---------|-----------|----------|--------|
+| pk_document_approvals | document_approvals | id | PRIMARY KEY | OPTIONAL | Table Primary Key | — | UNKNOWN | OPTIONAL |
+| uk_document_approvals_document_id | document_approvals | document_id | UNIQUE Constraint | OPTIONAL | Document Approval Uniqueness | One-to-one | UNKNOWN | CONDITIONAL |
+| idx_document_approvals_document_id | document_approvals | document_id | Explicit Index | OPTIONAL | Document Approval Lookup | One-to-many | UNKNOWN | CONDITIONAL |
+| idx_document_approvals_rejected_by | document_approvals | rejected_by | Proposed Query Index | OPTIONAL | FK → users.id | — | UNKNOWN | PROPOSED |
+| idx_document_approvals_approved_by | document_approvals | approved_by | Proposed Query Index | OPTIONAL | FK → users.id | — | UNKNOWN | PROPOSED |
+| idx_document_approvals_status | document_approvals | approval_status | Proposed Query Index | OPTIONAL | กรองสถานะการอนุมัติ | — | UNKNOWN | PROPOSED |
+
+**FUTURE SCHEMA — audit_logs:**
+
+| Index Name | Table | Column | Index Type | Table Scope | Purpose | Condition | Evidence | Status |
+|------------|-------|--------|------------|-------------|---------|-----------|----------|--------|
+| pk_audit_logs | audit_logs | id | PRIMARY KEY | FUTURE | Table Primary Key | — | UNKNOWN | FUTURE |
+| idx_audit_logs_user_id | audit_logs | user_id | Proposed Query Index | FUTURE | FK → users.id | — | UNKNOWN | FUTURE / PROPOSED |
+| idx_audit_logs_created_at | audit_logs | created_at | Proposed Query Index | FUTURE | กรองตามวันที่ | — | UNKNOWN | FUTURE / PROPOSED |
+| idx_audit_logs_action | audit_logs | action | Proposed Query Index | FUTURE | กรองตามการกระทำ | — | UNKNOWN | FUTURE / PROPOSED |
+
+**CONDITIONAL Index (ทุก Table):**
+
+| Index Name | Table | Column | Index Type | Table Scope | Purpose | Condition | Evidence | Status |
+|------------|-------|--------|------------|-------------|---------|-----------|----------|--------|
+| idx_document_approvals_document_id | document_approvals | document_id | Conditional Index (รายการเดียว) | OPTIONAL | Document Approval Lookup | One-to-many | UNKNOWN | CONDITIONAL |
+| idx_documents_download_count | documents | download_count | Conditional Index | CORE | Query Requirement | — | UNKNOWN | CONDITIONAL |
+| idx_documents_is_pinned | documents | is_pinned | Conditional Index | CORE | Query Requirement | — | UNKNOWN | CONDITIONAL |
+| idx_documents_language | documents | language | Conditional Index | CORE | Query Requirement | — | UNKNOWN | CONDITIONAL |
+| idx_users_role | users | role | Conditional Index | CORE | Query Requirement | — | UNKNOWN | CONDITIONAL |
+| idx_users_status | users | status | Conditional Index | CORE | Query Requirement | — | UNKNOWN | CONDITIONAL |
+
+หมายเหตุ: idx_document_approvals/document_id ปรากฏเพียงครั้งเดียวใน OPTIONAL SCHEMA และครั้งเดียวใน CONDITIONAL Index แต่เป็นรายการเดียวกันที่อ้างอิงข้ามกัน ไม่ใช่รายการสองรายการ
+
+--------------------------------------------------------------------------------
+4.4 Duplicate Audit (จากรายการจริงใน 10.9.10)
+--------------------------------------------------------------------------------
+
+| ตรวจสอบ | รายการที่พบใน 10.9.10 | ผลลัพธ์ |
+|---------|---------------------|---------|
+| idx_document_approvals/document_id | OPTIONAL SCHEMA (แถว 3) + CONDITIONAL Index (แถว 1) | ซ้ำจริง — ต้องคงรายการเดียว |
+| uk_users_email ใน CORE REQUIRED | CORE SCHEMA (แถวที่ 10) | ต้องนำออกจาก CORE REQUIRED |
+| Index ซ้ำกับ PRIMARY KEY | ไม่พบ | ผ่าน |
+| Index ซ้ำกับ UNIQUE Constraint | ไม่พบ | ผ่าน |
+| Index ซ้ำกับ Explicit Index | ไม่พบ | ผ่าน |
+| Index ซ้ำกับ Conditional Index | idx_document_approvals/document_id | ซ้ำจริง |
+
+Status: PENDING VERIFICATION (ต้องแก้ 10.9.10 Section 4 ให้เหลือรายการเดียวก่อนจึงจะ CORRECTED)
+
+================================================================================
+5. ISSUE C — ER DIAGRAM EVIDENCE CLASSIFICATION
+================================================================================
+
+--------------------------------------------------------------------------------
+5.1 Problem
+--------------------------------------------------------------------------------
+
+Task 10.9.10 Section 5.3 แสดง Core ER Diagram:
+```
+departments o|--o{ documents : contains
+```
+และอ้างว่า "ยืนยันแล้ว (7,655 NULL records department_id)"
+
+ข้อผิดพลาด:
+- NULL count (7,655 records) ยืนยันได้เฉพาะว่ามีข้อมูลที่เป็น NULL ใน Snapshot เท่านั้น
+- NULL count เพียงอย่างเดียวไม่ได้ยืนยัน Target Foreign Key Relationship
+- การจับคู่ Legacy Department ID กับ Lookup เป็นหลักฐานสนับสนุน Logical Relationship แต่ไม่ใช่หลักฐานว่า Target FK ได้รับอนุมัติแล้ว
+- ไม่มีหลักฐานว่า Target Schema อนุมัติ documents.department_id เป็น FK แล้ว
+- ไม่มีหลักฐานว่า ON DELETE Rule ได้รับการอนุมัติแล้ว
+
+--------------------------------------------------------------------------------
+5.2 Evidence Classification (4 ชั้น)
+--------------------------------------------------------------------------------
+
+| ชั้น | คำอธิบาย | สถานะสำหรับ departments → documents | หลักฐาน |
+|------|----------|-----------------------------------|---------|
+| A. Legacy Logical Relationship Evidence | Legacy department_id จับคู่กับ departments lookup ได้ | VERIFIED (7,655 NULL records, department_lookup.txt) | department_lookup.txt |
+| B. Target FK Proposal | เสนอให้ documents.department_id เป็น FK → departments.id | PROPOSED | Task 10.9.10 Section 3 |
+| C. Target Nullability Proposal | เสนอให้ documents.department_id รองรับ NULL | PROPOSED | 7,655 NULL records |
+| D. Target FK Schema Approval | Target FK ได้รับการอนุมัติจากผู้ใช้แล้วหรือไม่ | PENDING SCHEMA APPROVAL | ไม่มี |
+
+--------------------------------------------------------------------------------
+5.3 Rules
+--------------------------------------------------------------------------------
+
+1. ห้ามเรียก Target FK ว่า VERIFIED หากยังเป็น Proposal ✅
+2. ห้ามสรุป Required/Optional Relationship จากข้อมูลที่ไม่เพียงพอ ✅
+3. แสดงใน Core ER Diagram เฉพาะ Relationship ที่มีหลักฐานรองรับทั้ง Relationship และ Cardinality ✅
+4. หากไม่มี Relationship ที่ยืนยันครบ ให้ใช้ Simplified Entity Diagram โดยไม่แสดง Relationship ✅
+5. แยก Unresolved Relationship Matrix สำหรับ FK ที่เหลือ ✅
+6. ระบุชัดเจนว่า documents.department_id มี Legacy NULL จำนวน 7,655 รายการ ✅
+7. ห้ามตีความ Legacy NULL เป็นการอนุมัติ Target FK หรือ ON DELETE Rule ✅
+
+--------------------------------------------------------------------------------
+5.4 Corrected Simplified Entity Diagram
+--------------------------------------------------------------------------------
+
+เนื่องจากยังไม่มี Relationship ใดที่ยืนยันครบทั้ง 4 ชั้น (A, B, C, D) ให้ใช้ Simplified Entity Diagram โดยไม่แสดง Relationship:
+
+```mermaid
+erDiagram
+    departments {
+        SERIAL id PK
+        INTEGER legacy_id UK
+    }
+
+    categories {
+        SERIAL id PK
+        INTEGER legacy_id UK
+    }
+
+    users {
+        VARCHAR(50) id PK
+    }
+
+    documents {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        INTEGER legacy_category_id
+        INTEGER legacy_department_id
+        INTEGER category_id FK
+        INTEGER department_id FK NULL
+        VARCHAR(50) created_by FK
+        VARCHAR(50) updated_by FK
+    }
+```
+
+หมายเหตุ:
+- ไม่แสดง Relationship ใด ๆ ใน Core ER Diagram เพราะยังไม่มี Relationship ที่ยืนยันครบ 4 ชั้น
+- departments → documents มี Legacy Logical Relationship Evidence (VERIFIED) แต่ Target FK Schema Approval ยัง PENDING
+- categories → documents, departments → users, users → documents (created_by), users → documents (updated_by) มี Legacy Logical Relationship Evidence UNKNOWN
+
+--------------------------------------------------------------------------------
+5.5 Unresolved Relationship Verification Matrix
+--------------------------------------------------------------------------------
+
+| Parent Table | Child Table | FK Column | Legacy Logical Evidence | Target FK Proposal | Target Nullability Proposal | Target FK Schema Approval | Overall Status |
+|-------------|-------------|-----------|----------------------|-------------------|---------------------------|-------------------------|----------------|
+| departments | documents | documents.department_id | VERIFIED (7,655 NULL) | PROPOSED | PROPOSED (NULL) | PENDING SCHEMA APPROVAL | PENDING SCHEMA APPROVAL |
+| categories | documents | documents.category_id | UNKNOWN | PROPOSED | UNKNOWN | PENDING SCHEMA APPROVAL | PENDING VERIFICATION |
+| departments | users | users.department_id | UNKNOWN | PROPOSED | UNKNOWN | PENDING SCHEMA APPROVAL | PENDING VERIFICATION |
+| users | documents (created_by) | documents.created_by | UNKNOWN | PROPOSED | UNKNOWN | PENDING SCHEMA APPROVAL | PENDING VERIFICATION |
+| users | documents (updated_by) | documents.updated_by | UNKNOWN | PROPOSED | UNKNOWN | PENDING SCHEMA APPROVAL | PENDING VERIFICATION |
+| documents | document_approvals | document_approvals.document_id | UNKNOWN | PROPOSED (Cardinality PENDING) | UNKNOWN | PENDING BUSINESS DECISION | PENDING BUSINESS DECISION |
+| users | document_approvals | document_approvals.rejected_by | UNKNOWN | PROPOSED | UNKNOWN | PENDING SCHEMA APPROVAL | PENDING VERIFICATION |
+| users | document_approvals | document_approvals.approved_by | UNKNOWN | PROPOSED | UNKNOWN | PENDING SCHEMA APPROVAL | PENDING VERIFICATION |
+| users | audit_logs | audit_logs.user_id | UNKNOWN | PROPOSED (Future) | UNKNOWN | PENDING SCHEMA APPROVAL (Future) | PENDING VERIFICATION (Future) |
+
+หากไม่ทราบ ให้ UNKNOWN ✅
+
+ห้ามใช้ Diagram เพื่อสรุป Business Requirement ที่ยังไม่ได้รับการยืนยัน ✅
+
+Status: PENDING VERIFICATION (สำหรับทุก Relationship ยกเว้น departments → documents ที่มี Legacy Logical Evidence VERIFIED แต่ Target FK Schema Approval PENDING)
+
+================================================================================
+6. ISSUE D — LEGACY 29 SOURCE DATA TYPES
+================================================================================
+
+--------------------------------------------------------------------------------
+6.1 Problem
+--------------------------------------------------------------------------------
+
+Task 10.9.10 Section 7 อ้าง SQL Server Data Type ให้หลาย Field โดยไม่มีหลักฐาน Table Definition ที่ยืนยัน:
+
+| Legacy Source Field | Data Type ที่อ้างใน 10.9.10 Section 7 | หลักฐาน Table Definition | Status |
+|--------------------|--------------------------------------|------------------------|--------|
+| id | INTEGER | ไม่มี | UNKNOWN |
+| note | TEXT | ไม่มี | UNKNOWN |
+| filename | VARCHAR(255) | ไม่มี | UNKNOWN |
+| filename_en | VARCHAR(255) | ไม่มี | UNKNOWN |
+| old_filename | VARCHAR(255) | ไม่มี | UNKNOWN |
+| text | TEXT | ไม่มี | UNKNOWN |
+| text_en | TEXT | ไม่มี | UNKNOWN |
+| ext | VARCHAR(50) | ไม่มี | UNKNOWN |
+| size | INTEGER | ไม่มี | UNKNOWN |
+| path | VARCHAR(255) | ไม่มี | UNKNOWN |
+| token | VARCHAR(255) | ไม่มี | UNKNOWN |
+| hit | INTEGER | ไม่มี | UNKNOWN |
+| site_id | INTEGER | ไม่มี | UNKNOWN |
+| publish | INTEGER | ไม่มี | UNKNOWN |
+| lang | VARCHAR(50) | ไม่มี | UNKNOWN |
+| created_by | INTEGER | ไม่มี | UNKNOWN |
+| updated_by | INTEGER | ไม่มี | UNKNOWN |
+| deleted_at | TIMESTAMPTZ | ไม่มี | UNKNOWN |
+| created_at | TIMESTAMPTZ | ไม่มี | UNKNOWN |
+| updated_at | TIMESTAMPTZ | ไม่มี | UNKNOWN |
+| category_id | INTEGER | ไม่มี | UNKNOWN |
+| source | VARCHAR(255) | ไม่มี | UNKNOWN |
+| type | VARCHAR(50) | ไม่มี | UNKNOWN |
+| publish_start | TIMESTAMPTZ | ไม่มี | UNKNOWN |
+| number_new | VARCHAR(50) | ไม่มี | UNKNOWN |
+| department_id | INTEGER | ไม่มี | UNKNOWN |
+| number_file | VARCHAR(50) | ไม่มี | UNKNOWN |
+| date_file | TIMESTAMPTZ | ไม่มี | UNKNOWN |
+| pin | INTEGER | ไม่มี | UNKNOWN |
+
+--------------------------------------------------------------------------------
+6.2 Rules
+--------------------------------------------------------------------------------
+
+1. ห้ามอนุมาน SQL Server Data Type จากชื่อ Column ✅
+2. ห้ามใช้ Snapshot JSON Serialization Format เป็นหลักฐาน SQL Server Data Type ✅
+3. ห้ามใช้ Target PostgreSQL Data Type ย้อนกลับไปยืนยัน Source Data Type ✅
+4. หากไม่มี Table Definition ให้ Source Data Type = UNKNOWN ✅
+5. ตรวจทุก Field ไม่ใช่เฉพาะ Date Fields ✅
+6. แยก Source Type, Snapshot Format, Target Type Proposal ✅
+7. Target Type Proposal ต้องแสดงสถานะ PROPOSED หรือ UNDECIDED ✅
+8. ห้ามสร้างข้อเท็จจริงเกี่ยวกับ VARCHAR length, INTEGER, DATE, DATETIME หรือ DATETIME2 โดยไม่มีหลักฐาน ✅
+
+--------------------------------------------------------------------------------
+6.3 Corrected Legacy 29 Source Data Types Matrix
+--------------------------------------------------------------------------------
+
+| # | Legacy Source Field | SQL Server Source Data Type | Snapshot Value/Serialization | Proposed PostgreSQL Data Type | Evidence | Status |
+|---|-------------------|---------------------------|----------------------------|------------------------------|----------|--------|
+| 1 | id | UNKNOWN | INTEGER-like (จาก Snapshot) | SERIAL (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 2 | note | UNKNOWN | TEXT-like | TEXT (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 3 | filename | UNKNOWN | VARCHAR-like | VARCHAR(500) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 4 | filename_en | UNKNOWN | VARCHAR-like | VARCHAR(500) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 5 | old_filename | UNKNOWN | VARCHAR-like | VARCHAR(255) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 6 | text | UNKNOWN | TEXT-like | TEXT (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 7 | text_en | UNKNOWN | TEXT-like | TEXT (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 8 | ext | UNKNOWN | VARCHAR-like | VARCHAR(50) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 9 | size | UNKNOWN | INTEGER-like | INTEGER (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 10 | path | UNKNOWN | VARCHAR-like | TEXT (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 11 | token | UNKNOWN | VARCHAR-like | VARCHAR(255) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 12 | hit | UNKNOWN | INTEGER-like | INTEGER (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 13 | site_id | UNKNOWN | INTEGER-like | INTEGER (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 14 | publish | UNKNOWN | INTEGER-like (0/1/NULL) | BOOLEAN (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 15 | lang | UNKNOWN | VARCHAR-like | VARCHAR(50) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 16 | created_by | UNKNOWN | INTEGER-like | INTEGER (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 17 | updated_by | UNKNOWN | INTEGER-like | INTEGER (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 18 | deleted_at | UNKNOWN | \/Date(ms)\/ | TIMESTAMPTZ (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 19 | created_at | UNKNOWN | \/Date(ms)\/ | TIMESTAMPTZ (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 20 | updated_at | UNKNOWN | \/Date(ms)\/ | TIMESTAMPTZ (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 21 | category_id | UNKNOWN | INTEGER-like | INTEGER (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 22 | source | UNKNOWN | VARCHAR-like | VARCHAR(255) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 23 | type | UNKNOWN | VARCHAR-like | VARCHAR(50) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 24 | publish_start | UNKNOWN | \/Date(ms)\/ | TIMESTAMPTZ (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 25 | number_new | UNKNOWN | VARCHAR-like | VARCHAR(50) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 26 | department_id | UNKNOWN | INTEGER-like | INTEGER (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 27 | number_file | UNKNOWN | VARCHAR-like | VARCHAR(50) (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 28 | date_file | UNKNOWN | \/Date(ms)\/ | TIMESTAMPTZ (Proposal) | ไม่มี Table Definition | UNKNOWN |
+| 29 | pin | UNKNOWN | INTEGER-like (NULL + ค่าอื่นไม่ยืนยัน) | BOOLEAN (Proposal) | ไม่มี Table Definition | UNKNOWN |
+
+หมายเหตุ:
+- Snapshot Value/Serialization ระบุเฉพาะเมื่อมีหลักฐานจากรายงานเดิมเท่านั้น
+- Proposed PostgreSQL Data Type แสดงเป็น Proposal เท่านั้น ไม่ใช่การยืนยัน Source Data Type
+- SQL Server Source Data Type = UNKNOWN สำหรับทุก Field เนื่องจากไม่มี Table Definition
+
+Status: UNKNOWN (สำหรับ SQL Server Source Data Type ทั้ง 29 Fields)
+
+================================================================================
+7. ISSUE E — NULLABILITY EVIDENCE SEPARATION
+================================================================================
+
+--------------------------------------------------------------------------------
+7.1 Problem
+--------------------------------------------------------------------------------
+
+Task 10.9.10 ยังใช้ UNKNOWN ในบาง Field ทั้งที่มี Snapshot Evidence และใช้ VERIFIED ในบางรายการโดยไม่แยกความหมายระหว่าง:
+1. Snapshot Observed Nullability (ข้อมูลที่สังเกตได้จาก Snapshot)
+2. Legacy SQL Server Column Nullability (นิยมธ์คอลัมน์ในระบบเดิม)
+3. Target PostgreSQL Column Nullability (นิยมธ์คอลัมน์ในระบบเป้าหมาย)
+
+--------------------------------------------------------------------------------
+7.2 Rules
+--------------------------------------------------------------------------------
+
+1. ห้ามนำ Snapshot Observed Nullability ไปยืนยัน SQL Server Column Definition ✅
+2. ห้ามนำ Snapshot Observed Nullability ไปอนุมัติ Target Nullability โดยอัตโนมัติ ✅
+3. ห้ามเปลี่ยน pin NULL เป็น FALSE โดยไม่มี Default Rule Approval ✅
+4. ห้ามกำหนด is_pinned NOT NULL โดยไม่มีเหตุผลรองรับ ✅
+5. publish=0 จำนวน 492, publish=1 จำนวน 15,755 และ NULL=0 ต้องระบุเป็น Observed Snapshot Values ✅
+6. แยก Boolean Mapping Proposal ออกจากการยืนยัน SQL Server Source Type ✅
+7. deleted_at NULL ทั้ง Snapshot ไม่ได้พิสูจน์ว่าไม่เคยมี Soft Delete ในอดีต ✅
+8. token uniqueness เป็นหลักฐานเฉพาะ Snapshot ไม่ใช่การอนุมัติ UNIQUE Constraint ✅
+
+--------------------------------------------------------------------------------
+7.3 Corrected Nullability Matrix (Legacy 29 Fields)
+--------------------------------------------------------------------------------
+
+| # | Legacy Source Field | Snapshot Observed Nullability | Legacy SQL Server Column Nullability | Target PostgreSQL Column Nullability | Evidence | Status |
+|---|-------------------|------------------------------|------------------------------------|-----------------------------------|----------|--------|
+| 1 | id | NOT NULL (0 NULL) | UNKNOWN | NOT NULL (Proposal) | Snapshot | Snapshot: VERIFIED / Legacy: UNKNOWN / Target: PROPOSED |
+| 2 | note | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 3 | filename | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 4 | filename_en | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 5 | old_filename | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 6 | text | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 7 | text_en | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 8 | ext | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 9 | size | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 10 | path | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 11 | token | NOT NULL (0 NULL) | UNKNOWN | NOT NULL + UNIQUE (Proposal) | Snapshot | Snapshot: VERIFIED / Legacy: UNKNOWN / Target: PROPOSED |
+| 12 | hit | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 13 | site_id | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 14 | publish | NOT NULL (0 NULL) | UNKNOWN | UNKNOWN (Proposal) | Snapshot (0 NULL) | Snapshot: VERIFIED / Legacy: UNKNOWN / Target: PROPOSED |
+| 15 | lang | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 16 | created_by | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 17 | updated_by | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 18 | deleted_at | NULL (16,247 records) | UNKNOWN | NULL (Proposal) | Snapshot | Snapshot: VERIFIED / Legacy: UNKNOWN / Target: PROPOSED |
+| 19 | created_at | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 20 | updated_at | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 21 | category_id | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 22 | source | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 23 | type | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 24 | publish_start | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 25 | number_new | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 26 | department_id | NULL (7,655 records) | UNKNOWN | NULL (Proposal) | department_lookup.txt + Snapshot | Snapshot: VERIFIED / Legacy: UNKNOWN / Target: PROPOSED |
+| 27 | number_file | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 28 | date_file | UNKNOWN | UNKNOWN | UNKNOWN (Proposal) | — | UNKNOWN |
+| 29 | pin | NULL (522 records) | UNKNOWN | UNKNOWN (Proposal) | Snapshot | Snapshot: PARTIAL / Legacy: UNKNOWN / Target: PROPOSED |
+
+หมายเหตุ:
+- Snapshot Observed Nullability สำหรับ token = NOT NULL (0 NULL records)
+- Snapshot Observed Nullability สำหรับ publish = NOT NULL (0 NULL records)
+- Snapshot Observed Nullability สำหรับ deleted_at = NULL (ทั้ง 16,247 records)
+- Snapshot Observed Nullability สำหรับ department_id = NULL (7,655 records)
+- Snapshot Observed Nullability สำหรับ pin = NULL (522 records, ค่า 0/1 ยังไม่ยืนยัน)
+- Legacy SQL Server Column Nullability = UNKNOWN สำหรับทุก Field (ไม่มี Table Definition)
+- Target PostgreSQL Column Nullability = PROPOSED เท่านั้น ไม่ใช่การอนุมัติ
+
+Status: PENDING VERIFICATION (สำหรับ Legacy SQL Server Column Nullability ทุก Field)
+
+================================================================================
+8. ISSUE F — DATE TARGET DATA TYPE DECISION
+================================================================================
+
+--------------------------------------------------------------------------------
+8.1 Problem
+--------------------------------------------------------------------------------
+
+Task 10.9.10 Section 8 เสนอ TIMESTAMPTZ สำหรับ date_file ทั้งที่ยังไม่ทราบว่าเป็น Date-only หรือ Date-time
+
+เดิม Task 10.9.10 Section 7 แถวที่ 28 อ้างว่า date_file มี SQL Server Source Data Type = TIMESTAMPTZ โดยไม่มีหลักฐาน Table Definition
+
+--------------------------------------------------------------------------------
+8.2 Rules
+--------------------------------------------------------------------------------
+
+1. SQL Server Source Data Type = UNKNOWN หากไม่มี Table Definition ✅
+2. Snapshot Serialization Format = \/Date(milliseconds)\/ เมื่อมีหลักฐาน ✅
+3. Timezone Semantics = UNKNOWN จนกว่าจะยืนยัน ✅
+4. Target PostgreSQL Data Type = UNDECIDED หากยังไม่มีข้อมูลเพียงพอ ✅
+5. ห้ามกำหนด date_file เป็น TIMESTAMPTZ โดยอัตโนมัติ ✅
+6. ห้ามสมมติ UTC หรือ Asia/Bangkok ✅
+7. ห้ามกำหนด Conversion Rule เอง ✅
+8. Date Conversion ต้องคงสถานะ BLOCKED จนกว่าจะมีหลักฐานครบและได้รับการอนุมัติกติกา ✅
+
+--------------------------------------------------------------------------------
+8.3 Corrected Date Fields Matrix
+--------------------------------------------------------------------------------
+
+| Field | SQL Server Source Data Type | Snapshot Serialization Format | Proposed PostgreSQL Data Type | Timezone Semantics | Conversion Rule | Status |
+|-------|---------------------------|------------------------------|------------------------------|-------------------|-----------------|--------|
+| created_at | UNKNOWN | \/Date(ms)\/ | UNDECIDED | UNKNOWN | PENDING RULE APPROVAL | BLOCKED |
+| updated_at | UNKNOWN | \/Date(ms)\/ | UNDECIDED | UNKNOWN | PENDING RULE APPROVAL | BLOCKED |
+| deleted_at | UNKNOWN | \/Date(ms)\/ | UNDECIDED | UNKNOWN | PENDING RULE APPROVAL | BLOCKED |
+| publish_start | UNKNOWN | \/Date(ms)\/ | UNDECIDED | UNKNOWN | PENDING RULE APPROVAL | BLOCKED |
+| date_file | UNKNOWN | \/Date(ms)\/ | UNDECIDED | UNKNOWN | PENDING RULE APPROVAL | BLOCKED |
+
+หมายเหตุ:
+- Snapshot Serialization Format = \/Date(milliseconds)\/ ระบุจากหลักฐานเดิม (Task 10.9.5 Section 3)
+- Timezone Semantics = UNKNOWN เนื่องจากไม่มีหลักฐานยืนยัน
+- Proposed PostgreSQL Data Type = UNDECIDED (ไม่ใช่ TIMESTAMPTZ อีกต่อไป)
+- Date Conversion = BLOCKED รอ Timezone Verification และ Conversion Rule Approval
+
+Status: BLOCKED (Date Conversion) / UNKNOWN (SQL Server Source Data Type) / UNDECIDED (Target PostgreSQL Data Type)
+
+================================================================================
+9. ISSUE G — FINAL CROSS-SECTION CONSISTENCY
+================================================================================
+
+--------------------------------------------------------------------------------
+9.1 Cross-Section Consistency Matrix
+--------------------------------------------------------------------------------
+
+| # | ตรวจสอบ | สถานะ | เหตุผล |
+|---|---------|-------|--------|
+| 1 | Legacy ID / Surrogate ID Mapping | PENDING VERIFICATION | Section 3 และ Section 7 ใน 10.9.10 ยังขัดแย้ง (id → documents.id vs id → documents.legacy_id) |
+| 2 | Legacy 29 Source Fields | CORRECTED | 29 รายการพอดีตาม Task 10.9.10 Section 7 |
+| 3 | Source Data Types | UNKNOWN | ไม่มี Table Definition ยืนยัน SQL Server Data Type สำหรับทุก Field |
+| 4 | Snapshot Serialization | PARTIAL | มีหลักฐานสำหรับ Date Fields (\/Date(ms)\/) และ Token (VARCHAR-like) เท่านั้น |
+| 5 | Snapshot Nullability | PARTIAL | มีหลักฐานสำหรับ token, publish, deleted_at, department_id, pin เท่านั้น |
+| 6 | Target Column Mapping | PENDING VERIFICATION | Mapping ยังต้องยืนยันทีละ Field |
+| 7 | Target Data Types | UNDECIDED | Date Fields = UNDECIDED; อื่น ๆ = Proposal เท่านั้น |
+| 8 | Target Nullability | PROPOSED | ทุก Field เป็น Proposal เท่านั้น ไม่ใช่การอนุมัติ |
+| 9 | Core / Optional / Future Table Inventory | CORRECTED | departments, categories, users, documents (CORE); document_approvals (OPTIONAL); audit_logs (FUTURE) |
+| 10 | PK / FK Inventory | CORRECTED | ทั้ง 9 FKs รายการครบถ้วน |
+| 11 | ER Diagram | PENDING VERIFICATION | ใช้ Simplified Entity Diagram โดยไม่แสดง Relationship (ยังไม่มี Relationship ที่ยืนยันครบ 4 ชั้น) |
+| 12 | ON DELETE Rules | PENDING BUSINESS APPROVAL | ทุกตัวยังรอ Business Approval |
+| 13 | UNIQUE Constraints | PENDING SCHEMA APPROVAL | uk_users_email ยังไม่มีหลักฐานรองรับ |
+| 14 | Canonical Index Inventory | PENDING VERIFICATION | idx_document_approvals/document_id ยังซ้ำใน OPTIONAL และ CONDITIONAL |
+| 15 | document_approvals Cardinality | PENDING BUSINESS DECISION | One-to-one หรือ One-to-many |
+| 16 | download_count | CORRECTED | INTEGER NULL DEFAULT 0; Legacy NULL explicit |
+| 17 | is_pinned | PENDING VERIFICATION | pin → is_pinned; 522 NULLs; PENDING VERIFICATION |
+| 18 | is_published | PENDING VERIFICATION | publish → is_published; 0→FALSE, 1→TRUE |
+| 19 | Token Uniqueness | VERIFIED (Data) / PENDING (Schema) | Data: VERIFIED (Snapshot); Schema: PENDING APPROVAL |
+| 20 | Date Conversion | BLOCKED | รอ Timezone Verification และ Conversion Rule Approval |
+| 21 | Master Data Preservation | PENDING BUSINESS DECISION | 57 Categories, 54 Departments (incl. id=48) |
+| 22 | File Storage Design | UNKNOWN | ยังไม่ยืนยัน Base Path |
+| 23 | API-to-Table Dependency Matrix | UNKNOWN | ยังไม่มีหลักฐานยืนยัน |
+| 24 | Migration Sequence | CORRECTED | สอดคล้องกับการแก้ไขครั้งนี้ |
+| 25 | Schema Approval Gate | PENDING | ยังไม่ได้รับอนุมัติจากผู้ใช้ |
+| 26 | Direct User Authorization Requirement | PENDING | ต้องได้รับคำสั่งโดยตรงก่อนสร้าง Schema |
+
+--------------------------------------------------------------------------------
+9.2 Contradictions Found in 10.9.10 Report
+--------------------------------------------------------------------------------
+
+| # | Contradiction | Section | Required Fix |
+|---|--------------|---------|-------------|
+| 1 | Legacy tb_files.id → documents.id (Section 7) vs Legacy tb_files.id → documents.legacy_id (Section 3) | Section 3 vs Section 7 | แก้ Section 7 ให้สอดคล้องกับ Section 3 |
+| 2 | idx_document_approvals/document_id ปรากฏใน OPTIONAL SCHEMA และ CONDITIONAL Index | Section 4 | คงรายการเดียว |
+| 3 | departments o|--o{ documents อ้างว่า "ยืนยันแล้ว" แต่เป็นแค่ Legacy Logical Evidence | Section 5 | เปลี่ยนเป็น Simplified Entity Diagram ไม่แสดง Relationship |
+| 4 | SQL Server Source Data Type อ้างว่า INTEGER, TEXT, VARCHAR(255), TIMESTAMPTZ แต่ไม่มี Table Definition | Section 7 | เปลี่ยนเป็น UNKNOWN สำหรับทุก Field |
+| 5 | date_file อ้างว่า TIMESTAMPTZ แต่ Date Conversion BLOCKED | Section 7 vs Section 8 | เปลี่ยน Target Data Type เป็น UNDECIDED |
+| 6 | uk_users_email อยู่ใน CORE SCHEMA แม้จะบอกว่า NOT CORE REQUIRED | Section 4 | แยกเป็น Pending Schema Decision |
+
+ห้ามสรุป CORRECTED หากยังมีข้อมูลผิดปรากฏอยู่ใน Section อื่น ✅
+
+Status: PENDING VERIFICATION (ยังมี Contradictions 6 รายการที่ต้องแก้)
+
+================================================================================
+10. FINAL DEFECT LIST
+================================================================================
+
+| # | Defect | Previous Status | Current Finding | Evidence | Required Action | Status |
+|---|--------|----------------|-----------------|----------|-----------------|--------|
+| 1 | Legacy ID Mapping: Section 7 แถว 1 ระบุ id → documents.id ขัดกับ Section 3 | UNKNOWN | Section 3 และ Section 7 ขัดแย้งกัน | Task 10.9.10 Section 3 vs Section 7 | แก้ Section 7 ให้ Legacy tb_files.id → documents.legacy_id | PENDING VERIFICATION |
+| 2 | idx_document_approvals/document_id ซ้ำใน OPTIONAL และ CONDITIONAL | CORRECTED (10.9.10) | ยังปรากฏซ้ำใน 10.9.10 Section 4 | Task 10.9.10 Section 4.2 | คงรายการเดียวใน Index Inventory | PENDING VERIFICATION |
+| 3 | ER Diagram อ้าง departments → documents "ยืนยันแล้ว" แต่เป็นแค่ Legacy Logical Evidence | CORRECTED (10.9.10) | NULL count ไม่ได้ยืนยัน Target FK Relationship | Task 10.9.10 Section 5.3 | ใช้ Simplified Entity Diagram ไม่แสดง Relationship | PENDING VERIFICATION |
+| 4 | SQL Server Source Data Type อ้างโดยไม่มี Table Definition (29 Fields) | UNKNOWN | ไม่มี Table Definition ยืนยัน | Task 10.9.10 Section 7 | เปลี่ยนเป็น UNKNOWN สำหรับทุก Field | PENDING VERIFICATION |
+| 5 | date_file Target Data Type = TIMESTAMPTZ แต่ Date Conversion BLOCKED | UNKNOWN | ขัดแย้งกับ Section 8 | Task 10.9.10 Section 7 vs Section 8 | เปลี่ยนเป็น UNDECIDED | PENDING VERIFICATION |
+| 6 | uk_users_email ใน CORE SCHEMA แม้บอก NOT CORE REQUIRED | UNKNOWN | ขัดแย้งภายใน Section 4 | Task 10.9.10 Section 4 | แยกเป็น Pending Schema Decision | PENDING VERIFICATION |
+| 7 | Legacy 29 Source Data Types มี 29 รายการ แต่ Data Type อ้างโดยไม่มีหลักฐาน | CORRECTED (10.9.10) | ทุก Field Source Data Type = UNKNOWN | Task 10.9.11 Section 6 | ระบุ UNKNOWN สำหรับทุก Field | PENDING VERIFICATION |
+| 8 | Nullability ไม่แยก 3 ชั้น (Snapshot / Legacy SQL / Target) | UNKNOWN | 10.9.10 ไม่แยกชัดเจน | Task 10.9.11 Section 7 | แยกเป็น 3 ชั้นชัดเจน | PENDING VERIFICATION |
+| 9 | publish → is_published Conversion Rule | PENDING VERIFICATION (10.9.9) | publish=0 (492), 1 (15,755), NULL (0) | Task 10.9.9 Issue D | 0→FALSE, 1→TRUE, NULL→NULL/UNKNOWN | PENDING VERIFICATION |
+| 10 | pin → is_pinned Conversion Rule | PENDING VERIFICATION (10.9.9) | pin=NULL (522); ค่า 0/1 ไม่ยืนยัน | Task 10.9.9 Issue D | PENDING VERIFICATION; ห้ามสมมติ | PENDING VERIFICATION |
+| 11 | legacy_category_id / legacy_department_id duplication | PENDING VERIFICATION (10.9.10) | ไม่ยืนยันกับ Table Definition จริง | Task 10.9.10 Section 6 | ตรวจสอบ Table Definition เดิม | PENDING VERIFICATION |
+| 12 | documents.department_id Nullability | CORRECTED (10.9.6) | 7,655 NULL records | department_lookup.txt | Target Schema ต้องรองรับ NULL | CORRECTED |
+| 13 | Date Conversion Timezone | BLOCKED (10.9.10) | Timezone ของ Legacy ยังไม่ยืนยัน | Task 10.9.5 Section 3 | รอ Timezone Verification ก่อน Convert | BLOCKED |
+| 14 | document_approvals Cardinality | UNKNOWN | One-to-one หรือ One-to-many | Task 10.9.5 Section 2 | รอ Business Decision | PENDING BUSINESS DECISION |
+| 15 | ON DELETE Rules ทั้งหมด | UNKNOWN | ไม่มี Business Approval | Task 10.9.5 Section 2 | รอ Business Approval | PENDING BUSINESS APPROVAL |
+| 16 | uk_users_email UNIQUE | UNKNOWN | ไม่มีหลักฐาน email ต้องไม่ซ้ำ | Task 10.9.8 Section 6 | PENDING SCHEMA APPROVAL | PENDING SCHEMA APPROVAL |
+| 17 | File Storage Base Path | UNKNOWN | Base Path ของ File Server ยังไม่ยืนยัน | Task 10.9.5 Section 10 | รอผู้ใช้ยืนยัน | UNKNOWN |
+| 18 | Master Data Preservation (id=48) | UNKNOWN | Department ID 48 ไม่มี Document reference | department_lookup.txt | เก็บไว้ใน Master Data รออนุมัติ | PENDING BUSINESS DECISION |
+
+กลุ่มสถานะ:
+- CORRECTED: รายการ 12 (1 รายการ)
+- PENDING VERIFICATION: รายการ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 (11 รายการ)
+- PENDING BUSINESS DECISION: รายการ 14, 18 (2 รายการ)
+- PENDING BUSINESS APPROVAL: รายการ 15 (1 รายการ)
+- PENDING SCHEMA APPROVAL: รายการ 16 (1 รายการ)
+- UNKNOWN: รายการ 17 (1 รายการ)
+- BLOCKED: รายการ 13 (1 รายการ)
+
+สรุป: มี Defect ทั้งหมด 18 รายการ; แก้ไขแล้ว 1 รายการ; ยังเหลือ 17 รายการที่ต้องดำเนินการต่อ
+
+================================================================================
+11. FORMAL APPROVAL READINESS ASSESSMENT
+================================================================================
+
+| # | ประเด็น | พร้อมสำหรับ Formal Approval Review หรือไม่ | เหตุผล |
+|---|---------|------------------------------------------|--------|
+| 1 | Legacy ID Mapping ถูกต้องทุก Section หรือไม่ | ไม่ | Section 3 และ Section 7 ยังขัดแย้ง (id → documents.id vs id → documents.legacy_id) |
+| 2 | Index Inventory ไม่มีรายการซ้ำจริงหรือไม่ | ไม่ | idx_document_approvals/document_id ยังซ้ำใน OPTIONAL และ CONDITIONAL |
+| 3 | ER Diagram ไม่สรุป Relationship เกินหลักฐานหรือไม่ | ไม่ | departments → documents อ้าง "ยืนยันแล้ว" แต่เป็นแค่ Legacy Logical Evidence |
+| 4 | Legacy 29 Source Data Types มีหลักฐานครบหรือไม่ | ไม่ | SQL Server Source Data Type = UNKNOWN สำหรับทุก Field (ไม่มี Table Definition) |
+| 5 | Nullability แยกครบทั้ง 3 ชั้นหรือไม่ | ไม่ | 10.9.10 ไม่แยก Snapshot / Legacy SQL / Target อย่างชัดเจน |
+| 6 | Date Target Types มีหลักฐานเพียงพอหรือยัง | ไม่ | Date Fields = UNDECIDED; Timezone = UNKNOWN; Conversion = BLOCKED |
+| 7 | FK Inventory สอดคล้องกับ ER Diagram หรือไม่ | ใช่ | ทั้งสองใช้สถานะ PENDING VERIFICATION / PENDING SCHEMA APPROVAL เหมือนกัน |
+| 8 | Target Column Existence ยังมี UNKNOWN หรือไม่ | ใช่ | legacy_category_id / legacy_department_id / legacy_created_by / legacy_updated_by = UNKNOWN |
+| 9 | Schema Design พร้อมเข้าสู่ Formal Approval Review หรือไม่ | ไม่ | ยังมีเงื่อนไขที่ไม่ผ่านการตรวจสอบ (รายการ 1-6 ข้างต้น) |
+
+หากยังไม่พร้อม ให้ระบุ:
+- Remaining Defects: รายการ 1-11 ใน Final Defect List (ยกเว้นรายการ 12 ที่ CORRECTED แล้ว)
+- Evidence Required: Table Definition สำหรับ Legacy 29 Fields, Timezone Verification, Business Decision สำหรับ document_approvals Cardinality และ ON DELETE Rules
+- Required Business Decisions: document_approvals Cardinality, ON DELETE Rules, Master Data Preservation (id=48), uk_users_email UNIQUE
+- Required Schema Decisions: uk_users_email UNIQUE, Target Column legacy_* existence, Date Target Data Type
+- Blocked Items: Date Conversion (Timezone)
+
+ข้อสรุป: Schema Design **ยังไม่พร้อม** สำหรับ Formal Approval Review
+ยังต้องแก้ไขรายงานอีกครั้งก่อนเข้าสู่การอนุมัติจากผู้ใช้
+
+================================================================================
+12. MIGRATION SEQUENCE AND APPROVAL GATES
+================================================================================
+
+| ลำดับ | ขั้นตอน | สถานะ |
+|-------|---------|--------|
+| 1 | Finalize Data Mapping | PENDING VERIFICATION |
+| 2 | Finalize Default Rules | PENDING SCHEMA APPROVAL |
+| 3 | Verify FK Nullability | PENDING VERIFICATION |
+| 4 | Resolve Required Business Decisions | PENDING BUSINESS DECISION |
+| 5 | Resolve Date Conversion Timezone | PENDING VERIFICATION |
+| 6 | Review Schema Design | PENDING |
+| 7 | Review Constraints and Index Plan | PENDING |
+| 8 | Review Migration Plan | PENDING |
+| 9 | User Schema Approval (Gate 3) | PENDING |
+| 10 | Wait for Direct User Authorization | PENDING |
+| 11 | Create PostgreSQL Schema | ห้ามดำเนินการใน Task 10.9.11 |
+| 12 | Verify Schema | ห้ามดำเนินการใน Task 10.9.11 |
+| 13 | Prepare Seed Data | ห้ามดำเนินการใน Task 10.9.11 |
+| 14 | Verify Seed Data | ห้ามดำเนินการใน Task 10.9.11 |
+| 15 | Obtain Separate Direct Authorization for Legacy Import | ห้ามดำเนินการใน Task 10.9.11 |
+| 16 | Import Legacy Data | ห้ามดำเนินการใน Task 10.9.11 |
+| 17 | Validate Imported Data | ห้ามดำเนินการใน Task 10.9.11 |
+| 18 | Implement Backend API | ห้ามดำเนินการใน Task 10.9.11 |
+| 19 | Integrate Frontend | ห้ามดำเนินการใน Task 10.9.11 |
+| 20 | Test and Prepare Demo | ห้ามดำเนินการใน Task 10.9.11 |
+
+ข้อกำหนด:
+- Task 10.9.11 ห้ามดำเนินการตั้งแต่ข้อ 11 เป็นต้นไป ✅
+- Schema Approval ไม่ใช่ Import Authorization ✅
+- ห้ามสร้าง Database หรือ Schema ✅
+- ห้าม Execute SQL ✅
+- ห้าม Import ข้อมูล ✅
+- ต้องรอคำสั่งโดยตรงจากผู้ใช้ก่อนทำงานที่เปลี่ยนแปลงระบบจริง ✅
+
+Status: PENDING (ยังไม่ถึงขั้นตอนสร้าง Schema)
+
+================================================================================
+13. STRICT SAFETY CONFIRMATION
+================================================================================
+
+READ-ONLY ONLY — ตามที่ Task 10.9.11 Section 0 กำหนด
+
+ห้าม:
+[x] สร้าง PostgreSQL Database หรือ Schema — ไม่ได้สร้าง
+[x] Execute SQL ทุกชนิด — ไม่ได้ Execute
+[x] เชื่อมต่อ Legacy SQL Server — ไม่ได้เชื่อมต่อ
+[x] Export หรือ Import ข้อมูล — ไม่ได้ Export/Import
+[x] เข้าถึง Legacy File Server — ไม่ได้เข้าถึง
+[x] แก้ไข Legacy Data — ไม่ได้แก้ไข
+[x] แก้ไข Source Code, Frontend หรือ Backend — ไม่ได้แก้ไข
+[x] แก้ไข Configuration — ไม่ได้แก้ไข
+[x] เปิดหรืออ่าน .env — ไม่ได้เปิด
+[x] แสดง Password, Token, Secret หรือ Credential — ไม่ได้แสดง
+[x] Start / Restart Service — ไม่ได้เริ่มหรือรีสตาร์ท
+[x] ติดตั้ง Package — ไม่ได้ติดตั้ง
+[x] สร้าง Helper Script (.py, .js, .ps1) — ไม่ได้สร้าง
+[x] สร้างไฟล์ชั่วคราว — ไม่ได้สร้าง
+[x] แก้ไขรายงานเก่า — ไม่ได้แก้ไข
+[x] Append Report/report.txt — ไม่ได้ Append
+[x] ทำ Storage Capacity Assessment ซ้ำ — ไม่ได้สร้าง (ผู้ใช้ยืนยันแล้วว่าพื้นที่เพียงพอ)
+
+13.1 Report File Safety:
+[x] ตรวจสอบว่ามี Report/10.9.11* อยู่แล้วหรือไม่ — ตรวจสอบแล้ว (ไม่มีไฟล์อยู่ก่อน)
+[x] สร้างรายงานใหม่เพียงไฟล์เดียว — สร้างแล้ว
+[x] ห้ามแก้ไข Report/report.txt — ไม่ได้แก้ไข
+[x] ห้ามแก้ไขรายงานย้อนหลัง — ไม่ได้แก้ไข
+
+สถานะสุดท้ายของรายงานนี้:
+- งานนี้เป็น Read-only Targeted Design Correction: ✅
+- ไม่ได้สร้าง Database หรือ Schema: ✅
+- ไม่ได้ Execute SQL: ✅
+- ไม่ได้ Import ข้อมูล: ✅
+- ไม่ได้แก้ไข Source Code หรือ Frontend: ✅
+- ไม่ได้เชื่อมต่อ Legacy SQL Server หรือ File Server: ✅
+- ไม่ได้เปิด .env: ✅
+- ยังไม่ได้รับอนุมัติ Schema จากผู้ใช้: ✅
+- ประเด็นที่ยัง UNKNOWN/PENDING แสดงอย่างชัดเจน: ✅
+
+สถานะที่อนุญาต: CORRECTED / VERIFIED / PROPOSED / PENDING VERIFICATION / PENDING BUSINESS DECISION / PENDING SCHEMA APPROVAL / UNKNOWN / BLOCKED / NOT IN SCOPE / NOT READY FOR APPROVAL
+
+ห้ามใช้ APPROVED หรือ PASS หากยังไม่ได้รับการอนุมัติจากผู้ใช้
+
+ผลลัพธ์ยังเป็น Proposed Schema Design เท่านั้น ไม่ใช่การอนุมัติ Schema
+
+================================================================================
+สิ้นสุดรายงาน Task 10.9.11 — PostgreSQL Schema Final Evidence and Mapping Correction
+================================================================================

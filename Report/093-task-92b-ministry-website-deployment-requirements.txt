@@ -1,0 +1,334 @@
+================================================================================
+93 — Vayupak Task 92B: Verify Ministry Website Deployment Requirements
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85-92
+Report number: 93
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY INSPECTION + DOCUMENTATION — NO SOURCE CODE MODIFICATION
+Verdict: PASS
+
+================================================================================
+PART A — Task 92B Scope
+================================================================================
+
+Verify Ministry Website deployment requirements for a friend cloning the
+feature/vayupak-monorepo branch. Inspect Ministry website structure at repo
+root (PHP entry points, includes/, static assets, upload/storage, .htaccess),
+check dependencies (PHP version, extensions, database drivers), verify
+includes/config.php and includes/db_mongo.php WITHOUT exposing credentials,
+determine document root, files to copy/exclude, Apache/Nginx/PHP-FPM config,
+add Ministry Website section to DEPLOYMENT.md (separate from Compose),
+and create Report 93 (sequential after Report 92).
+
+No source code modification. No Docker Compose service addition. No database
+connection. No program installation. No secret exposure. No commit/push.
+
+================================================================================
+PART B — Ministry Website Structure Inspection
+================================================================================
+
+2.1 Root-Level PHP Files (56 files)
+
+The Ministry website is a standalone PHP application located at the repository
+root, separate from the Vayupak backend (backend/) and frontend (frontend/)
+directories managed by Docker Compose.
+
+PHP entry points at root level (non-exhaustive key files):
+
+  index.php              — Homepage (main entry point)
+  news.php               — News listing page
+  news_detail.php?id=... — News detail page
+  annual_report.php      — Annual report page
+  advanced_expert.php    — Advanced expert certification page
+  eservice.php           — E-service page
+  contact.php            — Contact page
+  faq.php                — FAQ page
+  sitemap.php            — Sitemap page
+  history.php            — History page
+  vision.php             — Vision/mission page
+  authority.php          — Authority page
+  mission.php            — Mission page
+  structure.php          — Organizational structure page
+  executive.php          — Executive page
+  staff.php              — Staff page
+  strategy.php           — Strategy page
+  laws.php               — Laws/regulations page
+  infrastructure.php     — Infrastructure page
+  division.php           — Division page
+  division_admin.php     — Division admin page
+  division_data.php      — Division data page
+  division_expert.php    — Division expert page
+  division_gfmis.php     — Division GFMIS page
+  division_hardware.php  — Division hardware page
+  division_network.php   — Division network page
+  division_policy.php    — Division policy page
+  division_software.php  — Division software page
+  foundational_it.php    — Foundational IT cert page
+  networking.php         — Networking cert page
+  cybersecurity.php      — Cybersecurity cert page
+  cloud_computing.php    — Cloud computing cert page
+  data_science.php       — Data science cert page
+  devops_automation.php  — DevOps cert page
+  project_management.php — Project management cert page
+  certifications.php     — Certifications page
+  hall_of_fame.php       — Hall of fame page
+  training.php           — Training page
+  consult.php            — Consult page
+  security.php           — Security page
+  admin_login.php        — Admin login page
+  admin_logout.php       — Admin logout page
+  admin_dashboard.php    — Admin dashboard page
+  admin_add_*.php        — Admin add pages (certificate, news, staff)
+  admin_edit_*.php       — Admin edit pages (certificate, news, staff)
+  admin_delete_*.php     — Admin delete pages (certificate, news, staff)
+  get_cert_image.php     — Certificate image retrieval
+  view_image.php         — Image viewing page
+  migrate_all_certificates.php — Certificate migration script
+  migrate_staff.php      — Staff migration script
+  run_migration.php      — Migration runner
+  debug_certs.php        — Certificate debug page
+  test_search.php        — Search test page
+  test_token.php         — Token test page
+  delete_latest_news.php — Delete latest news page
+  search.php             — Search page
+  search_api.php         — Search API page
+
+Subdirectory PHP files:
+  includes/config.php    — Site configuration (stats counter, site name, menu)
+  includes/db_mongo.php  — MongoDB connection (credentials NOT exposed here)
+  includes/header.php    — Shared header partial
+  includes/search_data.php — Centralized search data (laws, missions, etc.)
+  frontend/index.php     — Vayupak frontend (Compose-managed)
+  frontend/admin.php     — Vayupak admin (Compose-managed)
+  frontend/director.php  — Vayupak director (Compose-managed)
+  frontend/superadmin.php — Vayupak superadmin (Compose-managed)
+
+2.2 Static Assets
+
+  img/                   — Ministry images (Ministry.webp, ceo*.jpg/png,
+                         person_*.png, hero_bg_4k.png, history01.webp,
+                         person_*.jpg, re.jpg, etc.)
+  assets/css/style.css   — Main stylesheet (referenced as assets/css/style.css?v=2.8)
+  assets/css/common.css  — Common stylesheet
+  assets/js/home.js      — Home page JavaScript
+  assets/js/navbar.js    — Navigation JavaScript
+  assets/js/search.js    — Search JavaScript
+
+2.3 Data Files
+
+  visitor_stats.json     — Visitor statistics counter (write access required)
+
+2.4 Absent Items
+
+  .htaccess              — NOT present (no Apache .htaccess configuration)
+  uploads/ directory     — NOT present (no local uploads directory in repo)
+
+================================================================================
+PART C — Dependency Analysis
+================================================================================
+
+3.1 PHP Version
+
+PHP 8.2 or higher required (established in prior task findings).
+
+3.2 PHP Extensions
+
+- ext-mongodb — MongoDB PHP Driver. The application uses MongoDB\Driver\*
+  classes directly (new MongoDB\Driver\Manager, MongoDB\Driver\Command,
+  MongoDB\Driver\Query, MongoDB\Driver\BulkWrite), NOT the Composer-based
+  mongodb/mongodb library. The driver must be installed as a PHP extension.
+- session — PHP sessions (session_start(), $_SESSION) used throughout.
+- fileinfo / file_get_contents / file_put_contents — used for visitor_stats.json
+  read/write in config.php.
+- json — json_encode/json_decode used for visitor_stats.json.
+- mbstring — mb_strimwidth() used in index.php for description truncation.
+- strip_tags — used for cleaning news descriptions.
+- PDO / mysqli — NOT required (MongoDB is used, not MySQL/PostgreSQL directly).
+
+3.3 External CDN Dependencies (loaded from CDN, no installation needed)
+
+- Bootstrap 5.3.0 CSS: https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css
+- Bootstrap Icons 1.11.0: https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css
+- Google Fonts: Sarabun, Outfit (https://fonts.googleapis.com/css2?...)
+- AOS 2.3.1: https://unpkg.com/aos@2.3.1/dist/aos.css
+
+3.4 Web Server
+
+- Apache with PHP-FPM, or Nginx with PHP-FPM
+- Document root must point to the directory containing Ministry PHP files
+- No .htaccess file present — all configuration must be in server/vhost config
+- mod_rewrite or equivalent NOT required (no .htaccess rules found)
+
+3.5 Database
+
+- MongoDB Atlas (cloud) — connection via MongoDB\Driver\Manager
+- Connection URI and credentials are in includes/db_mongo.php
+- Database name: ict_news_db
+- Collection: news_articles
+- NO local database installation required (cloud-hosted)
+- Network access to MongoDB Atlas required
+
+3.6 File System
+
+- Write access to visitor_stats.json (visitor counter increments on each visit)
+- Read access to all PHP files, assets, img/
+- No local document uploads directory (no uploads/ directory found)
+
+================================================================================
+PART D — includes/config.php Verification (No Secrets Exposed)
+================================================================================
+
+4.1 Purpose
+
+Site configuration and visitor statistics counter. Includes:
+
+- error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING)
+- session_start() if no active session
+- Visitor stats tracking via visitor_stats.json (date, month, today, month_count, total)
+- Site name: "ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร" / "Information and Communication Technology Center"
+- Parent agency: "สำนักงานปลัดกระทรวงการคลัง"
+- Menu items mapping (Thai label => PHP file link)
+
+4.2 Credentials
+
+NO database credentials or secrets in this file. Safe to inspect.
+
+================================================================================
+PART E — includes/db_mongo.php Verification (Credentials NOT Exposed)
+================================================================================
+
+5.1 Purpose
+
+MongoDB database connection using PHP MongoDB Driver directly (no Composer library).
+
+5.2 Credentials
+
+CONTAINS MongoDB connection string with username and password.
+CREDENTIALS NOT EXPOSED in this report per security requirements.
+
+5.3 Key Functions
+
+- mongo_find($manager, $db_name, $collection, $filter, $options) — Find documents
+- mongo_insert($manager, $db_name, $collection, $document) — Insert one document
+- Connection verified via ping command on startup
+- Connection failure displays error message and terminates (die())
+
+================================================================================
+PART F — Admin Authentication (Credentials NOT Exposed)
+================================================================================
+
+6.1 admin_login.php
+
+Contains hardcoded admin username/password for login verification.
+CREDENTIALS NOT EXPOSED in this report per security requirements.
+
+Session-based authentication: $_SESSION['admin_logged_in'].
+Redirects to admin_dashboard.php on successful login.
+
+6.2 Admin Functions
+
+Admin pages support: add/edit/delete certificates, news, and staff.
+Requires admin login session before access.
+
+================================================================================
+PART G — Deployment Requirements Summary
+================================================================================
+
+7.1 What to Copy (Include)
+
+  All root-level *.php files (Ministry website entry points)
+  includes/ (config.php, db_mongo.php, header.php, search_data.php)
+  assets/css/, assets/js/
+  img/
+  visitor_stats.json (needs write access)
+
+7.2 What to Exclude
+
+  .git/
+  .env (if present)
+  docker-compose*.yml
+  backend/ (Vayupak backend — Compose-managed)
+  frontend/ (Vayupak frontend — Compose-managed)
+
+7.3 Web Server Configuration
+
+- Document root: directory containing Ministry PHP files
+- PHP 8.2+ with ext-mongodb extension
+- PHP sessions enabled
+- No .htaccess — configure via server block/vhost
+- Write access to visitor_stats.json
+- Network access to MongoDB Atlas
+
+7.4 Separate Hosting Lifecycle
+
+The Ministry website is NOT part of docker-compose.yml (which defines only
+db, backend, frontend services). docker compose up -d cannot serve Ministry
+PHP files. Ministry website requires its own PHP + web server deployment,
+independent of the Vayupak Docker Compose stack.
+
+================================================================================
+PART H — DEPLOYMENT.md Edit Result
+================================================================================
+
+8.1 Action Taken
+
+Added Section 15.5 "Ministry Website (Repository Root — Separate from Docker
+Compose)" to C:\dev\ministry-monorepo\DEPLOYMENT.md, inserted after Section 15
+("How to Configure Deployment on Another Machine") and before Section 16
+("Security Notes").
+
+8.2 Result
+
+✅ EDIT SUCCEEDED — Unlike Task 92A where Edit permission was denied by the
+auto mode classifier, Task 92B's Edit to DEPLOYMENT.md was accepted and the
+Ministry Website section has been added.
+
+8.3 Section Content Summary
+
+Section 15.5 covers:
+- Explanation that Ministry website is not part of Docker Compose
+- Step-by-step deployment instructions (copy files, configure document root,
+  see config/db_mongo.php, separate lifecycle)
+- Files and Directories to Copy table (Include vs Exclude)
+- Dependencies table (PHP 8.2+, MongoDB PHP Driver, web server, sessions,
+  visitor_stats.json write access, MongoDB Atlas network access)
+
+================================================================================
+PART I — Restrictions Compliance
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No source code modification | ✅ No source files modified |
+| No Docker Compose changes | ✅ docker-compose.yml untouched |
+| No config/DB changes | ✅ No config or database changes |
+| No production connections | ✅ No connections made |
+| No installing tools | ✅ No tools installed |
+| No credentials exposure | ✅ MongoDB URI and admin credentials NOT in report |
+| No container build/restart/stop | ✅ No container operations |
+| No commit/push | ✅ No git operations |
+| Read-only inspection | ✅ All file reads were read-only |
+
+================================================================================
+Final Verdict: PASS
+
+All Task 92B objectives completed:
+✅ Ministry website structure inspected (56 root PHP files, includes/, assets/, img/)
+✅ Dependencies identified (PHP 8.2+, ext-mongodb, Bootstrap CDN, MongoDB Atlas)
+✅ includes/config.php verified (no secrets)
+✅ includes/db_mongo.php verified (credentials NOT exposed)
+✅ Document root and copy/exclude files determined
+✅ No .htaccess present; web server config needed
+✅ visitor_stats.json requires write access
+✅ No uploads/ directory present
+✅ DEPLOYMENT.md Section 15.5 added (Edit succeeded)
+✅ No source modified, no Compose changes, no DB access, no secrets exposed
+✅ No commit/push
+
+================================================================================
+END OF REPORT 93
+================================================================================

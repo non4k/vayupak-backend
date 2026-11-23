@@ -1,0 +1,245 @@
+================================================================================
+83 — Vayupak Task 83: Static Deployment Validation and Final Diff Review
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 83 — Static Deployment Validation and Final Diff Review
+Report number: 83 (follow-up to Reports 82, 82A, 82B)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY VALIDATION (no file modifications, no container startup)
+Report directory: C:\dev\vayupak-backend\Report
+
+================================================================================
+1. Environment Verification
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| Current directory | shell | PASS | C:\dev\ministry-monorepo |
+| Current branch | git branch --show-current | PASS | feature/vayumonorepo |
+| Docker CLI version | docker --version | BLOCKED | `docker: command not found` (Docker CLI not installed) |
+| Docker Compose version | docker compose version | BLOCKED | `docker compose: command not found` |
+| Docker Desktop CLI usable | N/A | BLOCKED | Docker CLI not available |
+
+Docker CLI and Docker Compose are not installed in this environment. Docker Compose
+static validation (`config --quiet`) cannot be performed. All validation below is
+based on manual static file inspection.
+
+================================================================================
+2. Git Branch and Working Tree
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| Branch | git branch --show-current | PASS | feature/vayupak-monorepo |
+| Git status | git status --short | PASS | See section 11 |
+| Working tree clean | git status --short | PASS | Only pre-existing .gitignore modification + new untracked deployment files |
+| No branch change | N/A | PASS | Branch unchanged |
+| No working tree reset/clean | N/A | PASS | No destructive git operations performed |
+
+================================================================================
+3. Normal Compose Validation (docker-compose.yml)
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| YAML syntax | docker compose -f docker-compose.yml config --quiet | BLOCKED | Docker CLI not installed |
+| Compose schema | docker compose config --quiet | BLOCKED | Docker CLI not installed |
+| Environment variable interpolation | docker compose config --quiet | BLOCKED | Docker CLI not installed |
+| Service definitions | Manual file inspection | PASS | db, backend, frontend services defined |
+| Volume definitions | Manual file inspection | PASS | vayupak_db_data named volume defined |
+| Network definitions | Manual file inspection | PASS | vayupak-dev bridge network defined |
+| Dependency definitions | Manual file inspection | PASS | depends_on with service_healthy conditions |
+
+NOTE: Docker Compose `config --quiet` could not be executed because Docker CLI is
+not installed. All results above marked "Manual file inspection" are based on
+direct reading of docker-compose.yml and are NOT a substitute for Compose schema
+validation.
+
+================================================================================
+4. Import Compose Validation (docker-compose.yml + docker-compose.import.yml)
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| YAML + Compose override | docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet | BLOCKED | Docker CLI not installed |
+| Snapshot mount added to Backend | Manual file inspection | PASS | docker-compose.import.yml adds ${SNAPSHOT_HOST_PATH}:/app/snapshot:ro |
+| Snapshot mount read-only | Manual file inspection | PASS | Mount uses :ro suffix |
+| SNAPSHOT_ROOT correctly set | Manual file inspection | PASS | docker-compose.yml backend env: SNAPSHOT_ROOT=/app/snapshot |
+| SNAPSHOT_HOST_PATH required only for Import | Manual file inspection | PASS | docker-compose.import.yml uses ${SNAPSHOT_HOST_PATH:?...} required-variable check |
+| Normal deployment does not require Snapshot | Manual file inspection | PASS | docker-compose.yml alone does not mount /app/snapshot |
+
+================================================================================
+5. Database Configuration Review
+================================================================================
+
+| Check | File:Line | Result | Evidence |
+|-------|-----------|--------|----------|
+| Image uses PostgreSQL 18 | docker-compose.yml:18 | PASS | image: postgres:18-alpine |
+| Named volume mount at /var/lib/postgresql | docker-compose.yml:25 | PASS | vayupak_db_data:/var/lib/postgresql |
+| No host port publishing for PostgreSQL | docker-compose.yml | PASS | No ports: defined for db service |
+| Database volume uses Named Volume | docker-compose.yml:25,105-108 | PASS | vayupak_db_data named volume |
+| Healthcheck present | docker-compose.yml:24-29 | PASS | pg_isready -U vayupak_app -d vayupak_db |
+| Backend waits for Database Health | docker-compose.yml:53-55 | PASS | depends_on db: condition: service_healthy |
+| PGDATA documentation correct | DEPLOYMENT.md:199-202 | PASS | default PGDATA is /var/lib/postgresql/18/docker; Docker VOLUME declares /var/lib/postgresql; no custom PGDATA override needed |
+
+================================================================================
+6. Backend Configuration Review
+================================================================================
+
+| Check | File:Line | Result | Evidence |
+|-------|-----------|--------|----------|
+| Uses Node.js 24 per Dockerfile | backend/Dockerfile | PASS | FROM node:24-alpine |
+| Container bind address supports Docker network | docker-compose.yml:44 | PASS | HOST=0.0.0.0 (container interface only) |
+| Internal port consistent | docker-compose.yml:43,73-74 | PASS | PORT=3000, ports: 127.0.0.1:3000:3000 |
+| Database target uses Docker mode | docker-compose.yml:53 | PASS | DB_TARGET_MODE=docker |
+| Database target is db:5432 | docker-compose.yml:45-46 | PASS | DB_HOST=db, DB_PORT=5432 |
+| STORAGE_ROOT is /app/storage | docker-compose.yml:50 | PASS | STORAGE_ROOT=/app/storage |
+| Storage mount is read-only | docker-compose.yml:55 | PASS | ${STORAGE_HOST_PATH}:/app/storage:ro |
+| SNAPSHOT_ROOT is /app/snapshot | docker-compose.yml:51 | PASS | SNAPSHOT_ROOT=/app/snapshot |
+| Migration failure prevents startup | backend/server.js:23-35 | PASS | applyMigration().catch → process.exit(1); server only listens after migration |
+| Backend startup does NOT call Snapshot Import | backend/server.js | PASS | server.js only runs migration and starts listening; import-snapshot.js is not referenced |
+
+================================================================================
+7. Frontend and Reverse Proxy Review
+================================================================================
+
+| Check | File:Line | Result | Evidence |
+|-------|-----------|--------|----------|
+| Uses PHP Apache per Dockerfile | frontend/Dockerfile | PASS | FROM php:8.2-apache |
+| Reverse Proxy /api to Backend Service | frontend/docker/apache-vhost.conf:7-8 | PASS | ProxyPass /api http://backend:3000/api; ProxyPassReverse /api http://backend:3000/api |
+| API URL is same-origin /api | frontend/assets/js/app.js:5 | PASS | const API_BASE_URL = '/api' |
+| Host port and container port consistent | docker-compose.yml:91-92 | PASS | ports: "127.0.0.1:8080:80" (host:8080, container:80) |
+
+================================================================================
+8. Storage and Snapshot Isolation Review
+================================================================================
+
+| Check | File:Line | Result | Evidence |
+|-------|-----------|--------|----------|
+| Storage not COPY'd into image | frontend/Dockerfile, backend/Dockerfile | PASS | No COPY of storage/ in either Dockerfile |
+| Storage mounted read-only | docker-compose.yml:55 | PASS | :ro suffix on storage bind mount |
+| Snapshot not COPY'd into image | docker-compose.import.yml, backend/Dockerfile | PASS | Snapshot only mounted via import override; not in build context |
+| Snapshot mounted read-only | docker-compose.import.yml:18 | PASS | :ro suffix on snapshot bind mount |
+| Storage excluded from Git | .gitignore:82-84 | PASS | /storage/, /backend/storage/, /frontend/storage/ |
+| Snapshot excluded from Git | .gitignore:87-90 | PASS | /snapshot/, /export/, /backend/snapshot/, /backend/export/ |
+| Credentials excluded from Git | .gitignore:74-79 | PASS | /secrets/, /credential/, scoped to backend/frontend |
+
+================================================================================
+9. Dockerfile and .dockerignore Review
+================================================================================
+
+| File | Check | Result | Evidence |
+|------|-------|--------|----------|
+| backend/Dockerfile | Node.js 24 Alpine | PASS | FROM node:24-alpine |
+| backend/Dockerfile | Production deps only | PASS | npm ci --only=production |
+| backend/Dockerfile | Non-root user | PASS | USER node |
+| backend/Dockerfile | Exposes port 3000 | PASS | EXPOSE 3000 |
+| backend/Dockerfile | Starts via npm start | PASS | CMD ["npm", "start"] |
+| backend/.dockerignore | Excludes .env, node_modules, storage, Report, tests | PASS | 11 patterns listed |
+| frontend/Dockerfile | PHP 8.2 Apache | PASS | FROM php:8.2-apache |
+| frontend/Dockerfile | Enables proxy modules | PASS | a2enmod proxy proxy_http |
+| frontend/Dockerfile | Installs curl for healthcheck | PASS | apt-get install curl |
+| frontend/Dockerfile | Copies Apache vhost config | PASS | COPY apache-vhost.conf |
+| frontend/Dockerfile | Copies frontend files | PASS | COPY frontend/ /var/www/html/ |
+| frontend/Dockerfile | Exposes port 80 | PASS | EXPOSE 80 |
+
+================================================================================
+10. Documentation Consistency
+================================================================================
+
+| Document | Check | Result | Evidence |
+|----------|-------|--------|----------|
+| DEPLOYMENT.md | PostgreSQL volume mount at /var/lib/postgresql | PASS | Section 12 |
+| DEPLOYMENT.md | PGDATA documentation corrected | PASS | Section 12: default PGDATA is /var/lib/postgresql/18/docker |
+| DEPLOYMENT.md | Docker VOLUME declares /var/lib/postgresql | PASS | Section 12 |
+| DEPLOYMENT.md | Import command uses run --rm | PASS | Sections 10 and 15 |
+| DEPLOYMENT.md | Dependency note for run --rm | PASS | Section 10 |
+| DEPLOYMENT.md | SNAPSHOT_HOST_PATH documented | PASS | Section 3 and Section 15 |
+| DEPLOYMENT.md | Normal vs Import startup distinguished | PASS | Sections 7 and 10 separate |
+| docker-compose.import.yml | Usage comment uses run --rm | PASS | Line 9 |
+| .env.example | SNAPSHOT_HOST_PATH placeholder | PASS | New section added |
+| .env.example | No real secrets | PASS | Placeholders only |
+
+================================================================================
+11. Git Diff and Secret Review
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| git diff --stat | git | PASS | .gitignore: 37 insertions (pre-existing Task 78/80) |
+| git diff --check | git | PASS | No whitespace errors (empty output) |
+| git diff | git | PASS | Only .gitignore changes (37 lines added) |
+| Untracked files | git status --short | PASS | .env.example, DEPLOYMENT.md, backend/, docker-compose.import.yml, docker-compose.yml, frontend/ |
+| .env in commit candidates | N/A | PASS | No .env file present; only .env.example (placeholders) |
+| Credential files | N/A | PASS | No credential files present |
+| Storage payload | N/A | PASS | Not present in monorepo |
+| Report files | N/A | PASS | Report/ directory is in vayupak-backend, not monorepo |
+| MEMORY.md | N/A | PASS | MEMORY.md is in vayupak-backend, not monorepo |
+| Logs/temp files | N/A | PASS | None present |
+| Database dumps | N/A | PASS | None present |
+| Large files | git status | PASS | No large files detected |
+| .gitignore over-broad extension rules | Manual inspection | PASS | Task 80 removed *.pdf, *.doc, *.docx, *.xls, *.xlsx, *.zip global rules; only scoped directory rules remain |
+| Secret scan | grep for passwords/secrets | PASS | No hardcoded credentials in any new/modified file |
+
+Secret scan detail:
+- .env.example: contains `DB_PASSWORD=change-me` (placeholder only)
+- docker-compose.yml: contains `${DB_PASSWORD:?...}` variable references only
+- DEPLOYMENT.md: documentation text only, no actual secrets
+- docker-compose.import.yml: contains `${SNAPSHOT_HOST_PATH:?...}` variable reference only
+
+================================================================================
+12. Issues Found
+================================================================================
+
+| # | Issue | Severity | Location | Recommendation |
+|---|-------|----------|----------|----------------|
+| 1 | Docker CLI and Docker Compose not installed | BLOCKED | Environment | Install Docker Engine and Docker Compose v2 on the validation host before running `docker compose config --quiet`. This does not affect file correctness but prevents Compose schema validation. |
+
+No configuration errors, secret leaks, or consistency issues were found in any file.
+
+================================================================================
+13. Items Not Tested
+================================================================================
+
+| Item | Reason |
+|------|--------|
+| docker compose -f docker-compose.yml config --quiet | Docker CLI not installed |
+| docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet | Docker CLI not installed |
+| Docker image build (docker compose build) | Docker CLI not installed; also prohibited by read-only restriction |
+| Container startup and health checks | Prohibited by read-only restriction |
+| Cross-machine portability | No alternative host available |
+| Storage mount with actual payload | Storage not accessed (read-only restriction) |
+| Snapshot import with actual JSONL files | Import not run (read-only restriction) |
+| Database migration execution | Not run (read-only restriction) |
+| Runtime integration testing | Not performed (read-only restriction) |
+
+================================================================================
+14. Final Verdict
+================================================================================
+
+VERDICT: PASS WITH ISSUES
+
+All static file inspections PASS:
+- Database configuration: correct image, volume mount, no host port, healthcheck, dependency ordering
+- Backend configuration: Node.js 24, correct bind address, Docker DB mode, read-only storage, SNAPSHOT_ROOT set, migration fail-fast
+- Frontend configuration: PHP/Apache, /api reverse proxy, same-origin API URL, consistent ports
+- Storage and Snapshot isolation: read-only mounts, excluded from Git and Docker images
+- Dockerfiles and .dockerignore: correct base images, non-root user, proper exclusions
+- Documentation consistency: PGDATA corrected, run --rm import command, SNAPSHOT_HOST_PATH documented
+- Git diff and secrets: no secrets, no files that should not be committed, .gitignore scoped correctly
+
+Issue:
+- Docker CLI not installed → `docker compose config --quiet` cannot be executed → Compose schema validation NOT TESTED
+
+This does not block commit consideration for file content correctness, but Docker Compose schema validation must be performed on a host with Docker installed before actual deployment.
+
+The pipe condition "การผ่าน Task 83 ไม่ได้หมายความว่า Docker Image Build, Container Startup, Database Migration, Snapshot Import หรือ Runtime Integration ผ่านแล้ว" is acknowledged: this verdict covers static configuration only.
+
+No files were modified during this task. No commit or push was performed. Stopping per Task 83 stop condition.
+
+================================================================================
+END OF REPORT 83
+================================================================================

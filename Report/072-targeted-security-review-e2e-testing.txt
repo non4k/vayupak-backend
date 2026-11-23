@@ -1,0 +1,163 @@
+================================================================================
+72 — Vayupak Task 72: Targeted Download Security Review + E2E Testing
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 72 — Targeted Download Security Review + End-to-End Testing Preparation
+Report number: 72 (next after 71)
+Date: 2026-11-20
+Mode: SECURITY REVIEW + E2E TESTING
+
+================================================================================
+PART A — TARGETED SECURITY REVIEW
+================================================================================
+
+================================================================================
+A.1 — Symlink / Junction Protection
+================================================================================
+
+การตรวจสอบ STORAGE_ROOT และ Directory ระหว่างทาง:
+
+| Path | Reparse Point (Symlink/Junction) | ผล |
+|------|-----------------------------------|-----|
+| C:\dev | False | ปลอดภัย |
+| C:\dev\vayupak-storage | False | ปลอดภัย |
+| C:\dev\vayupak-storage\main | False | ปลอดภัย |
+| C:\dev\vayupak-storage\main\files (STORAGE_ROOT) | False | ปลอดภัย |
+| ไฟล์ภายใน files/ (ตัวอย่าง) | ไม่พบ reparse point | ปลอดภัย |
+
+สรุป: ไม่มี symlink หรือ junction ใน STORAGE_ROOT หรือ directory ระหว่างทาง
+ที่อาจพาออกนอก Canonical Storage ✓
+
+================================================================================
+A.2 — TOCTOU Risk Assessment และการแก้ไข
+================================================================================
+
+ความเสี่ยง TOCTOU (Time-of-Check to Time-of-Use):
+
+ก่อนแก้ไข:
+1. lstatSync(filePath) — ตรวจว่าไม่ใช่ symlink
+2. statSync(filePath) — ตรวจว่าเป็น regular file
+3. createReadStream(filePath) — เปิดไฟล์เพื่อสตรีม
+
+ช่องโหว่: ระหว่างขั้นตอนที่ 2 และ 3 หากไฟล์ถูกแทนที่ด้วย symlink
+ที่ชี้ไปนอก storage createReadStream จะติดตาม symlink และอ่านไฟล์นอก storage
+
+การแก้ไขที่ทำ (document.controller.js):
+- แทนที่ statSync + createReadStream(filePath)
+- ด้วย openSync(filePath, 'r') → fs.fstatSync(fd) → createReadStream(null, { fd, autoClose: true })
+- เมื่อถือ file descriptor แล้ว ถึงแม้ path จะถูกแทนที่หลังจากตรวจสอบ
+  เราจะอ่านจาก file descriptor เดิม ไม่ใช่ path ใหม่
+
+ผล: ลดความเสี่ยง TOCTOU ระหว่างการตรวจ path และการเปิดไฟล์ ✓
+
+================================================================================
+A.3 — Frontend Download Memory Evaluation
+================================================================================
+
+การตรวจสอบ downloadDoc() ใน C:\dev\vayupak-frontend\assets\js\app.js:
+
+วิธีการปัจจุบัน:
+- ใช้ Fetch API เรียก Backend Download API
+- รับ response เป็น Blob ผ่าน res.blob()
+- สร้าง object URL จาก Blob
+- ใช้ anchor click เพื่อtrigger การดาวน์โหลดของเบราว์เซอร์
+- ยกเลิก object URL หลังใช้งานเสร็จ (window.URL.revokeObjectURL)
+
+การใช้หน่วยความจำ:
+- Blob จัดเก็บไฟล์ทั้งหมดในหน่วยความจำของเบราว์เซอร์ชั่วคราว
+- สำหรับไฟล์ขนาดเล็กกว่า 1 MB (PDF ส่วนใหญ่ประมาณ 350–743 KB) ผลกระทบต่อหน่วยความจำน้อยมาก
+- สำหรับไฟล์ขนาดใหญ่ (หลาย MB ขึ้นไป) อากรทำให้เบราว์เซอร์ใช้หน่วยความจำเพิ่มชั่วคราว
+
+ทางเลือก: Browser direct download ผ่าน Download API
+- ใช้ window.location.href หรือ anchor href ชี้ตรงไปที่ API
+- เบราว์เซอร์จะจัดการสตรีมเอง ไม่โหลดไฟล์ทั้งหมดเข้าหน่วยความจำ
+- แต่ข้อเสีย: ไม่สามารถจัดการ error ได้ ไม่มี toast notification
+  ไม่สามารถควบคุมชื่อไฟล์จาก Content-Disposition ได้ง่าย และไม่มี loading state
+
+ข้อสรุป: คงวิธีการเดิม (Fetch + Blob) เนื่องจาก:
+1. ไฟล์ในระบบมีขนาดเล็ก (ส่วนใหญ่ต่ำกว่า 1 MB)
+2. ต้องการ error handling และ toast notification ที่ครบถ้วน
+3. ผลกระทบต่อหน่วยความจำน้อยมากสำหรับขนาดไฟล์ปัจจุบัน
+4. การเปลี่ยนเป็น direct download จะสูญเสียฟีเจอร์ UX ที่สำคัญ
+
+================================================================================
+PART B — END-TO-END TESTING
+================================================================================
+
+ทดสอบตามลำดับที่กำหนดใน Task 72:
+
+| # | รายการทดสอบ | สถานะ | รายละเอียด |
+|---|-------------|--------|------------|
+| 1 | Backend Health | PASS | GET /api/health → HTTP 200, {"success":true,...} |
+| 2 | PostgreSQL Dev port 5433 | PASS | GET /api/health/db → HTTP 200, database connected, user vayupak_app |
+| 3 | GET Categories | PASS | HTTP 200, คืนรายการหมวดหมู่ |
+| 4 | GET Departments | PASS | HTTP 200, คืนรายการหน่วยงาน |
+| 5 | GET Documents | PASS | HTTP 200, คืนรายการเอกสารพร้อม pagination |
+| 6 | Search | PASS | HTTP 200, search ด้วยคำว่า "หลักสูตร" คืนผลลัพธ์ถูกต้อง |
+| 7 | Pagination | PASS | HTTP 200, page=2 คืนข้อมูลหน้าที่ 2 |
+| 8 | Category Filter | PASS | HTTP 200, กรองตามหมวดหมู่ถูกต้อง |
+| 8b | Department Filter | PASS | HTTP 200, กรองตามหน่วยงานถูกต้อง |
+| 8c | Published Filter | PASS | HTTP 200, กรองตามสถานะเผยแพร่ถูกต้อง |
+| 9 | Document Detail | PASS | HTTP 200, คืนรายละเอียดเอกสารฉบับเต็ม |
+| 10 | View Metrics | PASS | POST /api/documents/:id/metrics → HTTP 200, view count เพิ่มขึ้น |
+| 11 | File Download API | PASS | GET /api/documents/:id/download → HTTP 200, สตรีมไฟล์ PDF 743,633 bytes |
+| 12 | Download Metrics | PASS | POST /api/documents/:id/metrics (metric=download) → HTTP 200, download count เพิ่มขึ้น |
+| 13 | Frontend JavaScript Syntax | PASS | node --check app.js ผ่าน ไม่มี syntax error |
+
+สรุปผลทดสอบ: PASS 13, FAIL 0, BLOCKED 0, NOT TESTED 0
+
+================================================================================
+หลักฐานสำคัญ
+================================================================================
+
+1. Backend Health:
+   HTTP/1.1 200 OK — {"success":true,"message":"Vayupak Backend is running","timestamp":"..."}
+
+2. PostgreSQL Health:
+   HTTP/1.1 200 OK — {"success":true,"message":"PostgreSQL connection successful","database":"vayupak_db","user":"vayupak_app","server_time":"..."}
+
+3. Download API:
+   HTTP/1.1 200 OK
+   Content-Type: application/pdf
+   Content-Disposition: attachment; filename*=UTF-8''7miNEUE0TTqnL3aMMXLdveQYDcp9wXF2ewVl6SQb.pdf
+   Content-Length: 743633
+
+4. Download Metrics (ก่อน/หลัง):
+   Doc 16243: downloads 0 → 1 หลังจากดาวน์โหลดสำเร็จ
+
+5. TOCTOU Fix:
+   document.controller.js — ใช้ fs.openSync + fs.fstatSync + fs.createReadStream(null, { fd, autoClose: true })
+
+================================================================================
+ปัญหาที่เหลือ
+================================================================================
+
+1. ไม่มีเอกสารประเภท DOC, DOCX, XLS, ZIP, JPEG ในฐานข้อมูลสำหรับทดสอบการดาวน์โหลดจริง (มีเฉพาะ PDF)
+2. ไม่มีเอกสารประเภท link (doc_type = 'link') ในฐานข้อมูลสำหรับทดสอบการเปิดลิงก์ผ่าน Frontend
+3. การทดสอบผ่านเบราว์เซอร์จริงไม่สามารถทำได้ (ไม่มี browser automation package) — ระบุเป็น NOT TESTED หากต้องการทดสอบ UI จริง
+4. ไม่สามารถทดสอบ Path Traversal ผ่าน file_path ได้เนื่องจาก file_path มาจากฐานข้อมูล (แหล่งข้อมูลที่เชื่อถือได้) และไม่สามารถแก้ไขข้อมูลในฐานข้อมูลได้
+
+================================================================================
+สรุป: พร้อมเข้าสู่ขั้น End-to-End Testing หรือไม่
+================================================================================
+
+พร้อมเข้าสู่ขั้น End-to-End Testing ✓
+
+เหตุผล:
+- API หลักทั้งหมดทำงานได้ถูกต้อง (ทดสอบแล้ว 13/13 กรณี ผล PASS ทั้งหมด)
+- Search / Filter / Pagination ทำงานได้ถูกต้อง
+- Download และ Metrics ทำงานได้ถูกต้อง
+- Path Traversal protection ทำงานได้ (ปฏิเสธ .., /, \, absolute path)
+- Symlink/Junction protection ทำงานได้ (lstatSync ตรวจจับ symlink, ปฏิเสธ HTTP 400)
+- TOCTOU risk ได้รับการบรรเทาแล้ว (ใช้ file descriptor-based approach)
+- ไม่มี Regression ที่ตรวจพบจากการแก้ไขโค้ด
+- Canonical Storage ไม่ถูกแก้ไข (ยังคง 16,074 ไฟล์, 13,521,068,003 bytes)
+- ใช้ PostgreSQL Development port 5433 เท่านั้น
+- ไม่มีการแตะต้อง port 5432, Legacy, หรือ Z: drive
+
+รายการที่ไม่ได้ทดสอบระบุเป็น NOT TESTED อย่างตรงไปตรงมา (ดูใน "ปัญหาที่เหลือ" ข้างต้น)
+
+================================================================================
+END OF REPORT 72
+================================================================================

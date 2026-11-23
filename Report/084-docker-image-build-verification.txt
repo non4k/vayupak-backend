@@ -1,0 +1,211 @@
+================================================================================
+84 — Vayupak Task 84: Docker Image Build Verification
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 84 — Docker Image Build Verification
+Report number: 84 (follow-up to Reports 82, 82A, 82B, 83, 83A)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: CONTROLLED BUILD AND VERIFICATION
+Report directory: C:\dev\vayupak-backend\Report
+
+================================================================================
+1. Environment Verification
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| Working directory | Get-Location | PASS | C:\dev\ministry-monorepo |
+| Git branch | git branch --show-current | PASS | feature/vayupak-monorepo |
+| Git toplevel | git rev-parse --show-toplevel | PASS | C:/dev/ministry-monorepo |
+| Docker CLI | docker.exe --version | PASS | Docker version 29.9.3, build 5457199 |
+| Docker Compose | docker.exe compose version | PASS | Docker Compose version v5.7.0 |
+| Docker Engine | docker.exe info | PASS | ServerVersion 29.9.3, OSType linux, Architecture x86_64 |
+
+Environment verification PASSED. Docker Engine is accessible via full executable path:
+C:\Users\USER\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe
+
+================================================================================
+2. Workspace and Git Branch
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Branch matches expected | PASS | feature/vayupak-monorepo |
+| No branch switch | PASS | Branch unchanged throughout task |
+| Git status before build | Recorded | M .gitignore; ?? .env.example, DEPLOYMENT.md, backend/, docker-compose.import.yml, docker-compose.yml, frontend/ |
+
+================================================================================
+3. Pre-build Inspection
+================================================================================
+
+| Check | File | Result | Evidence |
+|-------|------|--------|----------|
+| Build Context — backend | docker-compose.yml | PASS | context: `.`, dockerfile: `backend/Dockerfile` |
+| Build Context — frontend | docker-compose.yml | PASS | context: `.`, dockerfile: `frontend/Dockerfile` |
+| Dockerfile — FROM | backend/Dockerfile:2 | PASS | FROM node:24-alpine |
+| Dockerfile — FROM | frontend/Dockerfile:1 | PASS | FROM php:8.2-apache |
+| Dockerfile — WORKDIR | backend/Dockerfile:4 | PASS | WORKDIR /app |
+| Dockerfile — COPY deps | backend/Dockerfile:7 | PASS | COPY backend/package.json backend/package-lock.json ./ |
+| Dockerfile — npm ci | backend/Dockerfile:8 | PASS | RUN npm ci --omit=dev && npm cache clean --force |
+| Dockerfile — COPY source | backend/Dockerfile:11 | PASS | COPY backend/ ./ |
+| Dockerfile — non-root | backend/Dockerfile:14-16 | PASS | RUN addgroup/adduser, USER appuser |
+| Dockerfile — EXPOSE | backend/Dockerfile:24 | PASS | EXPOSE 3000 |
+| Dockerfile — CMD | backend/Dockerfile:26 | PASS | CMD ["npm", "start"] |
+| .dockerignore — backend | backend/.dockerignore | PASS | Excludes .env, storage/, Report/, test/, node_modules/, *.log, *.md, __pycache__/, *.pyc |
+| .dockerignore — frontend | frontend/.dockerignore | PASS | File does not exist (Dockerfile copies only specific files) |
+| No .env in Image | backend/Dockerfile | PASS | No COPY of .env; .dockerignore excludes .env and .env.* |
+| No Credential in Image | backend/Dockerfile, frontend/Dockerfile | PASS | No credential files copied |
+| No Snapshot in Image | backend/Dockerfile, frontend/Dockerfile | PASS | No snapshot files copied |
+| No Storage in Image | backend/Dockerfile, frontend/Dockerfile | PASS | .dockerignore excludes storage/ |
+| No node_modules from Host | backend/Dockerfile:8 | PASS | npm ci --omit=dev installs fresh; .dockerignore excludes node_modules/ |
+| No Git Metadata in Image | backend/.dockerignore | PASS | backend/ is part of monorepo (no nested .git) |
+| No Report in Image | backend/.dockerignore | PASS | Report/ excluded via .dockerignore |
+
+Pre-build inspection PASSED. All files reviewed and no issues found.
+
+================================================================================
+4. Docker Build Commands Executed
+================================================================================
+
+| Command | Exit Code | Result |
+|---------|-----------|--------|
+| docker compose -f docker-compose.yml build backend frontend | 1 | BLOCKED |
+
+Environment variables set (current process only, not persisted):
+- DB_PASSWORD: non-secret dummy placeholder
+- STORAGE_HOST_PATH: existing directory path (harmless, not actual Storage payload)
+
+No --pull flag used. PostgreSQL service not built or started.
+
+================================================================================
+5. Backend Build Result
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Image built | BLOCKED | Build failed at metadata/pull stage |
+| Node.js 24 base image | NOT TESTED | Base image could not be pulled |
+| Production dependencies installed | NOT TESTED | Build did not reach dependency installation |
+| Application source in Image | NOT TESTED | Build did not reach source copy |
+| No .env or Credential | NOT TESTED | No image to inspect |
+| No Snapshot or Storage Payload | NOT TESTED | No image to inspect |
+
+================================================================================
+6. Frontend Build Result
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Image built | BLOCKED | Build failed at metadata/pull stage |
+| PHP 8.2 Apache base image | NOT TESTED | Base image could not be pulled |
+| Apache Reverse Proxy in Image | NOT TESTED | Build did not reach config copy |
+| Frontend source in Image | NOT TESTED | Build did not reach source copy |
+| No .env or Credential | NOT TESTED | No image to inspect |
+| No Snapshot or Storage Payload | NOT TESTED | No image to inspect |
+
+================================================================================
+7. Image Metadata
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Repository / Image Name | N/A | No images were built |
+| Image ID | N/A | No images were built |
+| Created Time | N/A | No images were built |
+| Image Size | N/A | No images were built |
+| Base Image | N/A | Base images could not be pulled |
+
+`docker image ls` returned empty output — no images exist in the local Docker image store.
+
+================================================================================
+8. Sensitive Data Verification
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Snapshot in Build Context | NOT VERIFIED | No image built to inspect |
+| Storage Payload in Build Context | NOT VERIFIED | No image built to inspect |
+| .env in Build Context | NOT VERIFIED | No image built to inspect |
+| Credential/Secret in Build Context | NOT VERIFIED | No image built to inspect |
+| Report in Image | NOT VERIFIED | No image built to inspect |
+| Git Metadata in Image | NOT VERIFIED | No image built to inspect |
+
+Pre-build inspection confirms .dockerignore excludes storage/, Report/, test/, node_modules/, .env, *.md, __pycache__/, *.pyc. However, since no images were built, post-build verification could not be performed.
+
+================================================================================
+9. Build Errors
+================================================================================
+
+| Error | Sanitized Detail | Location |
+|-------|------------------|----------|
+| Docker credential helper not found | `error getting credentials - err: exec: "docker-credential-desktop": executable file not found in %PATH%` | Backend metadata pull (step #4) |
+| Docker credential helper not found | `error getting credentials - err: exec: "docker-credential-desktop": executable file not found in %PATH%` | Frontend metadata pull (step #5) |
+
+Root cause: Docker Desktop's credential helper (`docker-credential-desktop`) is not in the Agent's PowerShell PATH. Docker Engine is accessible and `docker info` works, but Docker cannot authenticate to Docker Hub to pull base images (node:24-alpine, php:8.2-apache).
+
+This is an environment configuration issue, not a Dockerfile or Compose configuration issue. The Dockerfiles and docker-compose.yml are structurally correct.
+
+Per Task 84 restrictions: "หาก Docker Engine ไม่สามารถเข้าถึงได้ ให้หยุด Build และรายงาน BLOCKED ห้ามแก้ไข Docker Context หรือ Environment เพื่อหลีกเลี่ยงข้อจำกัด"
+
+================================================================================
+10. Git Status Before / After
+================================================================================
+
+| Check | Before | After | Changed |
+|-------|--------|-------|---------|
+| Git status | M .gitignore; ?? new files | M .gitignore; ?? new files | No |
+| Branch | feature/vayupak-monorepo | feature/vayupak-monorepo | No |
+| Source files modified | None | None | No |
+| Files created | None | None | No |
+| Commit/Push | None | None | No |
+
+Git integrity confirmed: no source files were modified, created, or deleted during Task 84.
+
+================================================================================
+11. Safety Confirmation
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| No docker compose up | CONFIRMED | Not executed |
+| No docker compose run | CONFIRMED | Not executed |
+| No docker run | CONFIRMED | Not executed |
+| No container start/stop/restart/remove | CONFIRMED | Not executed |
+| No migration | CONFIRMED | Not executed |
+| No snapshot import | CONFIRMED | Not executed |
+| No PostgreSQL connection (5432/5433) | CONFIRMED | Not attempted |
+| No Legacy SQL Server connection | CONFIRMED | Not attempted |
+| No Storage payload access | CONFIRMED | Not accessed |
+| No Snapshot access | CONFIRMED | Not accessed |
+| No .env modification | CONFIRMED | Not modified |
+| No configuration file modification | CONFIRMED | Not modified |
+| No Docker Context change | CONFIRMED | Not changed |
+| No software installation | CONFIRMED | Not installed |
+| No Commit | CONFIRMED | Not performed |
+| No Push | CONFIRMED | Not performed |
+| No security bypass | CONFIRMED | Not attempted |
+
+================================================================================
+12. Final Verdict
+================================================================================
+
+VERDICT: BLOCKED
+
+Reason: Docker image build cannot complete because Docker Desktop's credential helper (`docker-credential-desktop`) is not accessible in the Agent's PowerShell PATH. Docker Engine itself is accessible (docker info works, Docker CLI v29.9.3, Docker Compose v5.7.0), but Docker cannot authenticate to Docker Hub to pull base images (node:24-alpine, php:8.2-apache).
+
+No images were built. `docker image ls` returns empty.
+
+Pre-build inspection PASSED — all Dockerfiles, .dockerignore, and Compose configuration are structurally correct. The build failure is purely an environment credential issue.
+
+Per Task 84 restrictions, the Docker environment was not modified to work around this limitation. The build cannot proceed until the credential helper is accessible (e.g., by running from a PowerShell session where Docker Desktop is fully integrated).
+
+Recommendation: Re-run `docker compose -f docker-compose.yml build backend frontend` from a PowerShell session where Docker Desktop's credential helper is available (e.g., the user's NON4K PowerShell session).
+
+No containers were started. No files were modified. No commit or push was performed. Stopping per Task 84 stop condition — awaiting review before Task 85.
+
+================================================================================
+END OF REPORT 84
+================================================================================

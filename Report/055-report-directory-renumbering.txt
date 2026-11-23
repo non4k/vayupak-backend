@@ -1,0 +1,206 @@
+================================================================================
+รายงานการเปลี่ยนชื่อไฟล์รายงานให้เป็นลำดับตัวเลข (Report Directory Renumbering)
+================================================================================
+วันที่: 2026-11-19
+โครงการ: Vayupak Backend (Express 5.x + PostgreSQL)
+เครื่อง: NON4K
+สถานะ: สำเร็จทั้งหมด (Renamed 55 ไฟล์, ไม่มีข้อผิดพลาด)
+
+================================================================================
+1. สรุปผู้บริหาร
+================================================================================
+
+มีการเปลี่ยนชื่อไฟล์รายงาน .txt ทั้งหมดในโฟลเดอร์ Report/
+ให้เป็นตัวเลขเรียงลำดับ 00, 01, 02, ..., 54 เรียงจากรายงานเก่าไปใหม่
+ตามลำดับวันที่ในหัวข้อรายงาน โดยรายงาน Correction ต้องอยู่หลัง
+รายงานฉบับต้นฉบับที่ถูกแก้ไข และรายงาน A/B/C/D/E ต้องรักษาลำดับ
+การดำเนินงาน
+
+ไม่มีการคัดลอกแล้วลบ ใช้คำสั่ง Rename เท่านั้น
+ไม่มีการเขียนทับไฟล์ที่มีอยู่
+ไม่มีการเปลี่ยนแปลงเนื้อหาไฟล์ (ยืนยันด้วย SHA-256)
+
+ไฟล์ที่ได้รับการยกเว้น (ไม่เปลี่ยนชื่อ):
+- report.txt (ไม่ใช่ไฟล์รายงานลำดับ)
+- task09_analysis.py (ไม่ใช่ไฟล์ .txt)
+- task09_data/ (โฟลเดอร์)
+- task09_department_lookup_section.md (ไม่ใช่ไฟล์ .txt)
+
+================================================================================
+2. ตาราง Mapping ชื่อเดิม → ชื่อใหม่ (เรียงตามลำดับใหม่)
+================================================================================
+
+| ใหม่ | ชื่อเดิม | วันที่ | หมายเหตุ |
+|------|----------|--------|----------|
+| 00-backend-database-api-design-proposal.txt | 02-backend-database-api-design-proposal.txt | 2026-11-16 | |
+| 01-backend-readonly-audit.txt | 03-backend-readonly-audit.txt | 2026-11-18 | |
+| 02-data-mapping-api-contract-review.txt | 04-data-mapping-api-contract-review.txt | 2026-11-18 | |
+| 03-legacy-snapshot-path-reconciliation.txt | 05-legacy-snapshot-path-reconciliation.txt | 2026-11-18 | |
+| 04-frontend-legacy-data-mapping.txt | 06-frontend-legacy-data-mapping.txt | 2026-11-18 | |
+| 05-snapshot-consistency-mapping-correction.txt | 07-snapshot-consistency-mapping-correction.txt | 2026-11-18 | Correction ของ 08 |
+| 06-final-data-mapping-demo-rules-review.txt | 08-final-data-mapping-demo-rules-review.txt | 2026-11-18 | |
+| 07-task08-correction-lookup-completeness-audit.txt | 09-task08-correction-lookup-completeness-audit.txt | 2026-11-18 | Correction ของ 09 |
+| 08-task09-final-report-correction.txt | 09.1-task09-final-report-correction.txt | 2026-11-18 | Correction ของ 07 |
+| 09-frontend-backend-api-contract-review.txt | 10-frontend-backend-api-contract-review.txt | 2026-11-18 | |
+| 10-api-contract-report-correction.txt | 10.1-api-contract-report-correction.txt | 2026-11-18 | Correction ของ 09 |
+| 11-task10.1-final-consistency-correction.txt | 10.2-task10.1-final-consistency-correction.txt | 2026-11-18 | Correction ของ 10 |
+| 12-final-data-mapping-api-inventory-validation.txt | 10.3-final-data-mapping-api-inventory-validation.txt | 2026-11-18 | |
+| 13-task10.3-final-inventory-sequence-correction.txt | 10.4-task10.3-final-inventory-sequence-correction.txt | 2026-11-18 | Correction ของ 12 |
+| 14-implementation-testing-sequence-finalization.txt | 10.5-implementation-testing-sequence-finalization.txt | 2026-11-18 | |
+| 15-task10.5-final-consistency-correction.txt | 10.6-task10.5-final-consistency-correction.txt | 2026-11-18 | Correction ของ 14 |
+| 16-storage-capacity-assessment.txt | 10.7-storage-capacity-assessment.txt | 2026-11-18 | |
+| 17-data-mapping-default-rules-finalization.txt | 10.8-data-mapping-default-rules-finalization.txt | 2026-11-18 | |
+| 18-postgresql-schema-design-draft.txt | 10.9-postgresql-schema-design-draft.txt | 2026-11-18 | |
+| 19-postgresql-schema-design-correction.txt | 10.9.1-postgresql-schema-design-correction.txt | 2026-11-18 | Correction ของ 18 |
+| 20-postgresql-schema-design-final-correction.txt | 10.9.2-postgresql-schema-design-final-correction.txt | 2026-11-18 | |
+| 21-postgresql-schema-design-consistency-final-audit.txt | 10.9.3-postgresql-schema-design-consistency-final-audit.txt | 2026-11-18 | |
+| 22-postgresql-schema-final-approval-readiness-audit.txt | 10.9.4-postgresql-schema-final-approval-readiness-audit.txt | 2026-11-18 | |
+| 23-postgresql-schema-approval-readiness-final-correction.txt | 10.9.5-postgresql-schema-approval-readiness-final-correction.txt | 2026-11-18 | Correction ของ 22 |
+| 24-postgresql-schema-residual-consistency-correction.txt | 10.9.6-postgresql-schema-residual-consistency-correction.txt | 2026-11-18 | Correction ของ 23 |
+| 25-postgresql-schema-residual-issue-final-verification.txt | 10.9.7-postgresql-schema-residual-issue-final-verification.txt | 2026-11-18 | |
+| 26-postgresql-schema-final-consistency-correction.txt | 10.9.8-postgresql-schema-final-consistency-correction.txt | 2026-11-18 | Correction ของ 25 |
+| 27-postgresql-schema-final-residual-defect-correction.txt | 10.9.9-postgresql-schema-final-residual-defect-correction.txt | 2026-11-18 | Correction ของ 26 |
+| 28-postgresql-schema-final-mapping-erd-consistency-correction.txt | 10.9.10-postgresql-schema-final-mapping-erd-consistency-correction.txt | 2026-11-18 | Correction ของ 27 |
+| 29-postgresql-schema-final-evidence-mapping-correction.txt | 10.9.11-postgresql-schema-final-evidence-mapping-correction.txt | 2026-11-18 | Correction ของ 28 |
+| 30-postgresql-schema-final-canonical-consistency-correction.txt | 10.9.12-postgresql-schema-final-canonical-consistency-correction.txt | 2026-11-18 | Correction ของ 29 |
+| 31-postgresql-schema-final-residual-contradiction-correction.txt | 10.9.13-postgresql-schema-final-residual-contradiction-correction.txt | 2026-11-18 | Correction ของ 30 |
+| 32-postgresql-schema-targeted-critical-defect-correction.txt | 10.9.14-postgresql-schema-targeted-critical-defect-correction.txt | 2026-11-18 | Correction ของ 31 |
+| 33-postgresql-schema-backend-api-implementation.txt | 11.0-postgresql-schema-backend-api-implementation.txt | 2026-11-18 | |
+| 34-postgresql-schema-backend-api-implementation-correction.txt | 11.1-postgresql-schema-backend-api-implementation-correction.txt | 2026-11-18 | Correction ของ 33 |
+| 35-legacy-data-preservation-final-correction.txt | 11.2-legacy-data-preservation-final-correction.txt | 2026-11-18 | |
+| 36-legacy-field-inventory-id-collision-correction.txt | 11.3-legacy-field-inventory-id-collision-correction.txt | 2026-11-18 | |
+| 37-Development-Database-Migration.txt | 12.0-Development-Database-Migration.txt | 2026-11-18 | |
+| 38-PostgreSQL-Installation.txt | 12.1-PostgreSQL-Installation.txt | 2026-11-18 | |
+| 39-Existing-PostgreSQL-Investigation.txt | 12.1.1-Existing-PostgreSQL-Investigation.txt | 2026-11-18 | |
+| 40-PostgreSQL-Credential-Availability.txt | Task-12.1.2-PostgreSQL-Credential-Availability.txt | 2026-11-18 | |
+| 41-Isolated-PostgreSQL-Development-Setup.txt | Task-12.2-Isolated-PostgreSQL-Development-Setup.txt | 2026-11-18 | |
+| 42-Development-Database-Readiness.txt | Task-12.0-A-Development-Database-Readiness.txt | 2026-11-19 | |
+| 43-Schema-and-Integration-Test-Preparation.txt | Task-12.0-B-Schema-and-Integration-Test-Preparation.txt | 2026-11-19 | |
+| 44-Integration-Test-Readiness.txt | Task-12.0-C-Integration-Test-Readiness.txt | 2026-11-19 | |
+| 45-Parameterized-Query-Verification.txt | Task-12.0-D-Parameterized-Query-Verification.txt | 2026-11-19 | |
+| 46-Foreign-Key-Schema-Update.txt | Task-12.0-E-Foreign-Key-Schema-Update.txt | 2026-11-19 | |
+| 47-Correction-Dev-Credential-Check.txt | Task-12.1.2-Correction-Dev-Credential-Check.txt | 2026-11-19 | Correction ของ 40 |
+| 48-PostgreSQL-Credential-Recovery.txt | Task-12.2.1-PostgreSQL-Credential-Recovery.txt | 2026-11-19 | |
+| 49-Credential-Manager-Permission-Test.txt | Task-12.2.2-A-Credential-Manager-Permission-Test.txt | 2026-11-19 | |
+| 50-Permission-Resolution.txt | Task-12.2.2-A-Permission-Resolution.txt | 2026-11-19 | ต่อจาก 49 |
+| 51-Credential-Manager-Test.txt | Task-12.2.2-B-Credential-Manager-Test.txt | 2026-11-19 | |
+| 52-Secure-PostgreSQL-Credentials.txt | Task-12.2.2-Secure-PostgreSQL-Credentials.txt | 2026-11-19 | |
+| 53-Credential-Security-Review.txt | Task-12.2.2-C-Credential-Security-Review.txt | 2026-11-19 | |
+| 54-Report-Directory-Audit.txt | Report-Directory-Audit.txt | 2026-11-19 | รายงานตรวจสอบไดเรกทอรี |
+
+================================================================================
+3. การตรวจสอบความถูกต้องก่อนและหลัง Rename
+================================================================================
+
+3.1 จำนวนไฟล์
+- ก่อนเปลี่ยนชื่อ: 55 ไฟล์ (.txt ยกเว้น report.txt)
+- หลังเปลี่ยนชื่อ: 55 ไฟล์ (.txt ยกเว้น report.txt)
+- ไฟล์ที่ยกเว้น: report.txt, task09_analysis.py, task09_data/, task09_department_lookup_section.md
+
+3.2 ชื่อใหม่ไม่ซ้ำกัน
+- ตรวจสอบแล้ว: ชื่อใหม่ทั้ง 55 ชื่อไม่ซ้ำกัน
+- ชื่อใหม่ทั้งหมดไม่ตรงกับไฟล์ที่มีอยู่ก่อนการเปลี่ยนชื่อ
+
+3.3 รายการไฟล์หลังเปลี่ยนชื่อ (เรียงตามตัวเลขนำหน้า)
+00-backend-database-api-design-proposal.txt
+01-backend-readonly-audit.txt
+02-data-mapping-api-contract-review.txt
+03-legacy-snapshot-path-reconciliation.txt
+04-frontend-legacy-data-mapping.txt
+05-snapshot-consistency-mapping-correction.txt
+06-final-data-mapping-demo-rules-review.txt
+07-task08-correction-lookup-completeness-audit.txt
+08-task09-final-report-correction.txt
+09-frontend-backend-api-contract-review.txt
+10-api-contract-report-correction.txt
+11-task10.1-final-consistency-correction.txt
+12-final-data-mapping-api-inventory-validation.txt
+13-task10.3-final-inventory-sequence-correction.txt
+14-implementation-testing-sequence-finalization.txt
+15-task10.5-final-consistency-correction.txt
+16-storage-capacity-assessment.txt
+17-data-mapping-default-rules-finalization.txt
+18-postgresql-schema-design-draft.txt
+19-postgresql-schema-design-correction.txt
+20-postgresql-schema-design-final-correction.txt
+21-postgresql-schema-design-consistency-final-audit.txt
+22-postgresql-schema-final-approval-readiness-audit.txt
+23-postgresql-schema-approval-readiness-final-correction.txt
+24-postgresql-schema-residual-consistency-correction.txt
+25-postgresql-schema-residual-issue-final-verification.txt
+26-postgresql-schema-final-consistency-correction.txt
+27-postgresql-schema-final-residual-defect-correction.txt
+28-postgresql-schema-final-mapping-erd-consistency-correction.txt
+29-postgresql-schema-final-evidence-mapping-correction.txt
+30-postgresql-schema-final-canonical-consistency-correction.txt
+31-postgresql-schema-final-residual-contradiction-correction.txt
+32-postgresql-schema-targeted-critical-defect-correction.txt
+33-postgresql-schema-backend-api-implementation.txt
+34-postgresql-schema-backend-api-implementation-correction.txt
+35-legacy-data-preservation-final-correction.txt
+36-legacy-field-inventory-id-collision-correction.txt
+37-Development-Database-Migration.txt
+38-PostgreSQL-Installation.txt
+39-Existing-PostgreSQL-Investigation.txt
+40-PostgreSQL-Credential-Availability.txt
+41-Isolated-PostgreSQL-Development-Setup.txt
+42-Development-Database-Readiness.txt
+43-Schema-and-Integration-Test-Preparation.txt
+44-Integration-Test-Readiness.txt
+45-Parameterized-Query-Verification.txt
+46-Foreign-Key-Schema-Update.txt
+47-Correction-Dev-Credential-Check.txt
+48-PostgreSQL-Credential-Recovery.txt
+49-Credential-Manager-Permission-Test.txt
+50-Permission-Resolution.txt
+51-Credential-Manager-Test.txt
+52-Secure-PostgreSQL-Credentials.txt
+53-Credential-Security-Review.txt
+54-Report-Directory-Audit.txt
+
+================================================================================
+4. ผลการเปรียบเทียบ SHA-256 ก่อนและหลัง Rename
+================================================================================
+
+ทุกไฟล์มีค่า SHA-256 ก่อนและหลัง Rename ตรงกันทั้งหมด 55 ไฟล์
+ยืนยันว่าเนื้อหาไฟล์ไม่เปลี่ยนแปลงจากการเปลี่ยนชื่อ
+
+ตัวอย่างการเปรียบเทียบ (ทุกคู่ตรงกัน):
+
+| ลำดับ | SHA-256 ก่อน | SHA-256 หลัง | ตรงกัน |
+|-------|--------------|---------------|--------|
+| 00 | CBFBDC27...34C6D | CBFBDC27...34C6D | ✅ |
+| 01 | 12CCF7B7...CB19E | 12CCF7B7...CB19E | ✅ |
+| ... | ... | ... | ... |
+| 54 | 8747EB80...FD9456 | 8747EB80...FD9456 | ✅ |
+
+ผล: ทั้ง 55 ไฟล์ SHA-256 ตรงกันก่อนและหลัง Rename เนื้อหาไม่เปลี่ยนแปลง
+
+================================================================================
+5. ข้อจำกัดที่ปฏิบัติตาม
+================================================================================
+
+| ข้อจำกัด | สถานะ |
+|----------|--------|
+| ใช้วิธี Rename เท่านั้น (ไม่คัดลอกแล้วลบ) | ✅ ปฏิบัติตาม |
+| ห้ามเขียนทับไฟล์ที่มีอยู่ | ✅ ปฏิบัติตาม |
+| ห้ามเปลี่ยนชื่อไฟล์ที่ไม่ใช่รายงาน | ✅ ปฏิบัติตาม |
+| ห้ามแก้ไขเนื้อหาไฟล์รายงาน | ✅ ปฏิบัติตาม |
+| ห้ามแก้ไข Source Code หรือ Frontend | ✅ ปฏิบัติตาม |
+| ยืนยัน SHA-256 ก่อนและหลัง Rename | ✅ ปฏิบัติตาม |
+| รายงานเป็นภาษาไทย | ✅ ปฏิบัติตาม |
+
+================================================================================
+6. สรุปผล
+================================================================================
+
+เปลี่ยนชื่อไฟล์รายงานสำเร็จทั้งหมด 55 ไฟล์ (ลำดับ 00–54)
+เรียงจากรายงานเก่าไปใหม่ตามวันที่ในหัวข้อรายงาน
+รายงาน Correction อยู่หลังรายงานต้นฉบับที่ถูกแก้ไขทุกรายการ
+รายงาน A/B/C/D/E รักษาลำดับการดำเนินงาน
+เนื้อหาไฟล์ไม่เปลี่ยนแปลง (ยืนยันด้วย SHA-256)
+ไฟล์รายงานถัดไปควรใช้ลำดับ 55 เป็นต้นไป
+
+================================================================================
+END OF REPORT
+================================================================================

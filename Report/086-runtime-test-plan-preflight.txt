@@ -1,0 +1,311 @@
+================================================================================
+86 — Vayupak Task 86: Runtime Test Plan & Preflight
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85 and 85A
+Report number: 86
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: STRICT READ-ONLY PREFLIGHT — NO CONTAINER START
+Verdict: PASS WITH ISSUES
+
+================================================================================
+1. Workspace / Branch
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Workspace | C:\dev\ministry-monorepo | PASS |
+| Branch | feature/vayupak-monorepo | PASS |
+| Base commit | d902f6b | PASS |
+| `git status --short` | M .gitignore (pre-existing)<br>?? .env.example<br>?? DEPLOYMENT.md<br>?? backend/<br>?? docker-compose.import.yml<br>?? docker-compose.yml<br>?? frontend/ | PASS |
+| `git diff --check` | Exit code 0, no whitespace errors | PASS |
+| DEPLOYMENT.md has `down -v` warning (Task 85A) | YES — added in Section 11 | PASS |
+
+No source code, Dockerfile, Compose, `.env`, or documentation files were modified
+in this task. No commit or push performed.
+
+================================================================================
+2. Docker Environment
+================================================================================
+
+| Tool | Version | Status |
+|------|---------|--------|
+| Docker Engine | 29.9.3, build 5457199 | PASS |
+| Docker Compose | v5.7.0 | PASS |
+| Docker Engine running | YES (all docker commands succeeded) | PASS |
+
+No containers were started, stopped, or modified during this preflight.
+
+================================================================================
+3. Image Verification
+================================================================================
+
+| Service | Image Tag | Image ID | Size | Matches Task 84D2? | Status |
+|---------|-----------|----------|------|--------------------|--------|
+| backend | ministry-monorepo-backend:latest | sha256:d90cfeadfa369858b266c81afe97066841829f0407594664b83253bfb1f30d38 | ~261 MB | YES | PASS |
+| frontend | ministry-monorepo-frontend:latest | sha256:4ec1ff37f93a11c7fa1b43a96547a3f26ccc1c670929e0be4688481ae73374cc | ~710 MB | YES | PASS |
+
+Both images exist locally and match the Image IDs recorded in Report 84D2. No new
+build was performed in this task (preflight is read-only).
+
+`docker ps -a` returned zero containers — no existing containers to conflict with.
+`docker volume ls` returned zero volumes — `vayupak_db_data` does not yet exist
+(it will be created on first stack start).
+
+================================================================================
+4. Compose Validation
+================================================================================
+
+| Validation | Command | Exit Code | Result |
+|------------|---------|-----------|--------|
+| Main compose file | `docker compose -f docker-compose.yml config --quiet` | 0 | PASS |
+| Main + import override | `docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet` | 0 | PASS |
+
+Placeholder environment variables (`DB_PASSWORD=build-placeholder`,
+`STORAGE_HOST_PATH=/build-placeholder`,
+`SNAPSHOT_HOST_PATH=/build-placeholder`) were passed inline for process-scoped
+interpolation only. No `.env` file was created or modified.
+
+Compose configuration verified (from Report 85):
+- PostgreSQL uses `DB_TARGET_MODE=docker` ✓
+- `DB_HOST=db` (service name, not host) ✓
+- `DB_PORT=5432` ✓
+- `DB_NAME=vayupak_db` ✓
+- `DB_USER=vayupak_app` ✓
+- Database publishes NO host port ✓
+- Named volume `vayupak_db_data` ✓
+- Backend storage mount is read-only (`:ro`) ✓
+- Snapshot mount exists only in import override ✓
+
+================================================================================
+5. Environment Readiness
+================================================================================
+
+| Item | Result | Status |
+|------|--------|--------|
+| `.env` file exists | NO (absent) | ISSUE |
+| `DB_PASSWORD` in `.env` | NOT PRESENT | ISSUE |
+| `STORAGE_HOST_PATH` in `.env` | NOT PRESENT | ISSUE |
+| `SNAPSHOT_HOST_PATH` in `.env` | NOT PRESENT | ISSUE |
+
+The `.env` file is absent from the workspace. This is expected behavior — `.env`
+is gitignored and must be created by the deployer from `.env.example`. The
+required variables (`DB_PASSWORD`, `STORAGE_HOST_PATH`) and the optional
+import-only variable (`SNAPSHOT_HOST_PATH`) are not configured in a `.env` file.
+
+These variables can be supplied inline at runtime (as was done for compose
+validation in this preflight), so absence of `.env` is not a hard blocker. However,
+the deployer must create `.env` from `.env.example` and set real values before
+running `docker compose up`.
+
+No `.env` file was created or modified in this task (per restriction).
+
+================================================================================
+6. Host Port Readiness
+================================================================================
+
+| Port | Purpose | Status | Detail |
+|------|---------|--------|--------|
+| 8080 | Frontend | FREE | Available ✓ |
+| 3000 | Backend | FREE | Available ✓ |
+| 5432 | Host PostgreSQL | IN_USE | PID 29548, process `postgres`, State=Listen |
+| 5433 | (alt PostgreSQL) | FREE | Available ✓ |
+
+Ports 8080 and 3000 are free and available for the Frontend and Backend services
+respectively.
+
+Port 5432 is in use by a host PostgreSQL instance (PID 29548, process `postgres`).
+This is a host-level PostgreSQL service, NOT a Docker container. The Docker
+stack's `db` service publishes NO host port (per compose configuration), so there
+is no direct port conflict between the host PostgreSQL and the Docker `db`
+service. The Docker `db` container runs PostgreSQL internally on port 5432,
+reachable only by the `backend` service via the internal `vayupak-dev` network.
+
+This is noted as an informational item, not a blocker.
+
+Port 5433 is free.
+
+No processes were killed and no ports were modified.
+
+================================================================================
+7. Storage / Snapshot Path Readiness
+================================================================================
+
+| Path | Exists | Is Directory | Status |
+|------|--------|--------------|--------|
+| C:\dev\vayupak-storage\main\files | YES | YES | PASS |
+| C:\Vayupak-Migration-2026-11-17 | YES | YES | PASS |
+
+Both expected paths exist as directories:
+
+- Storage (Canonical Storage, `STORAGE_HOST_PATH`): `C:\dev\vayupak-storage\main\files` ✓
+- Snapshot Root (`SNAPSHOT_HOST_PATH`): `C:\Vayupak-Migration-2026-11-17` ✓
+
+Per the read-only restriction, no files within these directories were opened,
+read, enumerated, copied, moved, renamed, or deleted. Directory existence was
+verified only.
+
+================================================================================
+8. Runtime Dependency Review
+================================================================================
+
+Reviewed from Task 85 configuration (no re-audit performed):
+
+| # | Dependency | Configuration | Status |
+|---|------------|---------------|--------|
+| 1 | PostgreSQL health check | `pg_isready -U vayupak_app -d vayupak_db` | PASS |
+| 2 | Backend waits for DB healthy | `depends_on: db condition: service_healthy` | PASS |
+| 3 | Backend bind host | `HOST=0.0.0.0` (inside container) | PASS |
+| 4 | Backend port | `PORT=3000` | PASS |
+| 5 | Migration runs before listen | `applyMigration()` before `app.listen()` in server.js | PASS |
+| 6 | Migration failure → exit non-zero | `process.exit(1)` on migration catch | PASS |
+| 7 | Frontend waits for backend healthy | `depends_on: backend condition: service_healthy` | PASS |
+| 8 | Apache reverse proxy | `ProxyPass /api http://backend:3000/api` | PASS |
+| 9 | Frontend health check | `curl -f http://localhost:80/` | PASS |
+
+Startup order (enforced by Compose `depends_on` with health checks):
+1. `db` — PostgreSQL becomes healthy via `pg_isready`
+2. `backend` — runs idempotent migration on startup, then listens; healthy when `GET /api/health` returns HTTP 200
+3. `frontend` — starts Apache; healthy when `curl http://localhost:80/` succeeds
+
+Health check executables verified present in base images:
+- `pg_isready` — in `postgres:18-alpine` ✓
+- `node` — in `node:24-alpine` ✓
+- `curl` — installed in frontend Dockerfile via apt-get ✓
+
+================================================================================
+9. Runtime Test Plan (for next phase)
+================================================================================
+
+This plan is for a future authorized Runtime Test. Task 86 does NOT execute any
+of these phases.
+
+### Phase A — Start Database
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| A1 | `docker compose up -d db` | db container starts |
+| A2 | `docker compose ps` | db status: healthy |
+| A3 | `docker compose logs db` | No errors (secrets not printed) |
+| A4 | Verify `vayupak_db_data` volume | Named volume created and mounted |
+
+### Phase B — Start Backend
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| B1 | `docker compose up -d backend` | backend container starts |
+| B2 | Backend connects to db:5432 | Connection succeeds |
+| B3 | Migration runs | "Migration applied successfully" in logs |
+| B4 | `GET /api/health` | HTTP 200 |
+| B5 | `GET /api/health/db` | HTTP 200 |
+
+### Phase C — Start Frontend
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| C1 | `docker compose up -d frontend` | frontend container starts |
+| C2 | Apache health check | `curl http://localhost:80/` succeeds |
+| C3 | `http://127.0.0.1:8080/` | Frontend page loads |
+| C4 | Reverse proxy `/api/health` | Proxied to backend:3000/api/health, HTTP 200 |
+
+### Phase D — Runtime API Smoke Test
+
+| Endpoint | Expected HTTP Status | Pass Condition |
+|----------|---------------------|----------------|
+| GET `/api/health` | 200 | Returns healthy status |
+| GET `/api/health/db` | 200 | Database connection healthy |
+| GET `/api/categories` | 200 | Returns category list |
+| GET `/api/departments` | 200 | Returns department list |
+| GET `/api/documents` | 200 | Returns document list |
+
+Download, Metrics, and Snapshot Import are NOT in scope for this test plan.
+
+### Phase E — Stop Test Environment
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| E1 | `docker compose down` | Containers stopped/removed, `vayupak_db_data` volume preserved |
+
+**CRITICAL: `docker compose down -v` is PROHIBITED** — it deletes `vayupak_db_data`
+and all PostgreSQL data inside it (per Task 85A warning in DEPLOYMENT.md Section 11).
+
+================================================================================
+10. Blockers / Risks
+================================================================================
+
+| # | Item | Classification | Detail |
+|---|------|---------------|--------|
+| R1 | `.env` file absent | ISSUE | `DB_PASSWORD`, `STORAGE_HOST_PATH`, `SNAPSHOT_HOST_PATH` not configured in `.env`. Can be supplied inline at runtime but deployer must create `.env` from `.env.example` with real values. |
+| R2 | Port 5432 in use by host PostgreSQL | INFO | Host `postgres` process (PID 29548) listens on 5432. No conflict with Docker stack (db service publishes no host port). Noted for awareness. |
+| R3 | `vayupak_db_data` volume not yet exists | INFO | Will be created on first stack start. No pre-existing data to conflict. |
+| R4 | No existing containers | INFO | Clean state — no orphan containers to clean up. |
+| R5 | Storage/snapshot contents not verified | NOT VERIFIED | Read-only restriction prevents reading file contents. Directory existence confirmed only. |
+| R6 | `DB_PASSWORD`/`STORAGE_HOST_PATH` values not validated | NOT VERIFIED | `.env` absent; actual secret values cannot be checked under read-only restriction. |
+
+No hard blockers. All preflight checks that can be performed under the read-only
+restriction have passed.
+
+================================================================================
+11. Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No `docker compose up` | CONFIRMED |
+| No `docker compose run` | CONFIRMED |
+| No `docker compose start` | CONFIRMED |
+| No `docker run` | CONFIRMED |
+| No container create/start | CONFIRMED |
+| No PostgreSQL connection | CONFIRMED |
+| No migration run | CONFIRMED |
+| No snapshot import | CONFIRMED |
+| No storage payload access | CONFIRMED |
+| No snapshot payload access | CONFIRMED |
+| No source / Dockerfile / Compose / `.env` modification | CONFIRMED |
+| No commit or push | CONFIRMED |
+| No secret values printed | CONFIRMED |
+
+================================================================================
+12. Final Verdict
+================================================================================
+
+VERDICT: PASS WITH ISSUES
+
+All preflight checks that can be performed under the strict read-only restriction
+have passed:
+
+- Workspace and branch are correct (C:\dev\ministry-monorepo,
+  feature/vayupak-monorepo).
+- Docker Engine 29.9.3 and Compose v5.7.0 are available and running.
+- Backend and frontend images from Task 84D2 are present locally with matching
+  Image IDs (backend d90cfeadfa36…, frontend 4ec1ff37f93a…).
+- No existing containers or volumes (clean state).
+- Both compose files validate cleanly (`config --quiet` exit 0).
+- Ports 8080 and 3000 are free for Frontend and Backend.
+- Storage path (`C:\dev\vayupak-storage\main\files`) and Snapshot path
+  (`C:\Vayupak-Migration-2026-11-17`) both exist as directories.
+- Runtime dependency chain and startup order verified from configuration.
+- `git diff --check` passes; no files modified; no commit/push.
+
+Issues noted (do not block preflight but must be addressed before Runtime Test):
+
+1. `.env` file is absent — `DB_PASSWORD`, `STORAGE_HOST_PATH`,
+   `SNAPSHOT_HOST_PATH` are not configured. Deployer must create `.env` from
+   `.env.example` with real values before `docker compose up`.
+2. Port 5432 is in use by a host PostgreSQL process — no conflict with the
+   Docker stack (db publishes no host port), but noted for awareness.
+3. Storage/snapshot file contents and actual secret values could not be
+   verified under the read-only restriction.
+
+Task 86 has no authorization to start containers, connect to PostgreSQL, run
+migrations, or import snapshots. Even if preflight passes, Runtime Test
+requires separate user authorization in a subsequent task.
+
+No container started. No further task started. Report submitted for review.
+
+================================================================================
+END OF REPORT 86
+================================================================================

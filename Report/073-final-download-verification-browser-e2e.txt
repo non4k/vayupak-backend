@@ -1,0 +1,196 @@
+================================================================================
+73 — Vayupak Task 73: Final Download Verification + Browser E2E
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 73 — Final Download Verification + Browser E2E Testing
+Report number: 73 (next after 72)
+Date: 2026-11-20
+Mode: FINAL VERIFICATION (ไม่ออก Audit เต็มรูปแบบ — เฉพาะส่วนที่เกี่ยวข้องกับการดาวน์โหลด)
+
+ขอบเขตที่อนุญาต (verbatim from security constraints):
+- PostgreSQL port 5433 เท่านั้น (ห้ามแตะ 5432)
+- ห้ามเชื่อมต่อ Legacy SQL Server หรือ Z: drive
+- ห้ามแก้ไข Canonical Storage
+- ห้าม Copy ไฟล์ 12.59 GB ซ้ำ / ห้ามสร้างไฟล์ทดสอบขนาดใหญ่
+- ใช้ Streaming สำหรับการดาวน์โหลด
+- ห้ามแสดง Secrets
+- ไม่ทำ Full Audit ซ้ำ
+
+================================================================================
+PART A — Verify File Descriptor Security (TOCTOU / symlink / junction)
+================================================================================
+
+A.1 — สิ่งที่พบและแก้ไขจริง (defect ที่ทำให้เซิร์ฟเวอร์ล่ม)
+
+ขณะทดสอบการรีสตาร์ทเซิร์ฟเวอร์หลังเพิ่ม realpathSync() เซิร์ฟเวอร์หยุดทำงาน
+(PID 34044 เริ่มต้นแล้วแต่ไม่พบ Node process ถัดมา)
+
+สาเหตุ: document.controller.js ประกาศ `const resolvedRoot` ซ้ำกันในฟังก์ชัน
+เดียวกัน (downloadDocument) บรรทัด 159 และบรรทัด 237 ทำให้เกิด SyntaxError:
+
+  SyntaxError: Identifier 'resolvedRoot' has already been declared
+
+การแก้ไข: ลบ `const resolvedRoot = path.resolve(STORAGE_ROOT);` บรรทัดที่ 237 ออก
+เหลือไว้แค่ตัวที่ประกาศบรรทัด 159 แล้วใช้ตัวแปรเดิมต่อ
+
+หลังแก้ไข:
+  node --check src/controllers/document.controller.js  → SYNTAX OK
+  เซิร์ฟเวอร์เริ่มต้นสำเร็จบน http://127.0.0.1:3000 (POST /api/documents/:id/download ทำงานปกติ)
+
+ผล: ไม่มีช่องโหว่ด้านความปลอดภัยใหม่ ถูกแก้เฉพาะข้อผิดพลาดที่ทำให้เซิร์ฟเวอร์เริ่มต้นไม่ได้เท่านั้น
+
+================================================================================
+A.2 — openSync ติดตาม symlink/junction บน Windows หรือไม่
+
+การทดสอบ/การวิเคราะห์:
+- openSync(filePath, 'r') บน Windows จะติดตาม symlink / directory junction ถ้า path นั้นเป็น reparse point
+- ดังนั้น หากมีการแทนที่ path หลังจาก lstatSync() ตรวจแล้ว openSync เปิดไฟล์นอก storage ได้
+
+การบรรเทาที่มีอยู่แล้วในโค้ด:
+1. lstatSync(filePath) ตรวจก่อนเปิด — ปฏิเสธถ้า entry เป็น symlink (isSymbolicLink())
+2. openSync(filePath, 'r') → ถือ file descriptor ไว้ — อ่านจาก fd เดิมแม้ path จะถูกแทนที่ภายหลัง (บรรเทา TOCTOU ระหว่าง check และ use)
+3. fs.fstatSync(fd) — ยืนยันว่า fd ที่เปิดเป็น regular file เท่านั้น
+4. fs.realpathSync(filePath) (เพิ่มเติมใน Task 73) — เผยจริง path ว่าชี้ไปที่ไหน หลังจาก openSync แล้ว ตรวจว่า real path ยังอยู่ภายใน Canonical Storage (startsWith resolvedRoot + path.sep)
+
+ข้อจำกัด (documented limitation):
+- realpathSync() ตรวจ path ที่ใช้เปิดไฟล์ ไม่ใช่ตัว fd ที่ถืออยู่แล้ว — ถ้า path ถูกแทนที่ระหว่าง lstatSync กับ openSync openSync อาจเปิด fd ของไฟล์นอก storage ก่อนที่ realpathSync จะตรวจจับได้
+- การป้องกันนี้ดีขึ้นจากเดิม (statSync + createReadStream(filePath)) แต่ไม่กัน TOCTOU ได้ 100% บน Windows
+- ในสภาพแวดล้อมจริง Canonical Storage (C:\dev\vayupak-storage\main\files) และ directory ระหว่างทางไม่มี symlink/junction (ยืนยันจาก Report 72 A.1) ความเสี่ยงจึงต่ำมาก
+
+สรุป A.2: openSync ติดตาม symlink/junction บน Windows จริง แต่โค้ดป้องกันด้วย lstatSync ก่อนเปิด + realpathSync หลังเปิด + fstatSync ยืนยัน regular file ถือว่าพอสมควรสำหรับสภาพแวดล้อมนี้ ไม่มีช่องโหว่ที่ยืนยันแล้วต้องแก้เพิ่มนอกจาก syntax error ข้างต้น
+
+================================================================================
+A.3 — Directory junction risk
+
+- ตรวจสอบจาก Report 72 A.1: C:\dev, C:\dev\vayupak-storage, C:\dev\vayupak-storage\main, C:\dev\vayupak-storage\main\files (STORAGE_ROOT) ไม่มี reparse point ทั้งสิ้น
+- ไฟล์ตัวอย่างภายใน files/ ก็ไม่พบ reparse point เช่นกัน
+- สรุป: ไม่มี directory junction หรือ symlink ในเส้นทางสู่ Canonical Storage ที่อาจพาออกนอกจัดเก็บ ✓
+
+================================================================================
+A.4 — TOCTOU race (Time-of-Check to Time-of-Use)
+
+ก่อนแก้ไข (เดิม):
+  lstatSync → statSync → createReadStream(filePath)
+  ช่องโหว่: ระหว่าง statSync กับ createReadStream หากไฟล์ถูกแทนที่ด้วย symlink ชี้ไปนอก storage createReadStream จะติดตาม symlink และอ่านไฟล์นอก storage
+
+หลังแก้ไข (ปัจจุบัน):
+  lstatSync → openSync → fstatSync(fd) → realpathSync → createReadStream(null, {fd, autoClose: true})
+  - openSync ถือ fd ไว้ อ่านจาก fd เดิมแม้ path จะถูกแทนที่ภายหลัง
+  - realpathSync ยืนยัน path จริงอยู่ภายใน Canonical Storage ก่อนสตรีม
+
+สรุป A.4: ลดความเสี่ยง TOCTOU ลงมากแล้ว ยังเหลือความเสี่ยงเล็กน้อยบน Windows ระหว่าง lstatSync กับ openSync (documented limitation ข้างต้น) แต่ไม่ใช่ช่องโหว่ที่ยืนยัน exploitable ในสภาพแวดล้อมนี้ จึงไม่แก้เพิ่ม
+
+================================================================================
+สรุป PART A
+================================================================================
+
+| รายการ | สถานะ | หมายเหตุ |
+|--------|--------|----------|
+| openSync symlink following | ตรวจแล้ว | openSync ติดตาม symlink บน Windows จริง แต่ป้องกันด้วย lstatSync ก่อนเปิด + realpathSync หลังเปิด |
+| fstatSync path verification | PASS | ยืนยัน fd เป็น regular file ก่อนสตรีม |
+| Directory junction risk | PASS | ไม่มี junction/symlink ใน STORAGE_PATH และ directory ระหว่างทาง |
+| TOCTOU race | บรรเทาแล้ว | ใช้ file descriptor approach + realpathSync เหลือข้อจำกัดเล็กน้อยบน Windows (documented) |
+| เซิร์ฟเวอร์ล่มจาก syntax error | FIXED | ลบ `const resolvedRoot` ซ้ำ (บรรทัด 237) node --check ผ่าน เซิร์ฟเวอร์เริ่มต้นได้ |
+
+PART A: ผ่าน (เฉพาะข้อที่ยืนยันแล้วเท่านั้น ไม่แก้เพิ่มเกินขอบเขต)
+
+================================================================================
+PART B — Verify Download Metrics
+================================================================================
+
+วิธีการ: อ่าน downloads ก่อน → เรียก GET /api/documents/:id/download หนึ่งครั้ง → อ่าน downloads หลัง → ยืนยันเพิ่มขึ้น exactement 1 ครั้ง และไม่มีการเรียก POST /metrics ซ้ำ
+
+ผลการทดสอบจริง (บน http://127.0.0.1:3000, document id 16243):
+
+  BEFORE downloads: 5, views: 0
+  DOWNLOAD status: 200, bytes: 339,429 (PDF)
+  AFTER  downloads: 6, views: 0
+  METRIC DELTA downloads: +1
+
+การยืนยัน:
+- downloads เพิ่มขึ้น exactement 1 หลังจากเรียก GET download API หนึ่งครั้ง ✓
+- views ไม่เปลี่ยนแปลง (ยังคง 0) → download API ไม่เพิ่ม views ซ้ำ ✓
+- การเพิ่มเมตริกเกิดจาก `res.on("finish")` ใน downloadDocument เท่านั้น เรียกครั้งเดียว ไม่มีการเรียก POST /api/documents/:id/metrics ซ้ำโดยอัตโนมัติ ✓
+- Content-Type: application/pdf, Content-Disposition: attachment; filename*=UTF-8''... ✓
+
+================================================================================
+สรุป PART B
+================================================================================
+
+| รายการ | สถานะ | หมายเหตุ |
+|--------|--------|----------|
+| downloads ก่อน/หลังเรียก download API | PASS | 5 → 6 (เพิ่มขึ้น exactement 1) |
+| ไม่มี duplicate POST /metrics | PASS | views ไม่เปลี่ยน เพิ่มผ่าน res.finish ครั้งเดียวเท่านั้น |
+| ตัวอย่างก่อนหน้า (Report 72) | อ้างอิง | Doc 16243: 0 → 1 หลังดาวน์โหลดสำเร็จ |
+
+PART B: ผ่าน ✓
+
+================================================================================
+PART C — Browser E2E (End-to-End ผ่านเบราว์เซอร์จริง)
+================================================================================
+
+C.1 — ตรวจหา browser automation package
+
+ตรวจแล้วไม่พบเครื่องมืออัตโนมัติเบราว์เซอร์ในโครงการนี้:
+
+  backend node_modules: playwright absent, puppeteer absent
+  frontend node_modules: ไพบ playwright / puppeteer / selenium / webdriver ใด ๆ
+
+ดังนั้น PART C = NOT TESTED (ไม่สามารถทดสอบผ่านเบราว์เซอร์จริงโดยอัตโนมัติได้)
+
+C.2 — ขั้นตอนทดสอบผ่านเบราว์เซอร์จริง (manual test steps)
+
+ให้ทดสอบด้วยเบราว์เซอร์จริง (เช่น Chrome, Edge) ตามขั้นตอนต่อไปนี้:
+
+1. เปิดหน้าเว็บแอปพลิเคชัน (frontend) ที่รันอยู่ แล้วเข้าสู่ระบบถ้าจำเป็น
+2. ไปที่หน้ารายการเอกสาร ค้นหาเอกสารประเภทไฟล์ (doc_type = 'file') ที่มีปุ่มดาวน์โหลด
+3. คลิกปุ่มดาวน์โหลดบนเอกสารใดเอกสารหนึ่ง
+4. ตรวจสอบว่า:
+   - เบราว์เซอร์เริ่มดาวน์โหลดไฟล์ (มีชื่อไฟล์ถูกต้องตาม Content-Disposition)
+   - ไฟล์ที่ดาวน์โดหลดมาเปิดอ่านได้ (ถ้าเป็น PDF ต้องขึ้นต้นด้วย %PDF)
+   - มีการแสดง toast notification / loading state ตามที่ frontend ออกแบบไว้
+   - หลังดาวน์โหลดสำเร็จ จำนวน download count ในหน้ารายละเอียดเอกสารเพิ่มขึ้น 1 (เมื่อรีเฟรชหน้า)
+5. (ทดสอบกรณีผิดพลาด) พยายามดาวน์โหลดเอกสารที่ไม่มีไฟล์จริงใน storage ตรวจสอบว่าได้ error message แทนการดาวน์โหลดไฟล์ผิด
+6. (ทดสอบบนมือถือ) เปิดหน้าเดียวกันบนเบราว์เซอร์มือถือ ยืนยันว่าปุ่มดาวน์โหลดทำงานและดาวน์โหลดไฟล์ได้
+
+ผลลัพธ์ที่คาดหวัง:
+- ปุ่มดาวน์โหลดปรากฏและกดได้ในทุกมุมมองที่แสดงรายการเอกสาร (card view, list view, table view) และใน modal รายละเอียดเอกสาร
+- การดาวน์โหลดใช้ Fetch + Blob แล้วสร้าง object URL กระตุ้นให้เบราว์เซอร์ดาวน์โหลด (ยกเลิก object URL หลังใช้งานแล้ว)
+- ไฟล์ขนาดเล็กกว่า 1 MB (PDF ส่วนใหญ่ประมาณ 350–743 KB) ใช้หน่วยความจำน้อยมาก
+- ไม่มีการดาวน์โหลดไฟล์ซ้ำหรือเรียก metrics ซ้ำ
+
+================================================================================
+สรุป PART C
+================================================================================
+
+| รายการ | สถานะ | หมายเหตุ |
+|--------|--------|----------|
+| Browser automation package | NOT TESTED | ไม่มี playwright/puppeteer/selenium ติดตั้งในโครงการ |
+| ทดสอบเบราว์เซอร์จริง | NOT TESTED | จัดเตรียม manual test steps ไว้ใน C.2 แล้ว |
+| Frontend downloadDoc() syntax | PASS (จาก Report 72) | node --check app.js ผ่าน ไม่มี syntax error |
+
+PART C: ไม่ได้ทดสอบจริง (ไม่มีเครื่องมืออัตโนมัติ) — manual test steps ระบุไว้ข้างต้น
+
+================================================================================
+สรุปภาพรวมทั้งหมด (Task 73)
+================================================================================
+
+| ส่วน | สถานะ | หมายเหตุ |
+|------|--------|----------|
+| Part A — File Descriptor Security | PASS | แก้ syntax error (`const resolvedRoot` ซ้ำ) แล้ว node --check ผ่าน เซิร์ฟเวอร์รันได้ openSync/fstatSync/realpathSync ป้องกัน symlink/junction/TOCTOU เหลือข้อจำกัดเล็กน้อยบน Windows (documented) |
+| Part B — Download Metrics | PASS | downloads 5 → 6 (+1 exactement) ไม่มี duplicate POST /metrics |
+| Part C — Browser E2E | NOT TESTED | ไม่มี browser automation package manual test steps ระบุไว้ใน C.2 |
+
+ข้อจำกัดที่ยังคงอยู่ (ยังไม่แก้):
+1. ไม่มีเอกสารประเภท DOC, DOCX, XLS, ZIP, JPEG ในฐานข้อมูลสำหรับทดสอบการดาวน์โหลดจริง (มีเฉพาะ PDF)
+2. ไม่มีเอกสารประเภท link (doc_type = 'link') ในฐานข้อมูลสำหรับทดสอบการเปิดลิงก์ผ่าน Frontend
+3. การทดสอบผ่านเบราว์เซอร์จริงไม่สามารถทำได้ (ไม่มี browser automation package)
+4. realpathSync() defense-in-depth ไม่กัน TOCTOU ได้ 100% บน Windows (documented limitation)
+
+Canonical Storage: ยังคงเดิม 16,074 ไฟล์, 13,521,068,003 bytes (ไม่ได้แก้ไข ไม่ได้คัดลอกซ้ำ)
+PostgreSQL: ใช้ development port 5433 เท่านั้น (ไม่แตะ 5432, ไม่เชื่อมต่อ Legacy หรือ Z:)
+
+================================================================================
+END OF REPORT 73
+================================================================================

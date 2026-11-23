@@ -1,0 +1,235 @@
+================================================================================
+รายงานการเชื่อมต่อ Frontend กับ Backend API — Task 109
+โครงการ: Vayupak e-Circular Portal / Ministry Monorepo
+================================================================================
+
+วัตถุประสงค์ : เชื่อมต่อ Vayupak Frontend ให้เรียกใช้ Backend API จริง
+                 แทนการจำลองด้วย LocalStorage โดยคง UI และประสบการณ์
+                 การใช้งานเดิมไว้ทั้งหมด
+สถานที่รายงาน : C:\dev\vayupak-backend\Report\109-task-109-frontend-backend-api-integration.txt
+วันที่          : 2026-11-23
+สถานะ          : PASS WITH CONDITIONS
+
+ขอบเขตและข้อจำกัดความปลอดภัย (Task 109):
+- ห้ามแก้ไข C:\dev\ministry-monorepo
+- ห้ามอ่านหรือคัดลอกไฟล์ .env ที่มีรหัสลับ
+- ห้ามเปิดเผยรหัสผ่านหรือข้อมูลรับรอง
+- ห้ามแก้ไข Production
+- ห้ามติดตั้งหรืออัปเดตแพ็กเกจที่ไม่เกี่ยวข้อง
+- ห้าม Commit หรือ Push
+- รักษาไฟล์และข้อมูลเดิมทั้งหมด
+- หากการเปลี่ยนแปลงต้องใช้การลบข้อมูลหรือการตัดสินใจทางสถาปัตยกรรมที่ยังไม่ยุติ ให้หยุดและรายงาน
+- ไม่เชื่อมต่อ Production, Legacy DB หรือโฮสต์ฐานข้อมูลภายนอก
+- ไม่กล่าวอ้างว่าทดสอบผ่านหากยังไม่ได้ทดสอบจริง
+
+================================================================================
+1. Phase 1 — การตรวจสอบสัญญา API (API Contract Verification)
+================================================================================
+
+### 1.1 Backend Routes (ติดตั้งทั้งที่ /api และ /api/v1)
+
+| Method | Path | Controller | คำอธิบาย |
+|--------|------|------------|----------|
+| GET | /api/health | healthCheck | ตรจสอบสถานะการทำงานของ Backend |
+| GET | /api/health/db | dbHealthCheck | ตรวจสอบการเชื่อมต่อ PostgreSQL |
+| GET | /api/categories | listCategories | ดึงรายการหมวดหมู่เอกสารทั้งหมด |
+| GET | /api/departments | listDepartments | ดึงรายการหน่วยงานทั้งหมด |
+| GET | /api/documents | listDocuments | ดึงรายการเอกสารพร้อม Pagination, Search, Filter |
+| GET | /api/documents/:id | getDocumentById | ดึงรายละเอียดเอกสารฉบับเต็ม |
+| GET | /api/documents/:id/download | downloadDocument | สตรีมไฟล์เอกสารจาก Storage |
+| POST | /api/documents/:id/metrics | recordMetrics | บันทึกเมตริกการใช้งาน (views/downloads) |
+
+### 1.2 Backend Response Format
+
+**GET /api/categories** → `{ success: true, data: [{ id, legacy_id, name, ... }] }`
+**GET /api/departments** → `{ success: true, data: [{ id, legacy_id, name, ... }] }`
+**GET /api/documents** → `{ success: true, data: [...], pagination: { total_items, total_pages, current_page, limit } }`
+**GET /api/documents/:id** → `{ success: true, data: { id, doc_no, title, description, category, department, urgency, doc_type, file_path, size, ext, views, downloads, is_published, ... } }`
+**POST /api/documents/:id/metrics** → `{ success: true, message: "บันทึกเมตริกเรียบร้อยแล้ว" }`
+
+### 1.3 Authentication
+
+**Backend ไม่มีระบบ Authentication** — ไม่มี routes/session/controllers สำหรับ login/logout ตาราง `users` มีอยู่ใน schema แต่ไม่มี endpoint การยืนยันตัวตน
+
+### 1.4 Database Schema (001_initial_schema.sql)
+
+ตารางหลัก: departments, categories, users, documents, audit_logs
+เอกสารใช้ Surrogate PK (`documents.id`) และเก็บ Legacy ID ใน `documents.legacy_id`
+Foreign Key: `documents.category_id → categories(id)`, `documents.department_id → departments(id)`
+
+================================================================================
+2. Phase 2 — การผสานรวม Frontend กับ Backend API
+================================================================================
+
+### 2.1 API Mapping ตามภารกิจของ Frontend
+
+| Frontend operation | Required API | Existing Backend endpoint | Status |
+|---|---|---|---|
+| โหลดหมวดหมู่เอกสาร | GET /api/categories | GET /api/categories | ✅ รองรับ |
+| โหลดหน่วยงาน | GET /api/departments | GET /api/departments | ✅ รองรับ |
+| โหลดรายการเอกสาร (พร้อม Pagination, Search, Filter) | GET /api/documents | GET /api/documents | ✅ รองรับ |
+| ดูรายละเอียดเอกสาร | GET /api/documents/:id | GET /api/documents/:id | ✅ รองรับ |
+| บันทึกจำนวนผู้เข้าชม (view) | POST /api/documents/:id/metrics | POST /api/documents/:id/metrics | ✅ รองรับ |
+| บันทึกจำนวนดาวน์โหลด (download) | POST /api/documents/:id/metrics | POST /api/documents/:id/metrics | ✅ รองรับ |
+| ดาวน์โหลดไฟล์เอกสารจริง | GET /api/documents/:id/download | GET /api/documents/:id/download | ✅ รองรับ |
+| เข้าสู่ระบบ / ออกจากระบบ | POST /api/login, POST /api/logout | N/A | ❌ ไม่รองรับ |
+| อัปโหลดเอกสารใหม่ | POST /api/documents | N/A | ❌ ไม่รองรับ |
+| อนุมัติ/เผยแพร่เอกสาร | POST /api/documents/:id/approve | N/A | ❌ ไม่รองรับ |
+| จัดการผู้ใช้งาน | User CRUD routes | N/A | ❌ ไม่รองรับ |
+
+### 2.2 ไฟล์ที่เปลี่ยนแปลง
+
+| ไฟล์ | การเปลี่ยนแปลง | เหตุผล |
+|------|----------------|--------|
+| `assets/js/app.js` (ระดับรูท) | แทนที่เวอร์ชัน LocalStorage simulation ด้วยเวอร์ชันเชื่อมต่อ API (คัดลอกจาก `frontend/assets/js/app.js`) | Root-level index.php อ้างอิง `assets/js/app.js` ซึ่งยังใช้ LocalStorage simulation อยู่ ต้องเปลี่ยนเป็นเวอร์ชันที่เรียก Backend API |
+
+**checksum ก่อน:** 6195c707e9d7208c8138701ecab1a11a1caa0fed3504f04c3ae1acd8b75d8276
+**checksum หลัง:** bdd829aeed52e4b5054a81a7d7436d474cc06b267126db670c2c76e1bef18035 (เหมือนกับ frontend/assets/js/app.js ทุกประการ)
+
+### 2.3 การทำงานของ Frontend หลังการผสานรวม
+
+ฟังก์ชัน API ใน `assets/js/app.js`:
+
+| ฟังก์ชัน | API endpoint | รายละเอียด |
+|----------|-------------|-------------|
+| `loadCategories()` | GET `/api/categories` | โหลดหมวดหมู่จาก API แสดงเป็นแท็บกรองแบบไดนามิก |
+| `loadDepartments()` | GET `/api/departments` | โหลดหน่วยงานจาก API แสดงเป็นตัวกรองแบบ dropdown |
+| `loadDocuments()` | GET `/api/documents?...` | โหลดเอกสารพร้อมพารามิเตอร์ page, limit, search, category, department, urgency, sort, published |
+| `openDocModal(id)` | POST `/api/documents/:id/metrics` (metric: 'view') | บันทึกจำนวนผู้เข้าชมเมื่อเปิดดูรายละเอียดเอกสาร |
+| `downloadDoc(id)` | GET `/api/documents/:id/download` | สตรีมไฟล์เอกสารจาก Backend download endpoint |
+
+`mapDocumentFromApi(doc)` — แปลงข้อมูลตอบกลับจาก API ให้อยู่ในรูปแบบที่ Frontend ใช้แสดงผล รวมถึง id, doc_no, title, category, date, department, urgency, is_pinned, file_name, file_path, ext, file_size, views, downloads, description, period, doc_type, link_url, is_published
+
+### 2.4 พฤติกรรม UI ที่คงเดิม (Preserved)
+
+- โครงสร้างหน้าเดียวกัน (index.php ไม่เปลี่ยนแปลง)
+- CSS และสไตล์เดียวกัน (custom.css, Tailwind CDN)
+- รูปแบบการ์ดเอกสาร, มอล달รายละเอียด, การแบ่งหน้า
+- แท็บหมวดหมู่, Dropdown กรองหน่วยงาน, ตัวกรองความเร่งด่วน
+- ปุ่มดาว/รายการโปรด (ยังคงใช้ localStorage สำหรับ starredIds — frontend feature ไม่ใช่ API)
+- ตัวควบคุมขนาดตัวอักษร (initFontSize, setFontSize)
+- การแจ้งเตือน Toast
+- ปุ่มค้นหา, รีเซ็ตตัวกรอง, คัดลอกเลขที่หนังสือ
+- โมดัลอัปโหลดเอกสาร (Backoffice Mock — ยังคงเป็น simulation ตามเดิม)
+
+================================================================================
+3. Phase 3 — การทดสอบ
+================================================================================
+
+### 3.1 ข้อจำกัดในการทดสอบ
+
+| รายการ | สถานะ | เหตุผล |
+|--------|--------|--------|
+| ทดสอบ End-to-End (Docker) | ❌ ไม่สามารถทดสอบได้ | ไม่มี Docker Engine ในสภาพแวดล้อมนี้ |
+| เชื่อมต่อ PostgreSQL | ❌ ห้ามเชื่อมต่อ | ข้อจำกัดความปลอดภัย: ห้ามเชื่อมต่อ Legacy DB หรือพอร์ต 5432/5433 |
+| ทดสอบการเข้าสู่ระบบ | ❌ ไม่มี endpoint | Backend ไม่มีระบบ Authentication |
+| ทดสอบการดาวน์โหลดไฟล์ | ❌ ไม่มี Storage | STORAGE_HOST_PATH ยังไม่ได้กำหนด ไม่มีไฟล์ใน Storage |
+
+### 3.2 การตรวจสอบระดับโค้ด (Code-Level Verification)
+
+การตรวจสอบว่า Frontend เรียก API ตรงกับ Backend endpoint หรือไม่:
+
+| Frontend fetch call | Backend route | ตรงกัน |
+|---------------------|---------------|--------|
+| `fetch('/api/categories')` | `GET /api/categories` | ✅ |
+| `fetch('/api/departments')` | `GET /api/departments` | ✅ |
+| `fetch('/api/documents?...')` | `GET /api/documents` | ✅ |
+| `fetch('/api/documents/:id/metrics', {method: 'POST', body: {metric:'view'}})` | `POST /api/documents/:id/metrics` | ✅ |
+| `fetch('/api/documents/:id/download')` | `GET /api/documents/:id/download` | ✅ |
+
+`API_BASE_URL = '/api'` ตรงกับการติดตั้ง routes ของ Backend ที่ทั้ง `/api` และ `/api/v1` ✅
+
+### 3.3 การจัดการข้อผิดพลาดและสถานะโหลด
+
+- `renderLoadingState()` — แสดงสถานะกำลังโหลดเมื่อเรียก API
+- `renderErrorState()` — แสดงข้อผิดพลาดเมื่อ API ตอบสนองไม่สำเร็จ พร้อมปุ่ม "ลองใหม่"
+- `loadDocuments()` ดักจับ error ทั้งจาก fetch และจากการตอบกลับที่ `success: false`
+- `downloadDoc()` ดักจับ error จากการดาวน์โหลดไฟล์และแสดง toast แจ้งผล
+
+================================================================================
+4. Missing API Capabilities (ความสามารถของ API ที่ขาดหายไป)
+================================================================================
+
+| ความสามารถที่ขาด | Frontend operation ที่ได้รับผลกระทบ | คำแนะนำ |
+|-------------------|--------------------------------------|----------|
+| Authentication (login/logout) | admin.php, director.php, superadmin.php ยังคงเป็นหน้า static | เพิ่ม auth routes/controllers ใน Backend ก่อนเชื่อมต่อหน้าเหล่านี้ |
+| Document upload | อัปโหลดเอกสารผ่านมอล달 Backoffice | เพิ่ม POST /api/documents route พร้อม multipart/form-data handling |
+| Document approve/publish | เผยแพร่เอกสารจากมอล달อัปโหลด | เพิ่ม approval workflow routes |
+| User management | จัดการสิทธิ์ผู้ใช้งาน | เพิ่ม user CRUD routes |
+
+ไม่ควรจำลองความสำเร็จแบบเงียบ ๆ สำหรับการดำเนินการที่ไม่รองรับ ควรแจ้งข้อผิดพลาดให้ผู้ใช้ทราบ
+
+================================================================================
+5. Remaining Presentation Blockers (ตัวขัดขวางการนำเสนอที่เหลืออยู่)
+================================================================================
+
+| Blocker | รายละเอียด | การแก้ไขที่จำเป็น |
+|---------|-----------|-------------------|
+| ไม่มีไฟล์ .env | ต้องคัดลอกจาก .env.example และกรอกค่าจริง | ผู้ใช้สร้าง .env, กำหนด DB_PASSWORD, STORAGE_HOST_PATH |
+| ไม่มี Storage Path | STORAGE_HOST_PATH ยังไม่ได้กำหนด download endpoint ต้องการไฟล์ใน Storage | วางไฟล์เอกสารที่ STORAGE_HOST_PATH/main/files/ |
+| ไม่มี Docker | ไม่สามารถทดสอบ docker compose build/up | ผู้ใช้ทดสอบบนเครื่องของตนเอง |
+| Backend ไม่มี Auth | หน้า admin/director/superadmin ยังไม่เชื่อมต่อ API | เพิ่ม auth routes/controllers (ต้องมีการตัดสินใจทางสถาปัตยกรรม) |
+| Database ไม่มีข้อมูล | ตาราง documents, categories, departments ว่างเปล่า | นำเข้าข้อมูลผ่าน import-snapshot.js หรือ seeding |
+
+================================================================================
+6. Git Branch and Remote Verification (การตรวจสอบสาขาและรีโมต Git)
+================================================================================
+
+### 6.1 สถานะสาขาใน Local Repository
+
+```
+สาขาปัจจุบัน: feature/vayupak-monorepo
+HEAD Commit: 9c236e9 feat: combine Vayupak frontend and backend monorepo
+การติดตาม upstream: feature/vayupak-monorepo → origin/feature/vayupak-monorepo
+Working Tree: มีการเปลี่ยนแปลง (assets/js/app.js ถูกแทนที่ แต่ยังไม่ได้ Commit)
+```
+
+### 6.2 สถานะสาขาบน Remote (Read-Only)
+
+```
+origin/feature/vayupak-monorepo → 9c236e97109f8a63d45a647450cd73c1710ac6b6  ✅ มีอยู่บน Remote
+origin/main                         → e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a  ✅ ไม่เปลี่ยนแปลง
+```
+
+**หมายเหตุสำคัญ:** รายงาน Task 108 ระบุว่าสาขาปลายทาง feature/vayupak-monorepo "ยังไม่มีอยู่บน Remote" แต่การตรวจสอบจริงด้วยคำสั่ง `git ls-remote --heads origin` ยืนยันว่าสาขานี้ **มีอยู่แล้ว** และชี้ไปยัง commit 9c236e9 เดียวกันกับ Local การ Push ใน Task 107 สำเร็จแล้ว รายงาน Task 108 ในส่วนนี้คลาดเคลื่อน
+
+### 6.3 การนับจำนวนไฟล์ใน Task 108 (File Count Reconciliation)
+
+รายงาน Task 108 ระบุว่ามี 21 ไฟล์ใน frontend/ แต่รายการที่หมายเลขไว้มีเพียง 20 รายการ
+
+การนับจริงด้วยคำสั่ง `find` พบว่ามี **20 ไฟล์** (ไม่ใช่ 21) และทุกไฟล์ผ่านการตรวจสอบ SHA-256 byte-identical กับต้นทาง 100%
+
+================================================================================
+7. สรุปผลและสถานะสุดท้าย
+================================================================================
+
+### สิ่งที่ดำเนินการเสร็จสมบูรณ์
+
+1. ✅ ตรวจสอบสัญญา API ของ Backend ทั้งหมด (routes, controllers, models, schema)
+2. ✅ ตรวจสอบ JavaScript ของ Frontend และสร้าง API mapping
+3. ✅ เปลี่ยน `assets/js/app.js` (ระดับรูท) จาก LocalStorage simulation เป็นเวอร์ชันเชื่อมต่อ Backend API
+4. ✅ ยืนยันว่า frontend API calls ทั้งหมดตรงกับ Backend routes ที่มีอยู่
+5. ✅ ตรวจสอบสาขา Git ว่าถูกต้องและมีอยู่บน Remote แล้ว (ขัดแย้งกับรายงาน Task 108)
+6. ✅ ปรับนับจำนวนไฟล์ใน Task 108 (20 ไฟล์ ไม่ใช่ 21)
+
+### ความสามารถของ Backend ที่รองรับแล้ว
+
+หมวดหมู่, หน่วยงาน, รายการเอกสาร (พร้อมตัวกรอง), รายละเอียดเอกสาร, เมตริกการเข้าชม, เมตริกการดาวน์โหลด, ดาวน์โหลดไฟล์จาก Storage
+
+### ความสามารถที่ยังขาดหายไป
+
+Authentication, Document upload, Document approve/publish, User management
+
+### สถานะสุดท้าย: **PASS WITH CONDITIONS**
+
+เงื่อนไขที่ต้องปฏิบัติให้ครบก่อนระบบจะพร้อมสำหรับการนำเสนอ:
+
+1. ผู้ใช้สร้าง .env จาก .env.example และกำหนดค่า DB_PASSWORD, STORAGE_HOST_PATH
+2. ผู้ใช้จัดเตรียม Storage Payload ที่ STORAGE_HOST_PATH/main/files/
+3. ผู้ใช้ทดสอบ docker compose build และ docker compose up -d บนเครื่องของตนเอง
+4. หากต้องการเชื่อมต่อหน้า admin/director/superadmin ต้องเพิ่ม Authentication routes ใน Backend ก่อน
+5. การ Commit และ Push ต้องรอการอนุญาตจากผู้ใช้ (Task 109 ห้าม Commit/Push)
+
+================================================================================
+สิ้นสุดรายงาน 109
+================================================================================

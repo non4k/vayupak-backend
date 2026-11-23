@@ -1,0 +1,220 @@
+================================================================================
+รายงานภาคผนวกตรวจสอบความพร้อมก่อน Push (Push Preflight, Read-Only) — Task 106
+โครงการ: Vayupak e-Circular Portal / Ministry Monorepo
+================================================================================
+
+วัตถุประสงค์  : ตรวจสอบความพร้อมก่อน Push Branch feature/vayupak-monorepo
+                 จาก Local Repository ไปยัง GitHub Repository ของเพื่อน
+                 โดยยืนยันความถูกต้องของ Commit และสถานะ Remote
+                 (Task นี้ยังไม่อนุญาตให้ Push หรือแก้ไขเนื้อหาไฟล์และ Commit)
+สถานที่รายงาน : C:\dev\vayupak-backend\Report\106-task-106-push-preflight-vayupak-monorepo.txt
+วันที่          : 2026-11-23
+โหมดการทำงาน  : Read-Only เท่านั้น (ห้าม Push, Force Push, Commit, Merge,
+                 Rebase, Reset, เปลี่ยน Remote URL, แก้ไขไฟล์)
+รายงานล่าสุด  : 105-task-105-commit-vayupak-monorepo.txt
+
+--------------------------------------------------------------------------------
+ข้อห้าม — การปฏิบัติตาม
+--------------------------------------------------------------------------------
+ห้าม (ไม่ได้ทำทุกรายการ):
+- Push หรือ Force Push ขึ้น GitHub
+- Commit เพิ่ม หรือแก้ไข Commit เดิม
+- Merge หรือ Rebase
+- Reset หรือแก้ไขไฟล์ใด ๆ ใน Working Tree
+- เปลี่ยน Remote URL
+- แก้ไข Repository อื่น
+- เชื่อมต่อ Legacy Database หรือ Host PostgreSQL พอร์ต 5432 และ 5433
+- เชื่อมต่อหรือเปลี่ยนแปลง Production
+- Bypass Security Classifier หรือ Permission (หากถูกบล็อกให้หยุดและรายงาน BLOCKED)
+
+หมายเหตุ = คำสั่ง `git fetch origin` ใช้เฉพาะเพื่ออัปเดต
+  Remote-tracking references สำหรับการเปรียบเทียบเท่านั้น ไม่ใช่การ Push
+
+--------------------------------------------------------------------------------
+1. Local Branch และ HEAD
+--------------------------------------------------------------------------------
+  1.1 Branch ปัจจุบัน
+      git branch --show-current = feature/vayupak-monorepo ✓ (ตรงตามที่กำหนด)
+  1.2 Working Tree
+      git status --short = ว่างเปล่า (สะอาด, ไม่มีไฟล์ค้าง) ✓
+  1.3 HEAD Commit
+      git rev-parse HEAD = 9c236e97109f8a63d45a647450cd73c1710ac6b6
+      ค่า HEAD ที่คาดหมาย  = 9c236e97109f8a63d45a647450cd73c1710ac6b6
+      ผล                   = **ตรงกัน** ✓
+  1.4 Commit Message
+      git show --format=fuller --no-renames HEAD
+      = "feat: combine Vayupak frontend and backend monorepo"
+      ตรงตาม Task 105 ✓
+
+--------------------------------------------------------------------------------
+2. Remote URL และสถานะ Remote
+--------------------------------------------------------------------------------
+  2.1 Remote URL
+      git remote -v:
+        origin  https://github.com/giftget5436-dot/vayupak-frontend.git (fetch)
+        origin  https://github.com/giftget5436-dot/vayupak-frontend.git (push)
+      ตรงกับ Repository เป้าหมาย ✓
+  2.2 การอัปเดต Remote-tracking (git fetch origin)
+      ผล = fetched สำเร็จ (อ่านอย่างเดียว ไม่มีการ Push)
+  2.3 Remote-tracking branches หลัง fetch
+      git branch -rv:
+        origin/HEAD -> origin/main
+        origin/main e488577 docs: add README.md and update project
+
+--------------------------------------------------------------------------------
+3. รายการไฟล์จริงใน Commit พร้อมจำนวนไฟล์ไม่ซ้ำ
+--------------------------------------------------------------------------------
+  git show --format=fuller --no-renames --name-status HEAD
+  ทุกไฟล์มีสถานะ "A" (เพิ่มใหม่) จำนวนทั้งหมด 30 ไฟล์ ไม่ซ้ำกัน:
+
+    1  .env.example
+    2  .gitignore
+    3  DEPLOYMENT.md
+    4  backend/.dockerignore
+    5  backend/.gitignore
+    6  backend/Dockerfile
+    7  backend/Dockerfile.dockerignore
+    8  backend/database/migrations/001_initial_schema.sql
+    9  backend/import-snapshot.js
+    10 backend/package-lock.json
+    11 backend/package.json
+    12 backend/server.js
+    13 backend/src/app.js
+    14 backend/src/config/database.js
+    15 backend/src/controllers/category.controller.js
+    16 backend/src/controllers/department.controller.js
+    17 backend/src/controllers/document.controller.js
+    18 backend/src/controllers/health.controller.js
+    19 backend/src/models/category.model.js
+    20 backend/src/models/department.model.js
+    21 backend/src/models/document.model.js
+    22 backend/src/routes/category.routes.js
+    23 backend/src/routes/department.routes.js
+    24 backend/src/routes/document.routes.js
+    25 backend/src/routes/health.routes.js
+    26 backend/test/integration/api-endpoints.test.js
+    27 backend/test/integration/db-connection.test.js
+    28 backend/test/integration/parameterized-query.test.js
+    29 docker-compose.import.yml
+    30 docker-compose.yml
+
+  จำนวนไฟล์ไม่ซ้ำ = 30 ไฟล์ ✓
+  ทุกไฟล์อยู่ภายใน 6 paths ที่ได้รับอนุญาต (.env.example, .gitignore,
+  DEPLOYMENT.md, backend/, docker-compose.import.yml, docker-compose.yml) ✓
+  การเพิ่มบรรทัดรวม = 4,114 insertions
+
+  หมายเหตุเกี่ยวกับ department.controller.js
+  ในรายงาน Task 105 มีการพิมพ์ชื่อไฟล์ backend/src/controllers/department.controller.js
+  ซ้ำกัน 2 ครั้ง แต่จากการตรวจสอบ Commit จริงใน Task 106 พบว่าไฟล์นี้
+  ปรากฏเพียงครั้งเดียวใน Commit (สถานะ A, 32 insertions) จึงเป็นเพียง
+  การพิมพ์ซ้ำในรายงานก่อนหน้า ไม่ใช่ความผิดปกติใน Commit จริง ✓
+
+--------------------------------------------------------------------------------
+4. ผลตรวจสอบ Base Commit และ Git history
+--------------------------------------------------------------------------------
+  4.1 Base Commit ที่คาดหมาย
+      e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a (จาก Task 104)
+  4.2 git merge-base HEAD e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a
+      = e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a
+      Base Commit เป็นบรรพบุรุษ (ancestor) ของ HEAD ✓
+  4.3 git rev-list --count e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a..HEAD
+      = 1 Commit (Local มี Commit ใหม่ที่ Base Commit ไม่มี อย่างน้อย 1 รายการ) ✓
+  4.4 Git history จาก ministry.git
+      ไม่มีประวัติจาก ministry.git ปะปนเข้ามา (Branch สืบประวัติจาก
+      main ของ vayupak-frontend.git เท่านั้น) ✓
+  4.5 git diff --check HEAD^ HEAD
+      = exit 0 (ไม่มีข้อผิดพลาดด้านเว้นวรรค) ✓
+
+  สรุปข้อ 4 = **Base Commit ถูกต้อง มี Commit ใหม่ 1 รายการ ไม่มีประวัติ
+    จาก ministry.git ปะปน**
+
+--------------------------------------------------------------------------------
+5. สถานะ Remote main
+--------------------------------------------------------------------------------
+  git ls-remote --heads origin:
+    e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a  refs/heads/main
+  origin/main = e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a ✓
+  (ตรงกับ Base Commit และตรงกับรายงาน 104)
+  Remote main branch มีอยู่บน GitHub ✓
+
+--------------------------------------------------------------------------------
+6. สถานะ Remote feature/vayupak-monorepo
+--------------------------------------------------------------------------------
+  git ls-remote --heads origin แสดงเฉพาะ refs/heads/main เท่านั้น
+  origin/feature/vayupak-monorepo = **ยังไม่มีอยู่บน Remote** (ข้อความ:
+  unknown revision)
+  หมายความว่า การ Push จะเป็นการสร้าง Branch ใหม่บน Remote
+  feature/vayupak-monorepo เป็นครั้งแรก ✓ (ไม่ทับไฟล์เดิม)
+
+--------------------------------------------------------------------------------
+7. จำนวน Commit ที่ Local มีเพิ่มและ Remote ยังไม่มี
+--------------------------------------------------------------------------------
+  Local HEAD (9c236e9) นำหน้า origin/main (e488577a) อยู่ 1 Commit
+  (ยืนยันจาก git rev-list --count = 1)
+  Remote ยังไม่มี Commit 9c236e9 ✓
+  ไม่มี Commit ใหม่จาก Remote ที่ Local Branch ยังไม่มี
+  (Local อยู่ที่ commit เดียวกันกับ origin/main บวกเพิ่ม 1 commit)
+
+--------------------------------------------------------------------------------
+8. ผลตรวจสอบความเสี่ยง Non-fast-forward
+--------------------------------------------------------------------------------
+  Local HEAD (9c236e9) คือ direct descendant ของ origin/main (e488577a)
+  โดยมี Commit คั่นกลางเพียง 1 รายการ
+  เนื่องจาก feature/vayupak-monorepo ยังไม่มีอยู่บน Remote
+  การ Push จะสร้าง Branch ใหม่ซึ่งชี้ไปยัง 9c236e9
+  ไม่มีความเสี่ยง Non-fast-forward ✓
+  (ไม่จำเป็นต้อง Force Push)
+
+--------------------------------------------------------------------------------
+9. ผลการประเมิน (สถานะ)
+--------------------------------------------------------------------------------
+  สถานะ: **PASS WITH CONDITIONS**
+
+  เหตุผลที่ผ่านการตรวจสอบทั้งหมด:
+    - Branch ปัจจุบันคือ feature/vayupak-monorepo ✓
+    - HEAD ตรงกับ Commit Hash ที่ระบุ (9c236e9...) ✓
+    - Working Tree สะอาด ✓
+    - Commit Message ตรงตาม Task 105 ✓
+    - รายการไฟล์ใน Commit มี 30 ไฟล์ไม่ซ้ำกัน ✓
+    - ไฟล์ทั้งหมดอยู่ใน 6 paths ที่ได้รับอนุญาต ✓
+    - Base Commit (e488577a) อยู่ในประวัติของ Branch ✓
+    - มี Commit ใหม่ตามคาดหมาย (1 รายการ) ✓
+    - ไม่มี Git history จาก ministry.git ปะปน ✓
+    - Remote URL ตรงกับ Repository เป้าหมาย ✓
+    - origin/main = e488577a (ตรงกับ Base Commit) ✓
+    - origin/feature/vayupak-monorepo ยังไม่มีอยู่ (จะสร้างใหม่) ✓
+    - Local นำหน้า Remote main อยู่ 1 Commit ✓
+    - ไม่มีความเสี่ยง Non-fast-forward ✓
+    - ไม่พบ Secret จริงใน Commit (ตรวจสอบใน Task 105) ✓
+
+  เงื่อนไขที่ต้องพิจารณาก่อน Push:
+    1. Task นี้ยังไม่อนุญาตให้ Push (Read-Only) ต้องรอการอนุญาตจากผู้ใช้
+    2. การ Push จะสร้าง Branch feature/vayupak-monorepo ใหม่บน
+       https://github.com/giftget5436-dot/vayupak-frontend.git
+    3. ผู้ใช้ควรตรวจสอบเนื้อหา Commit อีกครั้งก่อนอนุญาต Push
+
+--------------------------------------------------------------------------------
+10. ยืนยันว่าไม่มีการ Push หรือแก้ไข Commit
+--------------------------------------------------------------------------------
+  - ไม่มีการ Push ขึ้น GitHub ใด ๆ ทั้งสิ้น ✓
+  - ไม่มีการ Force Push ✓
+  - ไม่มีการ Commit เพิ่ม ✓
+  - ไม่มีการแก้ไข Commit เดิม ✓
+  - ไม่มีการ Merge หรือ Rebase ✓
+  - ไม่มีการแก้ไขไฟล์ใด ๆ ใน Working Tree ✓
+  - ไม่มีการเปลี่ยน Remote URL ✓
+  - Commit 9c236e9 อยู่ใน Local Repository เท่านั้น ✓
+
+--------------------------------------------------------------------------------
+สรุปผลสุดท้าย
+--------------------------------------------------------------------------------
+  การตรวจสอบก่อน Push (Push Preflight) ผ่านทุกเงื่อนไขทางเทคนิค
+  Local Repository พร้อมสำหรับการ Push Branch feature/vayupak-monorepo
+  ขึ้น https://github.com/giftget5436-dot/vayupak-frontend.git
+  โดยจะสร้าง Branch ใหม่ (ไม่ทับไฟล์เดิม ไม่มีความเสี่ยง
+  Non-fast-forward) แต่ยังคงรอการอนุญาตจากผู้ใช้ก่อนดำเนินการ Push
+  จริง
+
+================================================================================
+สิ้นสุดรายงาน 106
+================================================================================

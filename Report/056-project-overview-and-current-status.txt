@@ -1,0 +1,444 @@
+================================================================================
+VAYUPAK BACKEND — รายงานภาพรวมโครงการและสถานะปัจจุบัน
+================================================================================
+วันที่: 2026-11-19
+โครงการ: Vayupak Backend — ระบบจัดการเอกสารดาวน์โหลด
+เครื่อง: NON4K (Windows 11 Home Single Language)
+ไดเรกทอรีทำงาน: C:\dev\vayupak-backend
+สาขา Git: main
+สถานะเอกสาร: อ่านอย่างเดียว (Read-only) — ไม่มีการแก้ไขซอร์ซโค้ด ฐานข้อมูล หรือการตั้งค่าใด ๆ
+
+================================================================================
+1. สรุปผู้บริหาร (Executive Summary)
+================================================================================
+
+Vayupak Backend เป็นระบบแบ็กเอนด์ Express 5.x สำหรับจัดการเอกสารดาวน์โหลด
+เชื่อมต่อกับ PostgreSQL 18.7 โดยใช้ node-postgres (pg) Connection Pool
+โครงการนี้อยู่ในขั้นตอนพัฒนาแบ็กเอนด์และเตรียมสภาพแวดล้อมฐานข้อมูล
+สำหรับการพัฒนา (Development) โค้ดแบ็กเอนด์ถูกเขียนเสร็จสมบูรณ์แล้ว
+แต่ยังไม่ได้สร้างฐานข้อมูลพัฒนา และยังไม่ได้ Execute Migration SQL
+credential สำหรับเชื่อมต่อ PostgreSQL Development Instance (Port 5433)
+ถูกจัดเก็บใน Windows Credential Manager แล้ว แต่ยังไม่ได้ตั้งค่า
+PGPASSWORD เพื่อใช้งานจริง
+
+สถานะสำคัญ:
+- ซอร์ซโค้ดแบ็กเอนด์: เขียนเสร็จแล้ว (Models, Controllers, Routes, database config)
+- ไฟล์ Migration SQL: สร้างแล้ว แต่ยังไม่ได้ Execute
+- PostgreSQL Development Instance: ทำงานอยู่ที่ Port 5433 (localhost เท่านั้น)
+- PostgreSQL Legacy Instance: ทำงานอยู่ที่ Port 5432 (ห้ามแตะต้อง)
+- Credential: จัดเก็บใน Windows Credential Manager (target: VayupakDevPostgreSQL)
+- ฐานข้อมูล vayupak_dev_task12: ยังไม่ถูกสร้าง
+- Integration Tests: เขียนเสร็จแล้ว แต่ยังไม่รันกับฐานข้อมูลจริง
+- FK Constraints: เพิ่มใน Migration SQL แล้ว (รอ Schema Approval)
+
+================================================================================
+2. ภาพรวมโครงการ (Project Overview)
+================================================================================
+
+-------------------------------------------------------------------------------
+2.1 รายงานโครงการ (Project Reports)
+-------------------------------------------------------------------------------
+
+โฟลเดอร์ Report/ มีไฟล์รายงานทั้งหมด 55 ไฟล์ (ลำดับ 00–54) ที่ถูกเปลี่ยนชื่อ
+ให้เป็นตัวเลขเรียงลำดับตามลำดับวันที่ของรายงาน (งานเก่าไปใหม่) รายงาน
+Correction อยู่หลังรายงานต้นฉบับที่ถูกแก้ไขทุกรายการ SHA-256 ถูกยืนยันว่า
+เนื้อหาไม่เปลี่ยนแปลงก่อนและหลังการเปลี่ยนชื่อ
+
+รายงานสำคัญที่สรุปสถานะโครงการ:
+
+| ลำดับ | ชื่อรายงาน | วันที่ | สถานะสำคัญ |
+|-------|-----------|-------|-------------|
+| 00 | backend-database-api-design-proposal | 2026-11-16 | เสนอการออกแบบ Database และ API |
+| 01 | backend-readonly-audit | 2026-11-18 | ตรวจสอบแบ็กเอนด์แบบอ่านอย่างเดียว |
+| 02 | data-mapping-api-contract-review | 2026-11-18 | ทบทวนการแมปข้อมูลและสัญญา API |
+| 03 | legacy-snapshot-path-reconciliation | 2026-11-18 | ตรวจสอบสแนปช็อต Legacy (16,247 เรคคอร์ด) |
+| 04 | frontend-legacy-data-mapping | 2026-11-18 | แมปฟิลด์ Frontend กับ Legacy (39 ฟิลด์) |
+| 05 | snapshot-consistency-mapping-correction | 2026-11-18 | ตรวจสอบความสอดคล้องสแนปช็อตและแก้ไขการแมป |
+| 06–17 | รายงานย่อยการแมปข้อมูล, ค่าเริ่มต้น, ประเมินความจุ ฯลฯ | 2026-11-18 | รายละเอียดการแมปและกฎค่าเริ่มต้น |
+| 18 | postgresql-schema-design-draft | 2026-11-18 | ร่างการออกแบบสคีป PostgreSQL (Minimal Practical Schema) |
+| 19–32 | postgresql-schema-design-correction ถึง targeted-critical-defect-correction | 2026-11-18 | การแก้ไขสคีป 14 รอบ สคีปยัง NOT READY FOR APPROVAL |
+| 33 | postgresql-schema-backend-api-implementation | 2026-11-18 | Implement แบ็กเอนด์จริง (6 endpoints, Models, Controllers, Routes) |
+| 34 | postgresql-schema-backend-api-implementation-correction | 2026-11-18 | แก้ไขการ implement แบ็กเอนด์ |
+| 35 | legacy-data-preservation-final-correction | 2026-11-18 | การอนุรักษ์ข้อมูล Legacy |
+| 36 | legacy-field-inventory-id-collision-correction | 2026-11-18 | ตรวจสอบ Legacy 29 ฟิลด์และแก้ไขการชน ID |
+| 37 | Development-Database-Migration | 2026-11-18 | BLOCKED — PostgreSQL ยังไม่ติดตั้งในขณะนั้น |
+| 38 | PostgreSQL-Installation | 2026-11-18 | BLOCKED — PostgreSQL 18.7 ติดตั้งอยู่แล้วที่ Port 5432 |
+| 39 | Existing-PostgreSQL-Investigation | 2026-11-18 | ตรวจสอบอินสแตนซ์ PostgreSQL ที่มีอยู่ (Port 5432) |
+| 40 | PostgreSQL-Credential-Availability | 2026-11-18 | BLOCKED — ไม่พบ Credential ใด ๆ |
+| 41 | Isolated-PostgreSQL-Development-Setup | 2026-11-18 | PARTIAL — สร้างอินสแตนซ์แยกที่ Port 5433 สำเร็จ แต่บริการ Windows ลงทะเบียนไม่ได้ |
+| 42 | Development-Database-Readiness | 2026-11-19 | PASS — ระบบพร้อมสร้างฐานข้อมูลพัฒนา แต่ยังไม่ Execute Migration |
+| 43 | Schema-and-Integration-Test-Preparation | 2026-11-19 | เตรียม Integration Tests 2 ไฟล์ 11 test cases |
+| 44 | Integration-Test-Readiness | 2026-11-19 | ปรับปรุง Integration Tests ให้พร้อมทดสอบจริง |
+| 45 | Parameterized-Query-Verification | 2026-11-19 | ยืนยัน Parameterized Query ใน Document Model (3 test cases) |
+| 46 | Foreign-Key-Schema-Update | 2026-11-19 | เพิ่ม FK constraints 2 จุดใน Migration SQL |
+| 47 | Correction-Dev-Credential-Check | 2026-11-19 | BLOCKED — Credential Materialization ถูกปฏิเสธโดย Security Classifier |
+| 48 | PostgreSQL-Credential-Recovery | 2026-11-19 | COMPLETED — กู้คืนรหัสผ่านผ่าน single-user mode, เชื่อมต่อสำเร็จ |
+| 49 | Credential-Manager-Permission-Test | 2026-11-19 | BLOCKED — CredWrite ถูกปฏิเสธโดย [Secret-Store Writes] |
+| 50 | Permission-Resolution | 2026-11-19 | รายงานแนวทางแก้ไขข้อจำกัดสิทธิ์ (รอผู้ใช้อนุมัติ) |
+| 51 | Credential-Manager-Test | 2026-11-19 | PASS — ทดสอบ CredWrite/CredRead/CredDelete ด้วยข้อมูลดัมมี่ 5/5 |
+| 52 | Secure-PostgreSQL-Credentials | 2026-11-19 | COMPLETED — จัดเก็บ Credential ใน Windows Credential Manager |
+| 53 | Credential-Security-Review | 2026-11-19 | COMPLETED — ตรวจสอบความปลอดภัยการจัดเก็บ Credential |
+| 54 | Report-Directory-Audit | 2026-11-19 | ตรวจสอบไดเรกทอรี Report/ (อ่านอย่างเดียว) |
+
+ไฟล์ที่ยกเว้นจากการเปลี่ยนชื่อ: report.txt, task09_analysis.py, task09_data/,
+task09_department_lookup_section.md
+
+-------------------------------------------------------------------------------
+2.2 ซอร์ซโค้ดแบ็กเอนด์ (Backend Source Code)
+-------------------------------------------------------------------------------
+
+เทคโนโลยีที่ใช้:
+- Node.js v24.22.3
+- Express 5.x (framework)
+- pg v8.23.1 (node-postgres, connection pool)
+- dotenv, cors, helmet (dependencies)
+- node:test (built-in test framework สำหรับ Integration Tests)
+
+โครงสร้างไฟล์หลัก:
+
+| ไฟล์ | รายละเอียด |
+|------|-------------|
+| server.js | Entry point, โหลด dotenv, เริ่ม Express app บน 127.0.0.1:PORT (default 3000) |
+| package.json | Dependencies: express ^5.3.0, pg ^8.23.1, dotenv, cors, helmet |
+| database/migrations/001_initial_schema.sql | SQL Migration สำหรับสร้างตาราง departments, categories, users, documents, audit_logs (ยังไม่ได้ Execute) |
+| src/app.js | Express app พร้อม helmet, cors, body-parser (จำกัด 2MB), error handling, 404 handler, mount routes ที่ /api |
+| src/config/database.js | pg Pool ที่อ่านค่าจาก env vars (DB_HOST, DB_PORT default 5432, DB_NAME, DB_USER, DB_PASSWORD), max 10 connections |
+| src/models/document.model.js | findAll, findById, incrementViews, incrementDownloads — ใช้ parameterized queries ($1, $2, ...) พร้อม LEFT JOIN กับ categories/departments |
+| src/models/category.model.js | findAll, findById (WHERE publish = TRUE) |
+| src/models/department.model.js | findAll, findById (WHERE publish = TRUE) |
+| src/controllers/document.controller.js | listDocuments (GET /api/documents), getDocumentById (GET /api/documents/:id) |
+| src/controllers/category.controller.js | listCategories (GET /api/categories) |
+| src/controllers/department.controller.js | listDepartments (GET /api/departments) |
+| src/controllers/health.controller.js | healthCheck (GET /api/health), dbHealthCheck (GET /api/health/db) |
+| src/routes/document.routes.js | GET /api/documents, GET /api/documents/:id |
+| src/routes/category.routes.js | GET /api/categories |
+| src/routes/department.routes.js | GET /api/departments |
+| src/routes/health.routes.js | GET /api/health, GET /api/health/db |
+
+API Endpoints ที่พัฒนาแล้ว (รวม 6 endpoints):
+1. GET /api/health — Basic health check (มีอยู่เดิม)
+2. GET /api/health/db — PostgreSQL connection health check (มีอยู่เดิม)
+3. GET /api/documents — รายการเอกสารพร้อม Pagination, Search, Filter (สร้างใหม่)
+4. GET /api/documents/:id — รายละเอียดเอกสารฉบับเต็ม (สร้างใหม่)
+5. GET /api/categories — รายการหมวดหมู่เอกสาร (สร้างใหม่)
+6. GET /api/departments — รายการหน่วยงาน (สร้างใหม่)
+
+คำสั่ง Query Params สำหรับ GET /api/documents:
+- page (default: 1), limit (default: 8), search, category, department, urgency, sort
+
+คุณสมบัติด้านความปลอดภัย:
+- ใช้ parameterized queries ทุกคำสั่ง SQL (ไม่มี string concatenation กับ user input)
+- Error handling ไม่เปิดเผยรายละเอียดภายในระบบ
+- ไม่มี mock data ใน Models, Controllers, Routes
+- Bind ที่ 127.0.0.1 เท่านั้น (ไม่เปิดสู่เครือข่ายภายนอก)
+- ไม่เปลี่ยน CORS, bind address หรือ security configuration
+
+-------------------------------------------------------------------------------
+2.3 สแนปช็อตและข้อมูลเดิม (Snapshot and Legacy Data)
+-------------------------------------------------------------------------------
+
+แหล่งข้อมูล Legacy Snapshot:
+- ไดเรกทอรี: C:\Vayupak-Migration-2026-11-17\SQL\Export\
+- ไฟล์หลัก 4 ไฟล์ (มีอยู่จริง เข้าถึงได้ ไม่มีไฟล์เสียหาย):
+
+| ไฟล์ | เรคคอร์ด | หมายเหตุ |
+|------|----------|---------|
+| tb_files_snapshot_20261118.jsonl | 16,247 | เอกสารหลักเดิม (ID ช่วง 19–19,902, ไม่ต่อเนื่อง) |
+| tb_files_category.jsonl | 57 | ตารางหมวดหมู่เดิม |
+| tb_files_department.jsonl | 54 | ตารางส่วนงานเดิม (ID เริ่มต้นที่ 4) |
+| tb_files_source_ids_20261118.txt | 16,247 IDs | หนึ่ง ID ต่อบรรทัด ตรงกับ JSONL ทุกตัว |
+
+คุณภาพข้อมูล Legacy:
+- JSON parsing: ผ่านทุกบรรทัด (0 malformed JSON)
+- Duplicate IDs: 0, Null IDs: 0
+- IDs ใน source_ids ตรงกับ JSONL ทุกตัว (16,247/16,247)
+- quality_profile.csv ไม่ตรงกับสแนปช็อตจริง (ต่าง 6 เรคคอร์ด, null count ต่าง 1–6 ฟิลด์) → ถือว่า UNKNOWN
+
+ฟิลด์ Legacy 29 ฟิลด์ใน tb_files:
+id, note, filename, filename_en, old_filename, text, text_en, ext, size,
+path, token, hit, site_id, publish, lang, created_by, updated_by,
+deleted_at, created_at, updated_at, category_id, source, type,
+publish_start, number_new, department_id, number_file, date_file, pin
+
+ปัญหาคุณภาพข้อมูลที่สำคัญ (ค่า NULL):
+- deleted_at: 16,247/16,247 (100% — ระบบเดิมไม่ใช้ soft delete)
+- updated_at: 9,953/16,247 (61%)
+- text (description): 9,055/16,247 (56%)
+- department_id: 7,655/16,247 (47%)
+- number_file: 5,080/16,247 (31%)
+- date_file: 4,074/16,247 (25%)
+- pin: 522/16,247 (3%)
+- path, size, ext, old_filename: 143/16,247 ต่อฟิลด์ (1%)
+
+รูปวันที่ใน Legacy: ASP.NET JSON date format "\/Date(timestamp)\/" ต้องแปลงเป็น ISO 8601
+
+การแมปกับ Frontend (39 ฟิลด์):
+- CONFIRMED: 14 ฟิลด์ (id, title, category, date, department, doc_type, is_pinned, is_published, language, views, category_label, created_by, updated_by, created_at, deleted_at)
+- PARTIAL: 10 ฟิลด์ (doc_no, doc_number, date_th, link_url, file_name, file_size, file_url, description, note, updated_at)
+- UNKNOWN: 12 ฟิลด์ (urgency, period, period_start, period_end, period_mode, display_scope, approval_status, requires_approval, director_note, downloads, deleted_by, rejected_by, rejected_at)
+- N/A: 1 ฟิลด์ (file_data_url)
+
+ข้อจำกัดสำคัญ (Task 07):
+- ห้ามถือว่า path เป็น URL (เป็น relative path เช่น main/files/xxx.pdf)
+- ห้ามใช้ path เป็น link_url
+- ห้ามสร้าง doc_no จาก id
+- ห้ามเติม urgency หรือ period ลงใน Legacy
+- ห้ามสร้าง category mapping ระหว่าง 57 หมวดหมู่ Legacy กับ 4 หมวดหมู่ Frontend โดยพลการ
+
+ไฟล์ไบนารีจริง: ไม่อยู่บนเครื่องนี้ (โฟลเดอร์ Files ว่างเปล่า) ต้องยืนยัน file server base path
+
+-------------------------------------------------------------------------------
+2.4 สภาพแวดล้อมการพัฒนา PostgreSQL (PostgreSQL Development Environment)
+-------------------------------------------------------------------------------
+
+PostgreSQL Legacy Instance (Port 5432 — ห้ามแตะต้อง):
+- ติดตั้งอยู่แล้วที่ C:\Program Files\PostgreSQL\18\
+- PostgreSQL 18.7, ทำงานเป็น Windows Service (postgresql-x64-18, Automatic)
+- Port 5432, listen_addresses = '*', pg_hba.conf จำกัดเฉพาะ localhost (127.0.0.1/32, ::1/128)
+- Authentication: scram-sha-256
+- ไม่มี Credential ที่สามารถเข้าถึงได้ (.pgpass ไม่มี, PG* env vars ไม่มี, Windows Credential Manager ไม่มี entries สำหรับ PostgreSQL)
+- การทดสอบเชื่อมต่อโดยไม่มีรหัสผ่านล้มเหลว (fe_sendauth: no password supplied)
+
+PostgreSQL Development Instance (Port 5433 — อินสแตนซ์พัฒนา):
+- สร้างขึ้นใหม่ที่ C:\Users\USER\postgresql\data_dev
+- PostgreSQL 18.7, ทำงานเป็น standalone process (pg_ctl start, ไม่มี Windows Service)
+- Port 5433, listen_addresses = 'localhost' (127.0.0.1 และ ::1 เท่านั้น)
+- Authentication: scram-sha-256
+- pg_hba.conf: localhost only (ตั้งค่าโดย initdb)
+- รหัสผ่าน superuser ถูกตั้งค่าผ่าน single-user mode (postgres --single, ALTER USER postgres PASSWORD)
+- รหัสผ่านไม่ถูกแสดง ไม่ถูกจัดเก็บเป็น plaintext ในไฟล์ใด ๆ
+- Temp password file ถูกลบทันทีหลังใช้งาน
+- การทดสอบเชื่อมต่อ (psql -w -c "SELECT version();") ผ่านแล้ว
+- Windows Service registration: BLOCKED โดย "Unauthorized Persistence" security restriction
+- ไม่สามารถตั้งค่า Startup Type = Automatic ได้ (ไม่มีบริการให้ตั้งค่า)
+- อินสแตนซ์เดิมที่ Port 5432 ไม่ได้รับผลกระทบ
+
+Credential Storage (Windows Credential Manager):
+- Target: VayupakDevPostgreSQL
+- Username: postgres
+- Persistence: LocalMachine
+- Credential Materialization: BLOCKED โดย Security Classifier ([Credential Materialization])
+- PGPASSWORD: ยังไม่ได้ตั้งค่าใน Environment Variables
+- .pgpass: ไม่มีไฟล์
+
+ฐานข้อมูล:
+- Database ที่มีอยู่ใน Dev Instance: postgres (เท่านั้น)
+- vayupak_dev_task12: ยังไม่ถูกสร้าง
+- Role/Specific User สำหรับแอปพลิเคชัน: ยังไม่มี (มีเฉพาะ postgres role และ role ฐานในระบบ)
+
+การตั้งค่า Backend (src/config/database.js):
+- DB_HOST, DB_PORT (ค่าเริ่มต้น 5432), DB_NAME, DB_USER, DB_PASSWORD
+- DB_PORT ค่าเริ่มต้นคือ 5432 แต่ Development Instance ใช้ Port 5433 → ต้องตั้งค่าใน .env
+- ไม่ได้อ่านหรือแสดงเนื้อหา .env
+
+================================================================================
+3. สถานะทางเทคนิคปัจจุบัน (Current Technical Status)
+================================================================================
+
+3.1 ซอร์ซโค้ดแบ็กเอนด์
+- เขียนเสร็จสมบูรณ์แล้วทั้ง Models, Controllers, Routes, database config
+- ใช้ Express 5.x, pg Pool, parameterized queries ทุกคำสั่ง SQL
+- 6 API endpoints พร้อมใช้งาน (รอฐานข้อมูลเพื่อทดสอบ end-to-end)
+- JavaScript syntax ตรวจสอบแล้ว (node --check ผ่านทั้งหมด)
+- Module resolution ตรวจสอบแล้ว (require() ทุกไฟล์ใน src/ โหลดสำเร็จ)
+- Route registration ตรวจสอบแล้ว (ทุก endpoint ลงทะเบียนถูกต้อง)
+- Pagination, Filter, Sort logic ตรวจสอบแล้ว (สร้าง SQL parameterized query ถูกต้อง)
+- Error handling ตรวจสอบแล้ว (ทุก endpoint มี try/catch)
+- NULL handling ตรวจสอบแล้ว (LEFT JOIN, COALESCE ใน queries)
+
+3.2 Migration SQL (database/migrations/001_initial_schema.sql)
+- สร้างตาราง: departments, categories, users, documents, audit_logs
+- รองรับ Legacy 29 フィลด์ทั้งหมดใน documents table
+- แยก Legacy ID (documents.legacy_id) จาก Surrogate PK (documents.id)
+- มีคอลัมน์ legacy_category_id และ legacy_department_id สำหรับเก็บ Legacy ID ก่อนแปลง
+- documents.category_id เก็บ categories.id (Surrogate FK)
+- documents.department_id เก็บ departments.id (Surrogate FK, nullable)
+- FK Constraints: documents.category_id → categories(id), documents.department_id → departments(id) (เพิ่มใน Task 12.0-E, NO ACTION)
+- Indexes: idx_documents_legacy_id, idx_documents_category_id, idx_documents_department_id, idx_documents_is_published, idx_documents_created_at, idx_documents_doc_type, idx_documents_token, idx_categories_legacy_id, idx_departments_legacy_id
+- Unique constraints: departments.legacy_id, categories.legacy_id, documents.legacy_id, documents.token, users.username, users.email
+- ไม่มี DROP / TRUNCATE / ALTER TABLE DROP หรือคำสั่งทำลายข้อมูลอื่น ๆ
+- ยังไม่ได้ Execute (ห้าม Execute SQL ตามข้อกำหนด)
+
+3.3 Integration Tests
+- test/integration/db-connection.test.js: 5 test cases (connection, port 5433 verification, version, parameterized query, wrong password)
+- test/integration/api-endpoints.test.js: 8 test cases (server running, health, health/db, documents, documents/:id, categories, departments, parameterized query via model)
+- test/integration/parameterized-query.test.js: 3 test cases (findAll parameterized, findById placeholder, no string concatenation)
+- package.json: scripts test, test:db, test:api, test:pq เพิ่มแล้ว
+- ใช้ Node.js built-in node:test และ node:assert (ไม่ต้องติดตั้ง test framework เพิ่ม)
+- อ่านรหัสผ่านจาก process.env.PGPASSWORD เท่านั้น (ไม่มี hardcode)
+- ออกแบบให้ใช้ Port 5433 เท่านั้น (ไม่แตะ Port 5432)
+- ยังไม่ได้รันกับฐานข้อมูลจริง (ต้องมี PGPASSWORD และ Database + Migration ก่อน)
+
+3.4 ฐานข้อมูลและการเชื่อมต่อ
+- Development Instance (Port 5433): ทำงานอยู่, เชื่อมต่อสำเร็จ (verified)
+- Legacy Instance (Port 5432): ทำงานอยู่, ไม่ได้แตะต้อง
+- ฐานข้อมูล vayupak_dev_task12: ยังไม่ถูกสร้าง
+- Migration: ยังไม่ได้ Execute
+- PGPASSWORD: ยังไม่ได้ตั้งค่า (รอผู้ใช้ตั้งค่าจาก Windows Credential Manager)
+
+================================================================================
+4. งานที่ดำเนินการเสร็จแล้ว (Completed Work)
+================================================================================
+
+4.1 การออกแบบและตรวจสอบสคีป (Schema Design & Review)
+- Task 10.9–10.9.14: ออกแบบสคีป PostgreSQL 14 รอบ แก้ไขข้อบกพร่อง รวมถึงการแยก Legacy ID จาก Surrogate ID, การตรวจสอบ Index ที่ซ้ำ, การแยกความสัมพันธ์แต่ละชั้น, การตรวจสอบชนิดข้อมูลจากสแนปช็อต JSON สรุป: สคีปยัง NOT READY FOR APPROLOG (รอการอนุมัติจากเจ้าของโครงการ)
+
+4.2 การพัฒนาแบ็กเอนด์ (Backend Development)
+- Task 11.0–11.3: พัฒนาแบ็กเอนด์จริง (6 endpoints, Models, Controllers, Routes), สร้างไฟล์ Migration SQL, แก้ไขการชน ID ระหว่าง Legacy ID และ Surrogate ID, เพิ่มคอลัมน์ legacy_category_id และ legacy_department_id
+
+4.3 การตั้งค่าสภาพแวดล้อม PostgreSQL (PostgreSQL Environment Setup)
+- Task 12.1: ตรวจสอบ PostgreSQL 18.7 ที่ติดตั้งอยู่แล้ว (Port 5432, Legacy — ห้ามแตะ)
+- Task 12.1.1: ตรวจสอบอินสแตนซ์ PostgreSQL ที่มีอยู่ (สรุป: ปลอดภัยสำหรับใช้เป็นฐานข้อมูลพัฒนา ถ้ามี credential)
+- Task 12.1.2: ตรวจสอบความพร้อมของ credential (ไม่พบ credential ใด ๆ)
+- Task 12.2: สร้างอินสแตนซ์แยกที่ Port 5433 (สำเร็จ: คลัสเตอร์เริ่มต้น, listen_addresses=localhost, port=5433, SCRAM-SHA-256, localhost only; บล็อก: ลงทะเบียนบริการ Windows, ทดสอบเชื่อมต่อไม่มี credential)
+- Task 12.2.1: กู้คืนรหัสผ่าน superuser ผ่าน single-user mode, ตรวจสอบการเชื่อมต่อสำเร็จ (COMPLETED)
+- Task 12.2.2: จัดเก็บ credential ใน Windows Credential Manager (target: VayupakDevPostgreSQL, user: postgres, LocalMachine) (COMPLETED)
+- Task 12.2.2-C: ตรวจสอบความปลอดภัยการจัดเก็บ credential (COMPLETED — ไม่มีการรั่วไหลของรหัสผ่าน)
+
+4.4 การทดสอบและการยืนยัน (Testing & Verification)
+- Task 12.0-D: ยืนยัน Parameterized Query ใน Document Model (3 test cases, ผ่าน static validation)
+- Task 12.0-E: เพิ่ม FK constraints 2 จุดใน Migration SQL (documents.category_id → categories(id), documents.department_id → departments(id))
+
+4.5 การจัดการไดเรกทอรีรายงาน (Report Directory Management)
+- Task 12.2.3: เปลี่ยนชื่อไฟล์รายงาน 55 ไฟล์ให้เป็นตัวเลขเรียงลำดับ (00–54) ยืนยัน SHA-256 ว่าเนื้อหาไม่เปลี่ยนแปลง (COMPLETED)
+
+================================================================================
+5. ปัญหาค้างและตัวขัดขวาง (Outstanding Issues and Blockers)
+================================================================================
+
+5.1 Credential Access (ตัวขัดขวางสำคัญ)
+- Credential Materialization ถูกปฏิเสธโดย Claude Code auto mode classifier (สาเหตุ: [Credential Materialization])
+- PGPASSWORD ยังไม่ได้ตั้งค่าใน Environment Variables
+- ไม่มีไฟล์ .pgpass
+- การเชื่อมต่อโดยไม่มีรหัสผ่านล้มเหลว (fe_sendauth: no password supplied)
+- ผลกระทบ: ไม่สามารถสร้างฐานข้อมูล vayupak_dev_task12, ไม่สามารถ Execute Migration, ไม่สามารถรัน Integration Tests กับฐานข้อมูลจริง
+- วิธีแก้ไข: ผู้ใช้ต้องตั้งค่า $env:PGPASSWORD จาก Windows Credential Manager (target: VayupakDevPostgreSQL, user: postgres) ก่อนดำเนินการต่อ
+
+5.2 Database Creation (รอ credential access)
+- ฐานข้อมูล vayupak_dev_task12 ยังไม่ถูกสร้าง
+- ต้องสร้างก่อน Execute Migration
+- ต้องได้รับการอนุมัติจากผู้ใช้ก่อนสร้างฐานข้อมูล
+
+5.3 Migration Execution (รอ Schema Approval และ Database)
+- database/migrations/001_initial_schema.sql ยังไม่ได้ Execute
+- FK Constraints documents.category_id → categories(id) และ documents.department_id → departments(id) เพิ่มแล้วแต่รอการยืนยัน Schema จากเจ้าของโครงการ
+- audit_logs.user_id → users(id) มี REFERENCES อยู่แล้ว (เป็น Future Schema)
+
+5.4 Backend Configuration (ต้องตั้งค่า .env)
+- DB_PORT ค่าเริ่มต้นใน database.js คือ 5432 แต่ Development Instance ใช้ Port 5433
+- ต้องตั้งค่า DB_HOST=127.0.0.1, DB_PORT=5433, DB_NAME=vayupak_dev_task12, DB_USER=postgres, DB_PASSWORD ใน .env
+- ห้ามอ่านหรือแก้ไข .env ในงานนี้ (ต้องรอผู้ใช้ตั้งค่า)
+
+5.5 Windows Service Registration (บล็อกโดยระบบรักษาความปลอดภัย)
+- อินสแตนซ์พัฒนาที่ Port 5433 ไม่สามารถลงทะเบียนเป็น Windows Service ได้ (ถูกบล็อกโดย "Unauthorized Persistence" security restriction)
+- ไม่สามารถตั้งค่า Startup Type = Automatic ได้
+- อินสแตนซ์ทำงานเป็น standalone process เท่านั้น (ต้องเริ่มต้นด้วย pg_ctl start ทุกครั้ง)
+- ไม่ได้บิดเบือนหรือข้ามข้อจำกัดนี้ (ตามข้อกำหนด Task 12.2)
+
+5.6 Integration Tests (รอฐานข้อมูลและ credential)
+- ยังไม่ได้รันกับฐานข้อมูลจริง
+- Test cases ที่สืบค้นตารางฐานข้อมูล (documents, categories, departments) จะสำเร็จก็ต่อเมื่อได้สร้าง Database และ Execute Migration แล้ว
+- ต้องตั้งค่า PGPASSWORD ก่อนรันทดสอบ
+
+5.7 Legacy Data Quality (ข้อสังเกตสำหรับการย้ายข้อมูลในอนาคต)
+- department_id NULL 47%, date_file NULL 25%, number_file NULL 31%, updated_at NULL 61%, text NULL 56%
+- รูปวันที่ ASP.NET \/Date()\/ ต้องแปลงเป็น ISO 8601
+- quality_profile.csv ไม่ตรงกับสแนปช็อตจริง → ไม่ควรใช้เป็นแหล่งอ้างอิงสำหรับการวางแผนย้ายข้อมูล
+- 57 หมวดหมู่ Legacy ไม่ตรงกับ 4 หมวดหมู่ Frontend โดยตรง → ต้องมีกฎการแปลงที่ชัดเจนจากทีมผู้ดูแลระบบเดิม
+
+5.8 File Storage (ยังไม่ได้รับการแก้ไข)
+- File Server Base Path ยังไม่ยืนยัน
+- path ใน Legacy เป็น relative path (main/files/xxx.pdf) ต้องต่อกับ base path ก่อนใช้งานจริง
+- ไฟล์ไบนารีจริงไม่อยู่บนเครื่องนี้ (โฟลเดอร์ Files ว่างเปล่า)
+- File Storage Design ยังเป็น CONFLICT (รอผู้ใช้ตัดสินใจ)
+
+================================================================================
+6. ขั้นตอนถัดไปที่แนะนำ (Next Recommended Steps)
+================================================================================
+
+ลำดับความสำคัญ:
+
+ขั้นตอนที่ 1 — ตั้งค่า Credential (รอผู้ใช้ดำเนินการ)
+ผู้ใช้ตั้งค่า $env:PGPASSWORD จาก Windows Credential Manager (target: VayupakDevPostgreSQL, user: postgres) โดยไม่ต้องแสดงรหัสผ่าน
+
+ขั้นตอนที่ 2 — สร้างฐานข้อมูลพัฒนา (รอผู้ใช้อนุมัติ)
+สร้าง Database vayupak_dev_task12 ใน PostgreSQL Port 5433 (Owner: postgres, Encoding: UTF8)
+
+ขั้นตอนที่ 3 — ตั้งค่า .env (รอผู้ใช้ดำเนินการ)
+ตั้งค่า DB_HOST=127.0.0.1, DB_PORT=5433, DB_NAME=vayupak_dev_task12, DB_USER=postgres, DB_PASSWORD (จาก Credential Manager)
+
+ขั้นตอนที่ 4 — รอ Schema Approval (รอเจ้าของโครงการ)
+รอการยืนยัน Schema Design จากเจ้าของโครงการก่อน Execute Migration (FK constraints ยัง Pending)
+
+ขั้นตอนที่ 5 — Execute Migration (หลังได้รับอนุมัติ)
+Execute database/migrations/001_initial_schema.sql เพื่อสร้างตาราง departments, categories, users, documents, audit_logs
+
+ขั้นตอนที่ 6 — รัน Integration Tests (หลังจากขั้นตอนที่ 5)
+รันทดสอบทั้งหมด: npm test (หรือ node test/integration/db-connection.test.js && node test/integration/api-endpoints.test.js)
+
+ขั้นตอนที่ 7 — พัฒนาต่อไป (ในอนาคต)
+- พัฒนา API เพิ่มเติมตาม BACKEND_HANDOFF.txt (POST /api/v1/documents, PUT /api/v1/documents/{id}, PATCH /api/v1/documents/{id}/status, ฯลฯ)
+- พัฒนา Authentication API (POST /api/v1/auth/login, GET /api/v1/auth/me)
+- เชื่อม Frontend กับ Backend API (แทนที่ LocalStorage mock data)
+- เขียน Unit Tests ที่ใช้ Mock Database
+- ตรวจสอบและแก้ไข CORS configuration หาก Frontend และ Backend อยู่ต่าง origin
+
+================================================================================
+7. ขอบเขตการอนุญาตและความปลอดภัย (Authorization and Safety Boundaries)
+================================================================================
+
+ข้อห้ามที่ปฏิบัติตามตลอดโครงการ (ทั้งหมดยังคงมีผล):
+
+[x] ห้ามแสดงหรือบันทึก Password (รหัสผ่านไม่ถูกแสดงในเทอร์มินัล รายงาน หรือประวัติคำสั่ง)
+[x] ห้ามเขียน Secret ลง Script หรือไฟล์ชั่วคราว (ไม่มีรหัสผ่านในไฟล์สคริปต์ใด ๆ)
+[x] ห้ามหลบเลี่ยง Security Classifier หรือ Permission Controls (ไม่ได้ข้าม [Secret-Store Writes] หรือ [Credential Materialization])
+[x] หากการใช้ Credential ถูกปฏิเสธ ให้รายงาน BLOCKED และหยุด (ดำเนินการตามนี้ใน Task 12.1.2-Correction และ Task 12.2.2-A)
+[x] ห้ามแตะ PostgreSQL Port 5432 (อินสแตนซ์เดิมไม่ถูกแตะต้องตลอดโครงการ)
+[x] ห้าม Stop / Start / Restart PostgreSQL (ไม่ได้เปลี่ยนสถานะบริการใด ๆ)
+[x] ห้ามสร้าง Database (ยกเว้นใน Phase B ของ TASK 12.2.3 หาก Phase A สำเร็จ — ยังไม่เริ่ม)
+[x] ห้าม Execute Migration (database/migrations/001_initial_schema.sql ยังไม่ได้ Execute)
+[x] ห้าม Import Snapshot (ไม่มีการนำเข้าข้อมูล Legacy เข้าฐานข้อมูล)
+[x] ห้ามแก้ไข Configuration (ไม่ได้แก้ไข pg_hba.conf, postgresql.conf หรือการตั้งค่า PostgreSQL ใด ๆ)
+[x] ห้ามแก้ไข Source Code หรือ Frontend (ซอร์ซโค้ดแบ็กเอนด์เขียนเสร็จแล้ว ไม่มีการแก้ไขเพิ่มเติมในงานนี้)
+[x] ห้ามแก้ไขเนื้อหารายงาน (รายงานเก่ายังคงเนื้อหาเดิม SHA-256 ยืนยันแล้ว)
+[x] ห้ามแก้ไข report.txt (ไม่ได้แก้ไขไฟล์ report.txt)
+[x] ห้ามเปลี่ยนชื่อโฟลเดอร์หรือไฟล์ที่ไม่ใช่รายงาน (เฉพาะไฟล์รายงาน .txt ใน Report/ เท่านั้นที่เปลี่ยนชื่อ)
+[x] ห้ามอ่านหรือแสดงเนื้อหา .env และห้ามเปิดเผย Secret ทุกประเภท (.env ไม่ถูกอ่านหรือแสดง)
+[x] ห้ามเชื่อมต่อ Legacy SQL Server หรือ Legacy File Server (ไม่ได้เชื่อมต่อระบบภายนอกใด ๆ)
+
+สถานะ Credential ปัจจุบัน:
+- Credential Target VayupakDevPostgreSQL ยังคงอยู่ใน Windows Credential Manager (LocalMachine persistence)
+- Credential Access: BLOCKED (ต้องรอผู้ใช้ตั้งค่า PGPASSWORD หรืออนุมัติการใช้ Credential)
+- รหัสผ่านไม่ถูกจัดเก็บเป็น plaintext ในโครงการหรือ Git
+
+================================================================================
+8. สถานะโครงการขั้นสุดท้าย (Final Project Status)
+================================================================================
+
+สรุปสถานะโดยรวม:
+
+| ด้าน | สถานะ | รายละเอียด |
+|-----|--------|-------------|
+| ซอร์ซโค้ดแบ็กเอนด์ | ✅ เสร็จสมบูรณ์ | 6 endpoints, Models, Controllers, Routes, database config เขียนเสร็จแล้ว |
+| Migration SQL | ✅ สร้างแล้ว | database/migrations/001_initial_schema.sql สร้างครบถ้วน พร้อม FK constraints |
+| Migration Execution | ❌ ยังไม่ได้ Execute | รอสร้างฐานข้อมูลและรอ Schema Approval |
+| ฐานข้อมูลพัฒนา | ❌ ยังไม่มี | vayupak_dev_task12 ยังไม่ถูกสร้าง (รอ PGPASSWORD และการอนุมัติ) |
+| PostgreSQL Dev Instance | ✅ ทำงานอยู่ | Port 5433, localhost only, SCRAM-SHA-256, standalone process |
+| PostgreSQL Legacy Instance | ✅ ทำงานอยู่ | Port 5432, ไม่ถูกแตะต้อง |
+| Credential Storage | ✅ จัดเก็บแล้ว | Windows Credential Manager (target: VayupakDevPostgreSQL) |
+| Credential Access | ❌ BLOCKED | PGPASSWORD ยังไม่ตั้งค่า, Credential Materialization ถูกปฏิเสธโดย Security Classifier |
+| Integration Tests | ✅ เขียนแล้ว | 3 ไฟล์ทดสอบ 16 test cases, ยังไม่รันกับฐานข้อมูลจริง |
+| Parameterized Query | ✅ ยืนยันแล้ว | ทุกเมธอดใน document.model.js ใช้ parameterized queries จริง |
+| Schema Design | ⚠️ รออนุมัติ | NOT READY FOR APPROVAL (รอเจ้าของโครงการยืนยัน) |
+| Report Directory | ✅ จัดเรียงแล้ว | 55 รายงานถูกเปลี่ยนชื่อเป็น 00–54 SHA-256 ยืนยันแล้ว |
+
+สรุป: โครงการ Vayupak Backend อยู่ในขั้นตอนพัฒนาแบ็กเอนด์ที่เสร็จสมบูรณ์
+และเตรียมสภาพแวดล้อมฐานข้อมูลพัฒนาแล้ว แต่ยังคงถูกขัดขวางโดยการเข้าถึง
+Credential (PGPASSWORD) ที่ยังไม่ได้ตั้งค่า รวมถึงการรอ Schema Approval ก่อน
+Execute Migration และสร้างฐานข้อมูล vayupak_dev_task12 เมื่อได้รับการอนุมัติและ
+ตั้งค่า PGPASSWORD แล้ว ระบบจะพร้อมสำหรับการสร้างฐานข้อมูล Execute Migration
+และรัน Integration Tests เพื่อยืนยันการทำงานจริงกับฐานข้อมูล PostgreSQL
+
+================================================================================
+สิ้นสุดรายงานภาพรวมโครงการและสถานะปัจจุบัน
+================================================================================

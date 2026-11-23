@@ -1,0 +1,191 @@
+================================================================================
+88A — Vayupak Task 88A: Resolve Docker CLI Environment Detection
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Report 86 (Task 86: Runtime Test Plan & Preflight)
+Report number: 88A
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY DETECTION — NO CONTAINER START
+Verdict: PASS
+
+================================================================================
+1. Docker CLI Location
+================================================================================
+
+Docker CLI is NOT in the shell PATH but IS installed at the per-user
+Docker Desktop location:
+
+  Docker executable: C:\Users\USER\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe
+  Credential helper: C:\Users\USER\AppData\Local\Programs\DockerDesktop\resources\bin\docker-credential-desktop.exe
+  Docker Desktop app: C:\Users\USER\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe
+
+This confirms Task 88A's guidance: Docker should not be concluded absent merely
+because `docker` is not found in PATH.
+
+================================================================================
+2. Docker CLI Verification (via absolute path)
+================================================================================
+
+| Command | Result | Status |
+|---------|--------|--------|
+| `docker.exe --version` | Docker version 29.9.3, build 5457199 | PASS |
+| `docker.exe compose version` | Docker Compose version v5.7.0 | PASS |
+| `docker.exe info --format '{{.ServerVersion}}'` | 29.9.3 | PASS |
+
+Docker Engine 29.9.3 is running. Versions match Report 86 exactly.
+
+================================================================================
+3. Docker Context
+================================================================================
+
+| NAME | DESCRIPTION | DOCKER ENDPOINT | ERROR |
+|------|-------------|-----------------|-------|
+| default | Current DOCKER_HOST based configuration | npipe:////./pipe/docker_engine | — |
+| desktop-linux * | Docker Desktop | npipe:////./pipe/dockerDesktopLinuxEngine | — |
+
+Active context: `desktop-linux` (marked with `*`).
+
+================================================================================
+4. Existing Images (Task 84D2)
+================================================================================
+
+| Service | Image Tag | Image ID | Size | Matches Report 86? |
+|---------|-----------|----------|------|--------------------|
+| backend | ministry-monorepo-backend:latest | sha256:d90cfeadfa369858b266c81afe97066841829f0407594664b83253bfb1f30d38 | ~260 MB | YES |
+| frontend | ministry-monorepo-frontend:latest | sha256:4ec1ff37f93a11c7fa1b43a96547a3f26ccc1c670929e0be4688481ae73374cc | ~710 MB | YES |
+
+Both images exist locally and match the Image IDs recorded in Report 84D2/86.
+No new build was performed.
+
+================================================================================
+5. Existing Containers and Volumes
+================================================================================
+
+| Check | Command | Result | Status |
+|-------|---------|--------|--------|
+| Containers | `docker.exe ps -a` | Empty (no containers) | PASS — clean state |
+| Volumes | `docker.exe volume ls` | Empty (no volumes) | PASS — clean state |
+
+No `vayupak_db_data` volume exists yet — it will be created on first stack start.
+No existing Vayupak containers or volumes with unknown origin.
+
+================================================================================
+6. Task 88 Preflight (Compose Configuration Validation)
+================================================================================
+
+| Validation | Command | Exit Code | Result |
+|------------|---------|-----------|--------|
+| Main compose file | `docker compose -f docker-compose.yml config --quiet` | 0 | PASS |
+| Main + import override | `docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet` | 0 | PASS |
+
+.env variables (including DB_PASSWORD) are supplied via the .env file in the
+workspace. Compose interpolation succeeded with real .env values.
+
+Compose configuration verified (from Report 85):
+- PostgreSQL uses `DB_TARGET_MODE=docker` ✓
+- `DB_HOST=db` (service name, not host) ✓
+- `DB_PORT=5432` ✓
+- `DB_NAME=vayupak_db` ✓
+- `DB_USER=vayupak_app` ✓
+- Database publishes NO host port ✓
+- Named volume `vayupak_db_data` ✓
+- Backend storage mount is read-only (`:ro`) ✓
+- Snapshot mount exists only in import override ✓
+
+================================================================================
+7. Host Port Readiness
+================================================================================
+
+| Port | Purpose | Status |
+|------|---------|--------|
+| 8080 | Frontend | Available (no container using it) |
+| 3000 | Backend | Available (no container using it) |
+| 5432 | Host PostgreSQL | Host process exists but Docker db service publishes NO host port |
+
+No Docker container is using ports 8080, 3000, or 5432. The Docker `db` service
+publishes no host port — PostgreSQL is reachable only by the `backend` service
+via the internal `vayupak-dev` bridge network.
+
+================================================================================
+8. Storage / Snapshot Path Readiness
+================================================================================
+
+| Path | Exists | Is Directory | Status |
+|------|--------|--------------|--------|
+| C:\dev\vayupak-storage\main\files | YES | YES | PASS (~13 GB of PDF files) |
+| C:\Vayupak-Migration-2026-11-17 | YES | YES | PASS |
+| C:\Vayupak-Migration-2026-11-17\SQL\Export | YES | YES | PASS (contains tb_files_snapshot_20261118.jsonl) |
+
+Storage directory confirmed to contain ~13 GB of document PDFs (Canonical Storage).
+Snapshot JSONL files present in SQL/Export/ subdirectory.
+
+================================================================================
+9. .env File Status
+================================================================================
+
+| Item | Result | Status |
+|------|--------|--------|
+| .env exists | C:\dev\ministry-monorepo\.env | PASS |
+| DB_PASSWORD set | Non-empty value present (not displayed) | PASS |
+| STORAGE_HOST_PATH | C:/dev/vayupak-storage/main/files | PASS |
+| SNAPSHOT_HOST_PATH | C:/Vayupak-Migration-2026-11-17/SQL/Export | PASS |
+| .env gitignored | `git check-ignore .env` returns `.env` | PASS |
+| .env not in git status | Not listed in `git status --short` | PASS |
+
+DB_PASSWORD value is NOT displayed anywhere in this report, per security
+restriction.
+
+================================================================================
+10. Restrictions Honor Check (Task 88A)
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No `docker compose up` | CONFIRMED |
+| No `docker compose run` | CONFIRMED |
+| No `docker compose start` | CONFIRMED |
+| No `docker run` | CONFIRMED |
+| No container create/start | CONFIRMED |
+| No PostgreSQL connection | CONFIRMED |
+| No migration run | CONFIRMED |
+| No snapshot import | CONFIRMED |
+| No storage payload access | CONFIRMED |
+| No snapshot payload access | CONFIRMED |
+| No source / Dockerfile / Compose / `.env` modification | CONFIRMED |
+| No commit or push | CONFIRMED |
+| No secret values printed | CONFIRMED |
+| No PATH modification | CONFIRMED |
+| No Docker Desktop start/restart | CONFIRMED |
+| No Registry edit | CONFIRMED |
+| No bypass of security classifier | CONFIRMED |
+
+================================================================================
+11. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+Task 88A completed successfully:
+
+- Docker CLI located at per-user Docker Desktop path (not in shell PATH)
+- Docker CLI and Compose verified working via absolute path
+- Docker Engine 29.9.3 is running
+- Docker Compose v5.7.0 is available
+- Both Task 84D2 images exist locally with matching Image IDs
+- No existing containers or volumes (clean state)
+- Both compose files validate cleanly (`config --quiet` exit 0)
+- .env configured with DB_PASSWORD, STORAGE_HOST_PATH, SNAPSHOT_HOST_PATH
+- .env properly gitignored
+- All Task 88A restrictions honored
+
+Task 88A preflight PASSED. The environment is ready for Task 88 (Docker Runtime Test)
+which involves starting containers — that requires separate user authorization.
+
+No container started. No database connected. No commit or push. Report submitted for review.
+
+================================================================================
+END OF REPORT 88A
+================================================================================

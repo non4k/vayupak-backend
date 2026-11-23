@@ -1,0 +1,283 @@
+================================================================================
+รายงานภาคผนวกเตรียม Vayupak Monorepo บน Repository Frontend ของเพื่อน — Task 104
+โครงการ: Vayupak e-Circular Portal / Ministry Monorepo
+================================================================================
+
+วัตถุประสงค์  : รวม Vayupak Frontend และ Backend ลงใน Repository ปลายทาง
+                 https://github.com/giftget5436-dot/vayupak-frontend.git
+                 สร้าง Branch feature/vayupak-monorepo ที่มีฐานมาจาก main
+                 ของ Repository ปลายทางโดยตรง
+สถานที่รายงาน : C:\dev\vayupak-backend\Report\104-task-104-prepare-vayupak-monorepo-on-friends-frontend-repository.txt
+วันที่          : 2026-11-23
+โหมดการทำงาน  : เตรียมไฟล์ใน Workspace ใหม่เท่านั้น (C:\dev\vayupak-monorepo-final)
+                 ห้าม Commit, Push, Force Push, Rewrite History
+                 ห้ามแก้ไข Workspace เดิม (C:\dev\ministry-monorepo)
+รายงานล่าสุด  : 103-task-103-verify-frontend-repository-as-monorepo-destination.txt
+
+--------------------------------------------------------------------------------
+ข้อจำกัดด้านความปลอดภัยและการอนุญาต — การปฏิบัติตาม
+--------------------------------------------------------------------------------
+อนุญาตเฉพาะ:
+  - Clone Repository vayupak-frontend.git ลง Workspace ใหม่ ✓ (ทำแล้ว)
+  - สร้าง Branch ใน Workspace ใหม่ ✓ (ทำแล้ว)
+  - คัดลอกไฟล์ที่อยู่ในขอบเขต ✓ (ทำแล้ว)
+  - ตรวจสอบไฟล์ใน Workspace ใหม่ ✓ (ทำแล้ว)
+
+ห้าม (ไม่ได้ดำเนินการ):
+  - แก้ไข Workspace เดิม (C:\dev\ministry-monorepo) — ยังคงสภาพเดิมทั้งหมด
+  - แก้ไข Production หรือหมุน Credential
+  - เชื่อมต่อ Legacy DB หรือ Host PostgreSQL
+  - เชื่อมต่อ Production MongoDB
+  - เปลี่ยนแปลง GitHub main
+  - Commit — ยังไม่ได้ Commit
+  - Push — ยังไม่ได้ Push
+  - Force Push — ไม่ได้ทำ
+  - Rewrite History — ไม่ได้ทำ
+  - ลบหรือเขียนทับข้อมูลเดิม — ไม่ได้ทำ
+
+--------------------------------------------------------------------------------
+1. Clone จาก Repository และ Commit ใด
+--------------------------------------------------------------------------------
+  Repository ปลายทาง : https://github.com/giftget5436-dot/vayupak-frontend.git
+  Workspace ใหม่      : C:\dev\vayupak-monorepo-final
+  วิธีการ              : git clone (อ่านอย่างเดียว ไม่มีการเปลี่ยนแปลง remote)
+  Commit ของ main     : e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a
+    (ข้อความ commit: "docs: add README.md and update project")
+  การยืนยันกับรายงาน 103: Remote HEAD จาก `git ls-remote` ในรายงาน 103
+    เท่ากับ e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a → **ตรงกัน**
+  Remote origin        = https://github.com/giftget5436-dot/vayupak-frontend.git
+    (fetch และ push)
+  สถานะ Working Tree  = สะอาด (หลังจาก Clone ก่อนคัดลอกไฟล์เพิ่ม)
+
+--------------------------------------------------------------------------------
+2. Branch ใหม่สร้างจาก main จริงหรือไม่
+--------------------------------------------------------------------------------
+  Branch ที่สร้าง      : feature/vayupak-monorepo
+  สร้างจาก             : main ของ vayupak-frontend.git (Commit e488577a)
+  คำสั่งที่ใช้          : git checkout -b feature/vayupak-monorepo
+  ผล                   = สร้างสำเร็จ อยู่บน Branch feature/vayupak-monorepo
+  การสืบประวัติ        = Branch สืบทอดประวัติจาก main ของ vayupak-frontend.git
+    เท่านั้น **ไม่ได้นำ Git history ของ ministry.git มาใช้**
+  สรุปข้อ 2            = **จริง** Branch ใหม่สร้างจาก main ของ Repository
+    ปลายทางโดยตรง
+
+--------------------------------------------------------------------------------
+3. รายการไฟล์ที่นำเข้า (จาก Workspace เดิม C:\dev\ministry-monorepo)
+--------------------------------------------------------------------------------
+  ไฟล์/โฟลเดอร์ที่คัดลอกมารวมใน Workspace ใหม่:
+
+  3.1 Backend (ทั้งหมด 25 ไฟล์) — จาก backend/
+    backend/.dockerignore
+    backend/.gitignore
+    backend/Dockerfile
+    backend/Dockerfile.dockerignore
+    backend/database/migrations/001_initial_schema.sql
+    backend/import-snapshot.js
+    backend/package-lock.json
+    backend/package.json
+    backend/server.js
+    backend/src/app.js
+    backend/src/config/database.js
+    backend/src/controllers/category.controller.js
+    backend/src/controllers/department.controller.js
+    backend/src/controllers/document.controller.js
+    backend/src/controllers/health.controller.js
+    backend/src/models/category.model.js
+    backend/src/models/department.model.js
+    backend/src/models/document.model.js
+    backend/src/routes/category.routes.js
+    backend/src/routes/department.routes.js
+    backend/src/routes/document.routes.js
+    backend/src/routes/health.routes.js
+    backend/test/integration/api-endpoints.test.js
+    backend/test/integration/db-connection.test.js
+    backend/test/integration/parameterized-query.test.js
+
+  3.2 Docker และการจัดวาง (Container)
+    docker-compose.yml
+    docker-compose.import.yml
+    backend/Dockerfile          (อยู่ใน backend/ แล้ว)
+    backend/.dockerignore       (อยู่ใน backend/ แล้ว)
+    frontend/Dockerfile         (มีอยู่แล้วใน Repo ปลายทาง)
+    frontend/docker/apache-vhost.conf  (มีอยู่แล้วใน Repo ปลายทาง)
+
+  3.3 Database (Schema/Migration + Snapshot Import)
+    backend/database/migrations/001_initial_schema.sql
+    backend/import-snapshot.js
+
+  3.4 Documentation
+    DEPLOYMENT.md
+    .env.example                (มีแต่ placeholder ไม่มีค่าลับจริง)
+    .gitignore                  (สร้างใหม่ใน Workspace ใหม่ เหมาะกับ Monorepo)
+
+  รวมไฟล์ใหม่ที่เพิ่มเข้า Workspace ใหม่: 6 path (รวม backend/ 25 ไฟล์)
+
+--------------------------------------------------------------------------------
+4. รายการไฟล์ที่ไม่ได้นำเข้า (ห้ามนำไปตามขอบเขต Task 104)
+--------------------------------------------------------------------------------
+  รายการต่อไปนี้ตั้งใจ **ไม่นำมา** ใน Workspace ใหม่:
+
+  4.1 Ministry Website PHP เดิมจาก Root ของ ministry-monorepo
+      (ไม่ได้คัดลอกไฟล์ PHP ระดับรูททั้ง 63 ไฟล์)
+  4.2 admin_login.php           (ไม่ได้คัดลอก)
+  4.3 includes/ ของ Ministry Website
+      (ไม่ได้คัดลอก config.php, db_mongo.php, header.php, search_data.php)
+  4.4 ไฟล์ Credential จริง
+      (ไม่มีการคัดลอกไฟล์ที่มีค่าลับจริง)
+  4.5 .env ทุกชนิดที่มีค่าจริง
+      (.env ไม่มีอยู่ใน Workspace ใหม่ และไม่ได้คัดลอกมา)
+  4.6 Database Snapshot JSONL
+      (ไม่มีไฟล์ *.jsonl ใน Workspace ใหม่)
+  4.7 Storage Payload หรือเอกสารจริง
+      (ไม่มีโฟลเดอร์ storage/ ใน Workspace ใหม่)
+  4.8 Report/                   (ไม่มีโฟลเดอร์ Report/ ใน Workspace ใหม่)
+  4.9 Logs, cache, temporary files
+      (ถูกครอบด้วย .gitignore ไม่ได้นำมา)
+  4.10 ไฟล์ที่ไม่เกี่ยวข้องกับ Vayupak
+      (ไม่ได้คัดลอกทั้ง Root ของ ministry-monorepo)
+
+--------------------------------------------------------------------------------
+5. ผลตรวจ Frontend เดิม (ของเพื่อนใน Repository ปลายทาง)
+--------------------------------------------------------------------------------
+  Frontend ของเพื่อนถูกรักษาไว้ครบถ้วน **ไม่ได้เขียนทับ** ด้วยโฟลเดอร์
+  frontend/ จาก Workspace เก่า:
+
+    admin.html
+    admin.php
+    director.html
+    director.php
+    index.html
+    index.php
+    superadmin.html
+    superadmin.php
+    assets/css/custom.css
+    assets/data/documents.json
+    assets/images/logo.png
+    assets/images/logo.svg
+    assets/js/app.js
+    img/Ministry.webp
+    BACKEND_HANDOFF.txt
+    BACKEND_HANDOFF_REVIEW.txt
+    README.md
+
+  หมายเหตุ: ไม่ได้เปรียบเทียบแบบ Byte-identical กับ main ของ Repository
+  ปลายทาง (ห้าม Fetch ในขอบเขตงานนี้) แต่ไฟล์เหล่านี้มาจากการ Clone
+  Repository ปลายทางโดยตรง จึงเป็นเวอร์ชันเดียวกับ main ของเพื่อน
+  สรุปข้อ 5: **Frontend เดิมยังอยู่ครบถ้วน ไม่ถูกเขียนทับ**
+
+--------------------------------------------------------------------------------
+6. ผลตรวจ Backend / Docker / Database / Documentation
+--------------------------------------------------------------------------------
+  6.1 Backend (25 ไฟล์) = ครบถ้วน ตามรายการในข้อ 3.1
+      - server.js (Entry point)
+      - src/config/database.js (Fail-closed DB target validation)
+      - database/migrations/001_initial_schema.sql (ไฟล์マイเกรชชัน)
+      - import-snapshot.js (สคริปต์นำเข้าข้อมูล Snapshot)
+      - test/integration/ (ทดสอบ API, DB connection, Parameterized query)
+
+  6.2 Docker Compose = อ้างอิง Path ถูกต้อง
+      - docker-compose.yml ใช้ build: context: ., dockerfile: backend/Dockerfile ✓
+      - docker-compose.yml ใช้ dockerfile: frontend/Dockerfile ✓
+      - docker-compose.import.yml มีอยู่สำหรับขั้นตอนนำเข้า Snapshot แยกต่างหาก ✓
+      - backend/Dockerfile มีอยู่ ✓
+      - backend/.dockerignore มีอยู่ ✓
+      - frontend/Dockerfile (มีอยู่แล้วใน Repo ปลายทาง) ✓
+      - frontend/docker/apache-vhost.conf (มีอยู่แล้วใน Repo ปลายทาง) ✓
+
+  6.3 Database = ครบถ้วน
+      - backend/database/migrations/001_initial_schema.sql (13.3K)
+      - backend/import-snapshot.js (11.5K)
+
+  6.4 Documentation = ครบถ้วน
+      - DEPLOYMENT.md (คู่มือติดตั้ง Docker, ตั้งค่า .env, เว็บไซต์กระทรวง)
+      - .env.example (ตัวอย่างตัวแปรสภาพแวดล้อม ใช้ placeholder เท่านั้น)
+      - .gitignore (สร้างใหม่ ครอบคลุม .env, node_modules/, storage/, snapshot/, credential/ ฯลฯ)
+
+  สรุปข้อ 6: **Backend, Docker, Database, Documentation ครบถ้วนและสอดคล้องกัน**
+
+--------------------------------------------------------------------------------
+7. ผลตรวจ Secret และ Git diff
+--------------------------------------------------------------------------------
+  7.1 Secret Scan (ในไฟล์ที่จะ Commit)
+      - ไม่พบ Credential จริง, Connection URI, Password หรือ Token จริง
+      - ทุกการอ้างอิงรหัสผ่านใช้ process.env.DB_PASSWORD (Environment Variable)
+      - .env.example มีแต่ placeholder (change-me, REQUIRED-replace-with-your-...)
+      - ข้อความ "wrong_password_do_not_use" ในไฟล์ทดสอบ เป็นค่าสมมติสำหรับทดสอบ
+
+  7.2 .gitignore
+      - ตรวจด้วย `git check-ignore`: ไฟล์ต้นทุนจำเป็น (backend/server.js,
+        frontend/index.php, docker-compose.yml, DEPLOYMENT.md,
+        database/migrations/001_initial_schema.sql, import-snapshot.js,
+        .env.example, .gitignore) **ไม่ถูกละเว้น** (ไม่ถูก ignore)
+      - ตรวจด้วย `git check-ignore`: `.env` **ถูกละเว้น** (ถูก ignore ตามกฎ)
+      - .gitignore ครอบคลุม: .env, .env.*, node_modules/, logs, storage/,
+        snapshot/, export/, /secrets/, /credential/, *.tmp, *.temp, OS artifacts
+
+  7.3 Git diff / สถานะไฟล์ (ยังไม่ได้ Commit)
+      - ไฟล์ใหม่ที่ยังไม่ถูกติดตาม (untracked, 6 path):
+        ?? .env.example
+        ?? .gitignore
+        ?? DEPLOYMENT.md
+        ?? backend/
+        ?? docker-compose.import.yml
+        ?? docker-compose.yml
+      - ไม่มีไฟล์ใดถูก Stage หรือ Commit
+
+  7.4 ไฟล์หรือโฟลเดอร์ต้องห้ามที่ไม่พบใน Workspace ใหม่
+      - .env (ไฟล์จริง) = ไม่มี
+      - *.jsonl (Snapshot) = ไม่มี
+      - storage/ = ไม่มี
+      - snapshot/ = ไม่มี
+      - Report/ = ไม่มี
+      - secrets/, credential/ = ไม่มี
+
+  สรุปข้อ 7: **ไม่พบ Secret จริงในไฟล์ที่จะ Commit .gitignore ครอบคลุม
+    ไฟล์ที่ต้องห้ามทั้งหมด**
+
+--------------------------------------------------------------------------------
+8. รายการปัญหาที่ยังเหลือ
+--------------------------------------------------------------------------------
+  8.1 ยังไม่ได้ Commit — Working Tree มีไฟล์ใหม่ 6 path ที่ยังไม่ถูก Commit
+      (ต้องรอการอนุญาตจากผู้ใช้ก่อน Commit)
+  8.2 ยังไม่ได้ Push — Branch feature/vayupak-monorepo ยังไม่ได้ Push
+      ขึ้น https://github.com/giftget5436-dot/vayupak-frontend.git
+      (ต้องรอการอนุญาตจากผู้ใช้ก่อน Push)
+  8.3 ยังไม่ได้ยืนยันว่า Frontend ใน Workspace ตรงกับ main ของ Repository
+      ปลายทางแบบ Byte-identical (ห้าม Fetch ในขอบเขตงานนี้)
+      แต่ไฟล์ Frontend มาจากการ Clone Repository ปลายทางโดยตรงแล้ว
+  8.4 ไม่ได้นำ Git history ของ ministry.git มาใช้ (ตามข้อกำหนด) —
+      Branch สืบประวัติจาก main ของ vayupak-frontend.git เท่านั้น
+
+--------------------------------------------------------------------------------
+9. Verdict (ผลสรุป)
+--------------------------------------------------------------------------------
+  สถานะ: **PASS WITH CONDITIONS**
+
+  เหตุผล:
+    - Workspace ใหม่ C:\dev\vayupak-monorepo-final สร้างจากการ Clone
+      Repository ปลายทาง vayupak-frontend.git สำเร็จ
+    - main HEAD = e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a ตรงกับรายงาน 103 ✓
+    - Branch feature/vayupak-monorepo สร้างจาก main ของ Repository ปลายทาง ✓
+    - Backend (25 ไฟล์), Docker, Database Schema/Migration, Documentation
+      ครบถ้วนและสอดคล้องกัน ✓
+    - Frontend เดิมของเพื่อนถูกรักษาไว้ ไม่ถูกเขียนทับ ✓
+    - ไม่พบ Secret จริงในไฟล์ที่จะ Commit ✓
+    - .gitignore ครอบคลุมไฟล์ห้ามCommit ทั้งหมด ✓
+    - ไม่มี .env จริง, Snapshot JSONL, Storage Payload, Credential, Report ✓
+    - Workspace เดิม (ministry-monorepo) ไม่ถูกแก้ไข ✓
+
+  เงื่อนไข (ต้องดำเนินการหลังได้รับการอนุญาต):
+    1. Commit ไฟล์ใหม่ 6 path (.env.example, .gitignore, DEPLOYMENT.md,
+       backend/, docker-compose.import.yml, docker-compose.yml)
+       บน Branch feature/vayupak-monorepo
+    2. Push Branch feature/vayupak-monorepo ขึ้น
+       https://github.com/giftget5436-dot/vayupak-frontend.git
+    3. แจ้งเพื่อนให้ Clone Repository ปลายทางแล้วสลับมาที่ Branch
+       feature/vayupak-monorepo เพื่อพัฒนาต่อได้ทันที
+    4. ส่ง Database Snapshot และ Storage Payload แยกต่างหาก (ไม่ใส่ใน GitHub)
+
+  ไม่มีการ Commit หรือ Push ใด ๆ เกิดขึ้นจากภาคผนวกนี้ รอคำสั่งจากผู้ใช้
+
+================================================================================
+สิ้นสุดรายงาน 104
+================================================================================

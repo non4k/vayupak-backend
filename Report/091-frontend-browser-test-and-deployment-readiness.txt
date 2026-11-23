@@ -1,0 +1,257 @@
+================================================================================
+91 — Vayupak Task 91 + 92: Frontend Browser Test & Friend Deployment Readiness
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85-90
+Report number: 91
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY ASSESSMENT — NO IMPORT, NO DB WRITE, NO SOURCE MODIFICATION
+Verdict: Task 91 = BLOCKED / Task 92 = PASS WITH CONDITIONS
+
+================================================================================
+PART A — Task 91: Frontend Browser Test
+================================================================================
+
+1. Objective
+------------
+ทดสอบระบบผ่าน Browser โดยใช้เครื่องมือที่มีอยู่แล้วเท่านั้น เช่น Playwright หากติดตั้งอยู่
+
+2. Browser Automation Availability
+-----------------------------------
+| ตรวจสอบ | ผล | รายละเอียด |
+|----------|-----|-------------|
+| Playwright ติดตั้งหรือไม่ | ❌ ไม่มี | `which playwright` ไม่พบ |
+| Playwright Browser ติดตั้งหรือไม่ | ❌ ไม่มี | `/c/Users/USER/AppData/Local/ms-playwright` ไม่พบ |
+| npx ติดตั้งหรือไม่ | ✅ มี | `/c/Program Files/nodejs/npx` |
+| การติดตั้ง Browser/Tool เพิ่มเติม | ❌ ห้าม | Per Task 91 restriction |
+
+3. HTTP Evidence (ทดแทน Browser E2E)
+-------------------------------------
+เนื่องจากไม่มี Browser Automation Tool และห้ามติดตั้งเพิ่ม จึงไม่สามารถทดสอบ
+ผ่าน Browser จริงได้ ใช้หลักฐาน HTTP จาก Task 90 แทนดังนี้:
+
+| Endpoint | URL | HTTP Status | Result |
+|----------|-----|-------------|--------|
+| Frontend Root | http://127.0.0.1:8080/ | 200 | ✅ |
+| Frontend Health (proxy) | http://127.0.0.1:8080/api/health | 200 | ✅ |
+| Frontend DB Health (proxy) | http://127.0.0.1:8080/api/health/db | 200 | ✅ |
+| Backend Health | http://127.0.0.1:3000/api/health | 200 | ✅ |
+| Backend DB Health | http://127.0.0.1:3000/api/health/db | 200 | ✅ |
+| Document List | http://127.0.0.1:3000/api/documents | 200 | ✅ |
+| Document Detail (ID 16238) | http://127.0.0.1:3000/api/documents/16238 | 200 | ✅ |
+| Document Download (backend) | http://127.0.0.1:3000/api/documents/16238/download | 200 | ✅ |
+| Document Download (frontend proxy) | http://127.0.0.1:8080/api/documents/16238/download | 200 | ✅ |
+
+4. Browser Console / Network Check
+-----------------------------------
+ไม่สามารถตรวจสอบ Browser Console และ Network ได้ เนื่องจากไม่มี Browser
+Automation Tool ตามข้อจำกัดของ Task 91
+
+5. ข้อจำกัดที่พบ
+-----------------
+| # | ข้อจำกัด | รายละเอียด |
+|---|----------|-------------|
+| X1 | ไม่มี Browser Automation Tool | Playwright ไม่ติดตั้ง และห้ามติดตั้งเพิ่ม |
+| X2 | ไม่สามารถทดสอบ Pagination, Search, Filter ผ่าน Browser จริง | ใช้ HTTP evidence แทน |
+| X3 | ไม่สามารถตรวจ Browser Console และ Network error | เครื่องมือไม่พร้อม |
+
+6. Verdict: Task 91
+-------------------
+VERDICT: BLOCKED
+
+ไม่สามารถทดสอบผ่าน Browser จริงได้ เนื่องจากไม่มี Browser Automation Tool
+และข้อจำกัดห้ามติดตั้งเพิ่ม ใช้หลักฐาน HTTP จาก Task 90 แทนได้ แต่
+ห้ามอ้างว่า Browser E2E ผ่าน
+
+================================================================================
+PART B — Task 92: Friend Deployment Readiness
+================================================================================
+
+1. Objective
+------------
+ตรวจเฉพาะสิ่งที่จำเป็นต่อการส่งมอบให้บุคคลอื่น Clone Git Branch นี้ และ
+ติดตั้งเปิดใช้งาน Ministry Website + Vayupak Frontend + Backend + PostgreSQL +
+Storage ได้บนเครื่องใหม่ โดยไม่ต้องพึ่ง NON4K
+
+================================================================================
+B1. Git Branch และ Source Code
+---------------------------------
+
+| ตรวจสอบ | ผล | รายละเอียด |
+|----------|-----|-------------|
+| Branch | ✅ | `feature/vayupak-monorepo` (ยืนยันจาก `git branch --show-current`) |
+| Ministry Website | ✅ | อยู่ที่ repository root (นอก Compose deployment) |
+| Frontend | ✅ | `frontend/` มี index.php, admin.php, director.php, superadmin.php, assets/ |
+| Backend | ✅ | `backend/` มี Dockerfile, package.json, server.js, import-snapshot.js, src/, database/migrations/ |
+| Docker Compose | ✅ | `docker-compose.yml` และ `docker-compose.import.yml` |
+| Dockerfiles | ✅ | `backend/Dockerfile`, `frontend/Dockerfile` |
+| NON4K-specific paths ใน Runtime | ✅ ไม่มี | ไม่มี path เฉพาะเครื่อง NON4K ใน runtime configuration (มีเฉพาะข้อความอ้างอิงใน DEPLOYMENT.md section 5 เกี่ยวกับการเปลี่ยนจาก path เดิมของ NON4K) |
+| Portable Service Name/Environment | ✅ | Backend ใช้ `DB_HOST=db`, Apache Proxy ใช้ `ProxyPass /api http://backend:3000/api` (ใช้ service name ไม่ใช่ host IP) |
+
+================================================================================
+B2. Environment Setup
+---------------------
+
+| ตรวจสอบ | ผล | รายละเอียด |
+|----------|-----|-------------|
+| `.env.example` มีตัวแปรครบ | ✅ | DB_PASSWORD, STORAGE_HOST_PATH, SNAPSHOT_HOST_PATH, PORT, HOST, DB_HOST, DB_PORT, DB_NAME, DB_USER, NODE_ENV, DB_TARGET_MODE, STORAGE_ROOT, SNAPSHOT_ROOT, API_BASE_URL |
+| `.env.example` ไม่มี Secret จริง | ✅ | ทั้งหมดเป็น placeholder: `change-me`, `REQUIRED-replace-with-your-storage-path`, `REQUIRED-replace-with-your-snapshot-path` |
+| คำสั่งสร้าง `.env` | ✅ | DEPLOYMENT.md Section 3: `copy .env.example .env` (Windows) / `cp .env.example .env` (Linux/macOS) แล้วแก้ไข placeholder |
+| DB_PASSWORD คำอธิบายชัดเจน | ✅ | "set a strong password for the vayupak_app database user" |
+| STORAGE_HOST_PATH คำอธิบายชัดเจน | ✅ | "set the absolute host path to your Canonical Storage directory (the directory that contains main/files/)" พร้อมตัวอย่าง Windows/Linux |
+| SNAPSHOT_HOST_PATH คำอธิบายชัดเจน | ✅ | "set the absolute host path to the directory containing the JSONL snapshot files" พร้อมตัวอย่าง Windows/Linux |
+| เครื่องใหม่ไม่จำเป็นต้องติดตั้ง Host PostgreSQL | ✅ | DEPLOYMENT.md Section 1: "No Node.js, PHP, or PostgreSQL needs to be installed on the host — all run in containers" |
+
+================================================================================
+B3. Database Setup
+---------------------
+
+| ตรวจสอบ | ผล | รายละเอียด |
+|----------|-----|-------------|
+| Docker PostgreSQL initialization | ✅ | `postgres:18-alpine` image, DB และ User สร้างอัตโนมัติจาก `POSTGRES_DB` และ `POSTGRES_USER` |
+| Named Volume | ✅ | `vayupak_db_data` mounted at `/var/lib/postgresql` |
+| การเก็บข้อมูลถาวร | ✅ | Named Volume คงอยู่ข้าม container rebuild และ `docker compose down`/`up` |
+| Migration ตอนเริ่มระบบ | ✅ | รันอัตโนมัติบน Backend startup (`database/migrations/001_initial_schema.sql`, IF NOT EXISTS, idempotent) |
+| Import Snapshot จากไฟล์ภายนอก Git | ✅ | ใช้ `docker-compose.import.yml` mount Snapshot directory เป็น read-only รันผ่าน `node import-snapshot.js` |
+| คำสั่งตรวจผล Import | ✅ | import-snapshot.js log แสดง imported/skipped/already existed counts สำหรับ departments, categories, documents |
+| Import ซ้ำในงานนี้ | ❌ ห้าม | Per restriction — ไม่ได้ทำ import ซ้ำ |
+
+================================================================================
+B4. Storage Setup
+---------------------
+
+| ตรวจสอบ | ผล | รายละเอียด |
+|----------|-----|-------------|
+| Storage 16,074 ไฟล์ ~13.52 GB | ✅ | ยืนยันจาก DEPLOYMENT.md Section 4 และ background task output (storage directory มีไฟล์ PDF ประมาณ 13 GB) |
+| Storage แยกจาก Git | ✅ | `.gitignore` บรรทัด 82-84: `/storage/`, `/backend/storage/`, `/frontend/storage/` |
+| คำแนะนำการวางไฟล์ | ✅ | DEPLOYMENT.md Section 4: วางที่ STORAGE_HOST_PATH, ต้องมี `main/files/` |
+| STORAGE_HOST_PATH คำอธิบาย | ✅ | ระบุ absolute host path พร้อมตัวอย่าง Windows/Linux |
+| Storage Mount Read-only | ✅ | `docker-compose.yml` backend volumes: `${STORAGE_HOST_PATH}:/app/storage:ro` |
+| Copy/แก้ไขไฟล์ Storage ในงานนี้ | ❌ ห้าม | Per restriction |
+
+================================================================================
+B5. Documentation (DEPLOYMENT.md)
+----------------------------------
+
+| ตรวจสอบ | ผล | รายละเอียด |
+|----------|-----|-------------|
+| Clone Branch | ✅ | Section 15: "Clone the `feature/vayupak-monorepo` branch to the target machine" |
+| Prerequisites | ✅ | Section 1: Docker Engine, Docker Compose, Git |
+| Environment Configuration | ✅ | Section 3: Copy .env.example, replace placeholder values |
+| Docker Build / Start | ✅ | Section 6-7: `docker compose build`, `docker compose up -d` |
+| Database Initialization | ✅ | Section 9: DB และ User สร้างอัตโนมัติ, Migration รันบน Backend startup |
+| Snapshot Import | ✅ | Section 10: คำสั่ง import แยกต่างหาก |
+| Storage Setup | ✅ | Section 4: วาง Storage payload, mount read-only |
+| Access URL | ✅ | Section 8: Backend http://127.0.0.1:3000, Frontend http://localhost:8080 |
+| Health Check | ✅ | Section 8: docker compose ps, logs, health endpoints |
+| Troubleshooting | ❌ ขาด | ไม่มี section Troubleshooting ใน DEPLOYMENT.md |
+| Backup / Restore | ✅ | Section 13: pg_dumpall, psql restore |
+| หยุดระบบโดยไม่ลบ Volume | ✅ | Section 11: `docker compose down` (เก็บ volume), เตือนเรื่อง `down -v` |
+| คำเตือน `docker compose down -v` | ✅ | Section 11: ⚠️ Warning block พร้อม PowerShell example |
+
+ข้อสังเกต: DEPLOYMENT.md ขาด sezione Troubleshooting ควรเพิ่มสำหรับการใช้งานจริงบนเครื่องใหม่
+
+frontend/README.md มีอยู่แต่เนื้อหาน้อย (มีเพียงหัวข้อ "# vayupak-frontend") ไม่มี root-level README.md
+
+================================================================================
+B6. Clean Clone Assessment (จำลองบนกระดาษ)
+---------------------------------------------
+
+| ตรวจสอบ | ผล | รายละเอียด |
+|----------|-----|-------------|
+| Clone Branch ใหม่ได้ | ✅ | `git clone -b feature/vayupak-monorepo <repo-url>` |
+| ไฟล์ที่จำเป็นครบ | ✅ | docker-compose.yml, Dockerfiles, .env.example, DEPLOYMENT.md, backend/, frontend/ |
+| ไม่มี dependency จากไฟล์ที่ถูก Ignore | ✅ | `.gitignore` บรรทัด 66: `.env` ถูก ignore (ไม่จำเป็นต่อการ build/run) |
+| Image Build ได้จาก Source | ✅ | `docker compose build` ใช้ backend/Dockerfile และ frontend/Dockerfile |
+| Database สร้างใหม่ได้ | ✅ | db container สร้าง vayupak_db/vayupak_app อัตโนมัติ, Migration รันบน backend startup |
+| Snapshot และ Storage เตรียมจากภายนอกได้ | ✅ | Snapshot JSONL วางที่ SNAPSHOT_HOST_PATH, Storage วางที่ STORAGE_HOST_PATH (ทั้งสองอยู่ภายนอก Git) |
+| ทดสอบบนเครื่องใหม่จริง | ❌ ไม่ได้ทำ | Per restriction: ห้ามอ้างว่าทดสอบบนเครื่องใหม่จริง หากไม่ได้ทำจริง |
+
+================================================================================
+List of Modified Files
+-----------------------
+ไม่มีการแก้ไขไฟล์ใดๆ ในงานนี้ (read-only assessment ทั้งหมด)
+
+================================================================================
+Remaining Blockers
+-------------------
+| # | Blocker | Task | รายละเอียด |
+|---|---------|------|-------------|
+| B1 | ไม่มี Browser Automation Tool | Task 91 | Playwright ไม่ติดตั้ง และห้ามติดตั้งเพิ่ม — ไม่สามารถทดสอบ Browser E2E ได้ |
+| B2 | DEPLOYMENT.md ขาด sezione Troubleshooting | Task 92 | ควรเพิ่ม sezione Troubleshooting สำหรับการใช้งานจริงบนเครื่องใหม่ (ไม่ใช่ blocker ร้ายแรง แต่ควรแก้ไข) |
+
+================================================================================
+Commands Friend Needs to Actually Use
+-------------------------------------
+
+```bash
+# 1. Clone branch
+git clone -b feature/vayupak-monorepo <repo-url>
+cd ministry-monorepo
+
+# 2. Prepare .env
+copy .env.example .env        # Windows
+cp .env.example .env          # Linux/macOS
+# แก้ไข .env: ตั้งค่า DB_PASSWORD, STORAGE_HOST_PATH, SNAPSHOT_HOST_PATH
+
+# 3. Place Storage payload
+# วางไฟล์ Storage (16,074 files, ~13.52 GB) ที่ STORAGE_HOST_path
+# ต้องมี main/files/ ภายใน directory นั้น
+
+# 4. Place Snapshot JSONL (ถ้าต้องการ import)
+# วางไฟล์ JSONL ที่ SNAPSHOT_HOST_PATH
+
+# 5. Build and start
+docker compose build
+docker compose up -d
+
+# 6. Verify health
+docker compose ps
+curl http://127.0.0.1:3000/api/health
+curl http://127.0.0.1:3000/api/health/db
+curl http://localhost:8080/
+
+# 7. Import Snapshot (ถ้าจำเป็น, รันแยกต่างหาก)
+docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+
+# 8. Stop system (เก็บ database volume)
+docker compose down
+# ห้ามใช้: docker compose down -v (จะลบข้อมูลทั้งหมด)
+```
+
+================================================================================
+Final Verdict
+-------------------------------------
+
+| Task | Verdict | เหตุผล |
+|------|---------|--------|
+| Task 91 — Frontend Browser Test | **BLOCKED** | ไม่มี Browser Automation Tool (Playwright) และข้อจำกัดห้ามติดตั้งเพิ่ม ไม่สามารถทดสอบผ่าน Browser จริงได้ ใช้หลักฐาน HTTP จาก Task 90 แทน (ทุก endpoint คืนค่า HTTP 200) |
+| Task 92 — Friend Deployment Readiness | **PASS WITH CONDITIONS** | โครงสร้างการส่งมอบพร้อม: Branch, Source, Docker Compose, .env.example, Database Setup, Storage Setup, Documentation ครบถ้วน เงื่อนไข: ควรเพิ่ม sezione Troubleshooting ใน DEPLOYMENT.md สำหรับการใช้งานจริงบนเครื่องใหม่ |
+
+================================================================================
+Read-Only Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No browser automation tool installation | CONFIRMED |
+| No source code modification | CONFIRMED |
+| No database data modification | CONFIRMED |
+| No Host PostgreSQL 5432/5433 connection | CONFIRMED |
+| No Legacy SQL Server connection | CONFIRMED |
+| No Snapshot re-import | CONFIRMED |
+| No Storage/Snapshot modification or deletion | CONFIRMED |
+| No `docker compose down -v` | CONFIRMED |
+| No Volume or Container deletion | CONFIRMED |
+| No secret values displayed | CONFIRMED |
+| No Commit or Push | CONFIRMED |
+| No deletion of current workspace | CONFIRMED |
+
+No source code modified. No database written. No commit or push. Report submitted for review.
+
+================================================================================
+END OF REPORT 91
+================================================================================

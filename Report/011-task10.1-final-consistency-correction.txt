@@ -1,0 +1,406 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.2: TASK 10.1 FINAL CONSISTENCY CORRECTION
+================================================================================
+โครงการ: Vayupak Backend
+ประเภทงาน: READ-ONLY TARGETED AUDIT & REPORT CORRECTION (ไม่มีการ Implement)
+วันที่: 2026-11-18
+ไฟล์ต้นฉบับ (อ่านอย่างเดียว ห้ามแก้ไข):
+  - Report/10.1-api-contract-report-correction.txt
+  - Report/10-frontend-backend-api-contract-review.txt
+  - BACKEND_HANDOFF.txt
+  - BACKEND_HANDOFF_REVIEW.txt
+ไฟล์รายงานใหม่: Report/10.2-task10.1-final-consistency-correction.txt
+สถานะ: รายงานตรวจสอบความสอดคล้องและแก้ไขข้อผิดพลาดของ Task 10.1
+================================================================================
+
+--------------------------------------------------------------------------------
+สารบัญ (TABLE OF CONTENTS)
+--------------------------------------------------------------------------------
+1. Executive Summary
+2. Endpoint Inventory Reconciliation
+3. Corrected Approval Gate / Implementation Sequence
+4. Source Evidence and Scope Compliance
+5. Data Mapping Classification
+6. File Upload / Metrics Security Design
+7. Remaining Unknowns
+8. Final Approval Status
+9. Safety Confirmation
+================================================================================
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY (สรุปผู้บริหาร)
+--------------------------------------------------------------------------------
+
+รายงานฉบับนี้เป็นงานตรวจสอบความสอดคล้องและแก้ไขข้อผิดพลาดของ
+Report/10.1-api-contract-report-correction.txt (Task 10.1) โดยอ้างอิงจาก
+ไฟล์ต้นทางจริงเท่านั้น งานนี้เป็นงานอ่านอย่างเดียว (Read-Only)
+ไม่มีการแก้ไข Source Code ไม่มีการสร้าง API ไม่มีการเปลี่ยนแปลง
+ฐานข้อมูล และไม่มีการเขียนทับไฟล์รายงานเดิม
+
+ข้อค้นพบสำคัญ (Key Findings):
+
+  1. Endpoint Inventory: BACKEND_HANDOFF.txt มีความไม่สอดคล้องภายในตนเอง:
+       - Section 2 บทนำระบุ "18 เส้น"
+       - Section 2 Complete API Inventory (กลุ่ม A–E): 24 รายการ
+       - Section 9 Page-to-API Mapping: 21 แถว
+       - Section 13 Final API Checklist: 22 รายการ
+     Task 10.1 ระบุกลุ่ม A–E รวม 24 ซึ่งถูกต้องตามรายการที่แจกแจง แต่
+     ต้องแยก "Proposed API" ออกจาก "Implemented API" อย่างชัดเจน
+     Backend ที่ Implement จริงมีเพียง 2 Endpoint (GET /api/health,
+     GET /api/health/db) ซึ่งไม่อยู่ในกลุ่ม /api/v1
+
+  2. Approval Gate: POST /api/v1/documents/{id}/metrics เป็น Write Endpoint
+     ห้ามพัฒนาหรือเปิดใช้งานก่อนผ่าน Authentication/Authorization
+     Approval Gate GET /api/v1/documents/{id} ต้องพิจารณาเอกสารที่ยังไม่
+     เผยแพร่ ถูกลบ หรือจำกัดสิทธิ์ ควรแยก Public Read API กับ
+     Authenticated Read API
+
+  3. Source Evidence: รายงานนี้ระบุชัดเจนว่าไฟล์ใดเปิดอ่านจริง และ
+     ไฟล์ใดเป็นข้อมูลจากรายงานอ้างอิง โดยไม่อ้างว่าเปิดอ่านไฟล์ที่
+    ไม่มีหลักฐาน
+
+  4. Data Mapping Classification: แยกเป็น DIRECT, TRANSFORM, DERIVED,
+     DEFAULT_PENDING_APPROVAL, NO_SOURCE, BLOCKED ยืนยันว่า file_url ยัง
+     BLOCKED, file_data_url ไม่มีใน Legacy, approval_status ไม่มีหลักฐาน
+     จาก Legacy Snapshot
+
+  5. File Upload / Metrics Security Design: เสนอเฉพาะแนวทางเชิงออกแบบ
+     (Design-Only) ห้าม Implement ในงานนี้
+
+--------------------------------------------------------------------------------
+2. ENDPOINT INVENTORY RECONCiliation (การกระทบยอดสต็อก Endpoint)
+--------------------------------------------------------------------------------
+
+2.1 รายการ Endpoint จาก BACKEND_HANDOFF.txt แยกตาม Section:
+
+  กลุ่ม A — Auth & User Management (Section 2, หมวด A):
+    1. POST   /api/v1/auth/login                      Proposed
+    2. GET    /api/v1/auth/me                         Proposed
+    3. PUT    /api/v1/users/profile                   Proposed
+    4. GET    /api/v1/superadmin/users                Proposed
+    5. POST   /api/v1/superadmin/users                Proposed
+    6. PUT    /api/v1/superadmin/users/{id}           Proposed
+    7. POST   /api/v1/superadmin/users/{id}/reset-password  Proposed
+    ==> Group A: 7 รายการ
+
+  กลุ่ม B — Documents Management (Section 2, หมวด B):
+    8. GET    /api/v1/documents/public                Proposed
+    9. GET    /api/v1/documents                       Proposed
+    10. GET   /api/v1/documents/{id}                  Proposed
+    11. POST  /api/v1/documents                       Proposed
+    12. PUT   /api/v1/documents/{id}                  Proposed
+    13. PATCH /api/v1/documents/{id}/status           Proposed
+    14. POST  /api/v1/documents/{id}/metrics          Proposed (Write)
+    ==> Group B: 7 รายการ
+
+  กลุ่ม C — Director Approval Workflow (Section 2, หมวด C):
+    15. GET    /api/v1/director/approvals             Proposed
+    16. POST   /api/v1/director/approvals/{id}/action Proposed
+    ==> Group C: 2 รายการ
+
+  กลุ่ม D — Trash & Recovery (Section 2, หมวด D):
+    17. GET    /api/v1/documents/trash                Proposed
+    18. POST   /api/v1/documents/{id}/soft-delete     Proposed
+    19. POST   /api/v1/documents/{id}/recover         Proposed
+    20. DELETE /api/v1/documents/{id}/permanent       Proposed
+    21. POST   /api/v1/superadmin/trash/recover-all   Proposed
+    22. DELETE /api/v1/superadmin/trash/empty         Proposed
+    ==> Group D: 6 รายการ
+
+  กลุ่ม E — Audit Logs (Section 2, หมวด E):
+    23. GET    /api/v1/audit-logs                     Proposed
+    24. POST   /api/v1/audit-logs/export              Proposed
+    ==> Group E: 2 รายการ
+
+  ------------------------------------------------
+  กลุ่ม A–E รวม: 24 Endpoint (ทั้งหมดเป็น Proposed API)
+
+  รายการเพิ่มเติม (Additional — ไม่อยู่ในกลุ่ม A–E):
+    25. POST   /api/v1/files/upload           Section 8, Section 13 Checklist  Proposed
+    26. GET    /api/v1/documents/{id}/download  Section 8.2                  Proposed
+    27. GET    /api/v1/documents/stats          Section 9 (mapping table)    Proposed
+
+2.2 การกระทบยอดตัวเลขจากแต่ละ Section:
+
+  | Section | รายการที่ระบุ | หมายเหตุ                                 |
+  |---------|---------------|------------------------------------------|
+  | Section 2 บทนำ | 18 เส้น | ไม่สอดคล้องกับรายการที่แจกแจงจริง |
+  | Section 2 (กลุ่ม A–E) | 24 รายการ | นับจากรายการ endpoint ที่แจกแจง |
+  | Section 9 (Page-to-API Mapping) | 21 แถว | ตารางหน้าจอ-to-endpoint |
+  | Section 13 (Final API Checklist) | 22 รายการ | เช็คลิสต์ (ขาด D5, D6, E2; เพิ่ม files/upload) |
+
+2.3 ความไม่สอดคล้องภายใน BACKEND_HANDOFF.txt:
+
+  - Section 2 บทนำระบุ "18 เส้น" แต่รายการจริงใน Section 2 ให้ 24 รายการ
+  - Section 9 มี 21 แถว (น้อยกว่ากลุ่ม A–E ที่ 24)
+  - Section 13 มี 22 รายการ (รวม files/upload แต่ขาด recover-all, trash/empty, audit-logs/export)
+  - ไม่มี Section ใดที่ระบุตัวเลขเดียวกันกับอีก Section
+
+2.4 Implemented API vs Proposed API:
+
+  Implemented API (มีอยู่จริงใน Backend วันนี้ — อ่านจาก src/routes/health.routes.js):
+    1. GET  /api/health           Implemented
+    2. GET  /api/health/db        Implemented
+    ==> Implemented: 2 Endpoint (ทั้งสองไม่อยู่ในกลุ่ม /api/v1)
+
+  Proposed API (ยังไม่ได้ Implement — จาก BACKEND_HANDOFF.txt):
+    ==> Proposed: 24 Endpoint (กลุ่ม A–E) + 3 รายการเพิ่มเติม = 27 Endpoint
+    ==> Implement จริง: 0 จาก 27 Proposed Endpoint
+
+สรุป: Task 10.1 ระบุกลุ่ม A–E รวม 24 ซึ่งถูกต้องตามรายการที่แจกแจง
+        แต่ต้องแยกชัดเจนว่า 24 รายการนี้เป็น Proposed API ทั้งหมด
+        และ Backend ที่ Implement จริงมีเพียง 2 Endpoint (/api/health,
+        /api/health/db) ซึ่งไม่นับอยู่ใน 24 รายการข้างต้น
+
+--------------------------------------------------------------------------------
+3. CORRECTED APPROVAL GATE / IMPLEMENTATION SEQUENCE
+                                                (ลำดับการพัฒนาที่แก้ไขแล้ว)
+--------------------------------------------------------------------------------
+
+3.1 เหตุผลที่ต้องแก้ลำดับ:
+
+  - POST /api/v1/documents/{id}/metrics เป็น Write Endpoint (การเขียนข้อมูล)
+    ห้ามพัฒนาหรือเปิดใช้งานก่อนผ่าน Authentication/Authorization Approval Gate
+  - GET /api/v1/documents/{id} ต้องพิจารณาเอกสารที่ยังไม่เผยแพร่ (is_published=false),
+    ถูกลบ (deleted_at ไม่เป็น null) หรือจำกัดสิทธิ์ (display_scope, department)
+  - ควรแยก Public Read API (สำหรับเอกสารที่เผยแพร่แล้วเท่านั้น) กับ
+    Authenticated Read API (สำหรับเจ้าหน้าที่ ผู้อำนวยการ และ Super Admin)
+
+3.2 Approval Gates (ลำดับการอนุมัติที่ต้องผ่านก่อน Implement):
+
+  Gate 1: อนุมัติ Data Mapping (ก่อนสร้างสคีปฐานข้อมูลใดๆ)
+      - ยืนยันการแมปฟิลด์ Frontend กับ Legacy Snapshot
+      - ยืนยันกฎ Default สำหรับฟิลด์ที่ขาดหายใน Legacy
+
+  Gate 2: อนุมัติ Default Rules (ก่อนออกแบบฐานข้อมูล)
+      - ยืนยันค่าเริ่มต้นของฟิลด์ต่างๆ (เช่น language, doc_type)
+
+  Gate 3: ยืนยัน File Storage Design (ก่อนออกแบบการจัดเก็บไฟล์จริง)
+      - ยืนยัน File Server base path, ขนาดไฟล์สูงสุด, MIME type ที่อนุญาต
+      - ยืนยัน Server-generated filename, Path Traversal Prevention, File cleanup
+
+  Gate 4: ตัดสินใจ Authentication / Authorization (ก่อนเปิด API เขียนข้อมูล
+      หรืออ่านข้อมูลที่จำกัดสิทธิ์)
+      - ยืนยันกลไก Auth (JWT หรือ SSO) และบทบาทผู้ใช้
+      - ยืนยันสิทธิ์การเข้าถึงไฟล์และเอกสารแต่ละประเภท
+
+  Gate 5: ตรวจสอบ Schema และ Migration Plan (ก่อน Implement ฐานข้อมูลจริง)
+      - ตรวจสอบสคีปฐานข้อมูล (departments, categories, users, documents,
+        attachments, audit_logs)
+      - ตรวจสอบแผนマイกรレーションและข้อมูล Seed
+
+3.3 Corrected Implementation Sequence (ลำดับการพัฒนาที่แก้ไขแล้ว):
+
+  ขั้นที่ 1: Gate 1 — อนุมัติ Data Mapping (ยังไม่มีการสร้างฐานข้อมูล)
+  ขั้นที่ 2: Gate 2 — อนุมัติ Default Rules
+  ขั้นที่ 3: Gate 3 — ยืนยัน File Storage Design
+  ขั้นที่ 4: Gate 4 — ตัดสินใจ Authentication / Authorization
+  ขั้นที่ 5: Gate 5 — ตรวจสอบ Schema และ Migration Plan
+
+  (ผ่าน Gate 1–5 จึงดำเนินการ Implement ได้)
+
+  ขั้นที่ 6: พัฒนา GET /api/v1/documents/public (Public Read — เอกสารเผยแพร่เท่านั้น)
+  ขั้นที่ 7: พัฒนา GET /api/v1/documents/{id} (Authenticated Read — มีการตรวจสอบ
+             สิทธิ์ is_published, deleted_at, display_scope)
+  ขั้นที่ 8: พัฒนา Auth (POST /api/v1/auth/login, GET /api/v1/auth/me)
+  ขั้นที่ 9: พัฒนา Endpoint เขียนข้อมูล (POST/PUT/PATCH /documents)
+  ขั้นที่ 10: พัฒนา POST /api/v1/documents/{id}/metrics (Write Endpoint —
+              เฉพาะหลังผ่าน Gate 4 เท่านั้น พร้อมกลไกป้องกันการเรียกซ้ำ)
+  ขั้นที่ 11: พัฒนา Director Approvals, Trash & Recovery, Superadmin Users, Audit Logs
+  ขั้นที่ 12: พัฒนา Minimal Frontend Integration (เชื่อม Frontend กับ Backend)
+
+  หมายเหตุ: POST /metrics ต้องไม่อยู่ในขั้นก่อน Gate 4 เนื่องจากเป็น Write
+            Endpoint ที่ต้องการการยืนยันตัวตนและสิทธิ์
+
+--------------------------------------------------------------------------------
+4. SOURCE EVIDENCE AND SCOPE COMPLIANCE (หลักฐานแหล่งที่มาและขอบเขต)
+--------------------------------------------------------------------------------
+
+4.1 ไฟล์ที่เปิดอ่านจริง (อ้างอิงจากเซสชันก่อนหน้า):
+
+  Frontend:
+    - assets/js/app.js          อ่านเต็มไฟล์ (~1,217 บรรทัด) — ยืนยัน doc_type,
+                                language, file_data_url, LocalStorage writes
+    - assets/data/documents.json อ่านเต็มไฟล์ (14 seed documents) — ยืนยัน
+                                ค่า category, doc_type ใน seed data
+
+  Backend:
+    - server.js                 อ่านเต็มไฟล์
+    - src/app.js                อ่านเต็มไฟล์
+    - src/config/database.js    อ่านเต็มไฟล์
+    - src/controllers/health.controller.js  อ่านเต็มไฟล์
+    - src/routes/health.routes.js  อ่านเต็มไฟล์ — ยืนยัน Implemented Endpoint
+
+  เอกสารอ้างอิง:
+    - BACKEND_HANDOFF.txt       อ่านเต็มไฟล์ — ยืนยัน Endpoint inventory
+    - BACKEND_HANDOFF_REVIEW.txt อ่านเต็มไฟล์ — ยืนยันข้อเท็จจริงของโค้ด
+    - Report/09.1-task09-final-report-correction.txt  อ้างอิงจากรายงานเดิม
+
+4.2 ไฟล์ที่อ้างอิงแต่ไม่ได้เปิดอ่านจริงในงานนี้:
+
+  - admin.html / admin.php  — ไม่ได้เปิดอ่าน ข้อมูลจาก BACKEND_HANDOFF_REVIEW.txt
+  - director.html / director.php — ไม่ได้เปิดอ่าน ข้อมูลจาก BACKEND_HANDOFF_REVIEW.txt
+  - superadmin.html / superadmin.php — ไม่ได้เปิดอ่าน ข้อมูลจาก BACKEND_HANDOFF_REVIEW.txt
+
+4.3 การยืนยันประเด็นเฉพาะ:
+
+  4.3.1 doc_type selector
+      อ้างอิงจาก assets/js/app.js (บรรทัด 640-670, 752-771, 827-844) ซึ่งตรวจสอบ
+      doc_type === 'link', === 'both' และ default เป็นไฟล์ปกติ
+      หมายเหตุ: admin.html ไม่ได้เปิดอ่านจริง ข้อมูล doc_type selector ใน UI
+      มาจาก BACKEND_HANDOFF_REVIEW.txt section 4 (อ้างอิงจาก admin.html Line 2180-2255)
+
+  4.3.2 language selector
+      อ้างอิงจาก BACKEND_HANDOFF.txt section 3.1 (language = "TH" หรือ "EN")
+      และ BACKEND_HANDOFF_REVIEW.txt section 6.1 (superadmin.php form ใช้
+      "ภาษาไทย" หรือ "English")
+      หมายเหตุ: superadmin.php ไม่ได้เปิดอ่านจริง ข้อมูลมาจากรายงานอ้างอิง
+
+  4.3.3 FileReader / file_data_url
+      อ้างอิงจาก BACKEND_HANDOFF_REVIEW.txt section 4 (admin.php Line 2107-2111,
+      director.php Line 1756-1760, superadmin.php Line 2525-2529)
+      หมายเหตุ: admin.php, director.php, superadmin.php ไม่ได้เปิดอ่านจริง
+      ข้อมูลมาจากรายงานอ้างอิงเท่านั้น
+
+  4.3.4 จุดที่เขียน LocalStorage
+      assets/js/app.js: toggleStar (บรรทัด 1001-1012) เขียน 'vayupak_starred'
+      openDocModal / downloadDoc: แก้ไขค่าในหน่วยความจำแล้วเรียก render()
+      (ไม่ผ่าน LocalStorage API โดยตรง)
+      admin.php, director.php, superadmin.php: เขียน LocalStorage ตามที่
+      BACKEND_HANDOFF_REVIEW.txt อ้างอิง (ไม่ได้เปิดอ่านจริง)
+
+4.4 ข้อจำกัดของขอบเขตงาน:
+
+  รายงานนี้ไม่ได้เปิดอ่าน admin.html, director.html, superadmin.html,
+  admin.php, director.php, superadmin.php โดยตรง ข้อเท็จจริงเกี่ยวกับ
+  ไฟล์เหล่านี้เป็นข้อมูลจากรายงานอ้างอิง (BACKEND_HANDOFF_REVIEW.txt)
+  เท่านั้น ห้ามอ้างว่าเปิดอ่านไฟล์ใดแล้วหากไม่มีหลักฐาน
+
+--------------------------------------------------------------------------------
+5. DATA MAPPING CLASSIFICATION (การจำแนกประเภทการแมปข้อมูล)
+--------------------------------------------------------------------------------
+
+แก้ความหมายของ "Frontend 39 fields กับ Legacy 29 fields" ให้แยกประเภท
+การแมป ดังนี้:
+
+  | ประเภท          | ความหมาย                                               | ตัวอย่างฟิลด์                     |
+  |------------------|---------------------------------------------------------|-----------------------------------|
+  | DIRECT           | แมปตรงจาก Legacy ไปยัง Frontend โดยไม่ต้องแปลง      | doc_no, title, department        |
+  | TRANSFORM        | ต้องแปลงค่า (เช่น รูปแบบวันที่, รหัสสถานะ)           | date (\/Date(\/ → ISO 8601)      |
+  | DERIVED          | คำนวณหรือสร้างจากข้อมูลอื่น                           | views, downloads (คำนวณใน Frontend) |
+  | DEFAULT_PENDING_APPROVAL | ต้องอนุมัติค่าเริ่มต้นก่อนใช้งาน              | language, doc_type default value |
+  | NO_SOURCE        | ไม่มีข้อมูลต้นทางใน Legacy Snapshot                   | file_data_url, created_by        |
+  | BLOCKED          | ยังไม่สามารถกำหนดได้ (รอการยืนยัน)                   | file_url                         |
+
+5.1 การยืนยันเฉพาะประเด็น (จาก Task 09.1 และ Task 10.1 เท่านั้น):
+
+  - created_by / updated_by: เป็น Integer IDs จาก Legacy (ยืนยันจาก Task 09.1)
+      ยังไม่มีหลักฐานยืนยันตารางผู้ใช้ต้นทาง (users table source)
+  - file_url: ยัง BLOCKED (รอการยืนยัน File Server base path)
+  - file_data_url: ไม่มีใน Legacy Snapshot (NOT_AVAILABLE)
+  - approval_status: ไม่มีหลักฐานจาก Legacy Snapshot
+  - language: Seed Data ไม่มีฟิลด์นี้ ต้องอนุมัติค่าเริ่มต้นก่อนใช้
+
+5.2 ข้อห้าม:
+
+  - ห้ามกำหนด Default หรือสร้างข้อมูลทดแทนโดยไม่มี Approval
+  - ห้ามสร้าง Mapping ที่ไม่มีหลักฐาน
+  - ห้ามอ่าน Snapshot JSONL ซ้ำ (ใช้ข้อมูลจาก Task 09.1 และ Task 10.1 แทน)
+
+--------------------------------------------------------------------------------
+6. FILE UPLOAD / METRICS SECURITY DESIGN
+                                                (ข้อเสนอเชิงออกแบบเท่านั้น)
+--------------------------------------------------------------------------------
+
+ข้อเสนอด้านล่างเป็นแนวทางเชิงออกแบบ (Design-Only) ห้าม Implement ในงานนี้
+
+6.1 File Upload Security Design:
+
+  - MIME Type + File Signature / Magic Bytes: ตรวจสอบทั้ง MIME type และ
+    File Signature (Magic Bytes) ของไฟล์ ไม่พึ่งพาเฉพาะ extension
+  - Malware Scanning: ตรวจสอบไฟล์ด้วยโปรแกรมสแกนมัลแวร์ก่อนจัดเก็บ
+  - Storage outside Web Root: จัดเก็บไฟล์นอก Web Root เมื่อเหมาะสม
+      ป้องกันการเข้าถึงไฟล์โดยตรงผ่าน URL
+  - Least-Privilege Storage Permissions: กำหนดสิทธิ์การอ่านเขียนโฟลเดอร์
+      ให้น้อยที่สุดเท่าที่จำเป็น
+  - Orphan File Cleanup: ลบไฟล์ที่อัปโหลดแล้วหาก Database transaction
+      ล้มเหลว (กลไก rollback หรือ cleanup ไฟล์ที่ยังไม่ถูกอ้างอิง)
+  - Server-generated filename: เซิร์ฟเวอร์ตั้งชื่อไฟล์ใหม่ ไม่ใช้ชื่อ
+      ไฟล์ต้นทางจาก client ป้องกันการทับไฟล์เดิมและอักขระพิเศษ
+  - Path Traversal Prevention: ตรวจสอบว่า path ที่สร้างขึ้นไม่ชี้ออกนอก
+      โฟลเดอร์ที่กำหนด
+  - File Size / Request Body Limit: กำหนดขนาดไฟล์สูงสุดและ Request Body
+      Limit ให้สอดคล้องกัน (ปัจจุบัน express.json limit 2MB อาจไม่เพียงพอ
+      หากรับ Base64 ใน JSON)
+
+6.2 Metrics Security Design:
+
+  - นิยาม View และ Download ให้ชัดเจน: กำหนดนิยามของ "view" (เช่น ต้อง
+      เปิดดูนานกว่ากี่วินาที) และ "download" (ต้องส่งไฟล์สำเร็จ)
+  - Deduplication / Idempotency: ป้องกันการนับซ้ำจากคำขอเดียวกัน
+  - Rate Limiting: จำกัดความถี่ของคำขอจาก IP เดียวหรือ User เดียว
+  - การแยก Automated Requests: ตรวจจับและกรองคำขอจาก Bot / Script
+  - นับ Download เมื่อการส่งไฟล์สำเร็จ: นับเฉพาะเมื่อการส่งไฟล์สำเร็จ
+      ตามนิยามที่ได้รับการอนุมัติเท่านั้น
+
+--------------------------------------------------------------------------------
+7. REMAINING UNKNOWNs (สิ่งที่ยังไม่ทราบ)
+--------------------------------------------------------------------------------
+
+  - File Server base path: UNKNOWN (ยังไม่ได้รับการยืนยัน)
+  - กลไก Authentication: UNKNOWN (JWT เสนอไว้แต่ยังไม่ตัดสินใจ; SSO ของ
+      กระทรวงการคลังยังรอประสานงาน)
+  - File upload contract ที่แท้จริง: UNKNOWN (Base64 ใน JSON หรือ
+      multipart/form-data)
+  - doc_type "both" จะรองรับใน API หรือไม่: UNKNOWN (ต้องตัดสินใจร่วมกับ
+      ทีม Frontend)
+  - ค่าเริ่มต้น language ในระบบจริง: UNKNOWN (Seed Data ไม่มีฟิลด์นี้)
+  - ตารางผู้ใช้ต้นทางของ Legacy: UNKNOWN (ยังไม่มีหลักฐานยืนยัน)
+
+--------------------------------------------------------------------------------
+8. FINAL APPROVAL STATUS (สถานะการอนุมัติขั้นสุดท้าย)
+--------------------------------------------------------------------------------
+
+  Task 10.2 เป็นงานตรวจสอบและแก้ไขรายงานเท่านั้น **ไม่ใช่การอนุมัติ**
+  API Contract, Data Mapping, Schema หรือ Migration Plan โดยอัตโนมัติ
+
+  สถานะการอนุมัติในปัจจุบัน:
+    - Gate 1 (Data Mapping): ยังไม่ได้อนุมัติ
+    - Gate 2 (Default Rules): ยังไม่ได้อนุมัติ
+    - Gate 3 (File Storage Design): ยังไม่ได้อนุมัติ
+    - Gate 4 (Authentication / Authorization): ยังไม่ได้อนุมัติ
+    - Gate 5 (Schema และ Migration Plan): ยังไม่ได้อนุมัติ
+
+  ห้ามเริ่ม Implement หรือสร้างฐานข้อมูลจนกว่าจะได้รับอนุมัติจาก
+  ผู้ใช้โดยตรงทุก Gate
+
+--------------------------------------------------------------------------------
+9. SAFETY CONFIRMATION (ยืนยันความปลอดภัย อ่านอย่างเดียว)
+--------------------------------------------------------------------------------
+
+งานนี้เป็นงานอ่านอย่างเดียว (Read-Only) ตามคำสั่ง Task 10.2:
+
+  - ไม่มีการแก้ไข Source Code ใดๆ ทั้งสิ้น
+  - ไม่มีการสร้างหรือแก้ไข API
+  - ไม่มีการสร้าง PostgreSQL Schema หรือฐานข้อมูล
+  - ไม่มีการเชื่อมต่อฐานข้อมูล
+  - ไม่มีการ Import หรือแก้ไขข้อมูล Legacy
+  - ไม่มีการเปิดไฟล์ .env
+  - ไม่มีการอ่าน Snapshot JSONL ซ้ำ
+  - ไม่มีการติดตั้ง Package ใดๆ
+  - ไม่มีการสร้างไฟล์ .py, .js, .ps1
+  - ไม่มีการสร้างไฟล์ชั่วคราว
+  - ไม่มีการแก้ไข Task 10 (Report/10-frontend-backend-api-contract-review.txt)
+  - ไม่มีการแก้ไข Task 10.1 (Report/10.1-api-contract-report-correction.txt)
+  - ไม่มีการแก้ไข report.txt
+  - สร้างรายงานใหม่เพียงไฟล์เดียว:
+      Report/10.2-task10.1-final-consistency-correction.txt
+  - เมื่อไม่มีหลักฐาน ระบุเป็น UNKNOWN
+  - ไม่มีการ Implement ทุกกรณี
+
+ยืนยันว่าไม่มีการเปลี่ยนแปลง Source Code, Database, Configuration หรือ
+ไฟล์อื่นนอกเหนือจากรายงาน Task 10.2 นี้
+
+================================================================================
+                            END OF CORRECTION REPORT (TASK 10.2)
+================================================================================

@@ -1,0 +1,435 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.8: DATA MAPPING & DEFAULT RULES FINALIZATION
+================================================================================
+ประเภทงาน: READ-ONLY TARGETED AUDIT
+วัตถุประสงค์: เตรียมความพร้อมก่อน PostgreSQL Schema Design
+วันที่: 2026-11-18
+สถานะ: วิเคราะห์เสร็จสิ้น (อ่านอย่างเดียว — ห้าม Implement)
+ไฟล์รายงานใหม่: Report/10.8-data-mapping-default-rules-finalization.txt
+
+================================================================================
+1. OBJECTIVE
+================================================================================
+
+ตรวจสอบและรวบรวมข้อสรุป Data Mapping ระหว่าง Legacy Database กับ Frontend
+ใหม่ เพื่อเตรียมเข้าสู่ขั้นตอน PostgreSQL Schema Design
+
+ไม่มีการ Implement
+ไม่มีการสร้างฐานข้อมูล
+ไม่มีการ Import ข้อมูล
+
+อ้างอิงรายงานเดิมเป็นหลัก:
+- Report/09.1-task09-final-report-correction.txt
+- Report/10.4-task10.3-final-inventory-sequence-correction.txt
+- Report/10.6-task10.5-final-consistency-correction.txt
+- Report/10.7-storage-capacity-assessment.txt
+- Report/05-legacy-snapshot-path-reconciliation.txt
+- Report/07-snapshot-consistency-mapping-correction.txt
+- c:\dev\vayupak-frontend\BACKEND_HANDOFF.txt
+
+อ่าน Source Code เฉพาะจุดที่จำเป็นต่อการยืนยัน Mapping เท่านั้น:
+- c:\dev\vayupak-backend\server.js
+- c:\dev\vayupak-backend\src\app.js
+- c:\dev\vayupak-backend\src\routes\health.routes.js
+
+ไม่ต้องอ่าน Snapshot JSONL ทั้งไฟล์ซ้ำ เนื่องจากมีหลักฐานจากรายงานเดิม
+เพียงพอแล้ว (Report 05, 07, 09.1 มีข้อมูลครบถ้วน)
+
+================================================================================
+2. DATA MAPPING FINAL REVIEW
+================================================================================
+
+ตรวจสอบ Mapping ของ Legacy 29 Fields (จาก tb_files snapshot) กับ Frontend
+Fields (39 ฟิลด์ตาม Report 09.1) เน้น 20 Field ตามที่ Task 10.8 กำหนด
+
+จำแนกประเภท Mapping เป็น:
+- DIRECT        = แมป 1:1 โดยตรง ไม่ต้องแปลงรูปแบบ
+- TRANSFORM     = ต้องแปลงรูปแบบหรือค่า ก่อนใช้งาน
+- DERIVED       = อนุพันธ์มาจากฟิลด์อื่น ไม่มีค่าโดยตรงใน Legacy
+- DEFAULT REQUIRED = ต้องกำหนดค่าเริ่มต้น เนื่องจาก Legacy อาจเป็น null
+- NO SOURCE     = ไม่มีฟิลด์เทียบใน Legacy
+- BLOCKED       = ติดขัดข้อมูลสำคัญ ยังไม่ควร Implement
+- UNKNOWN       = ไม่มีหลักฐานเพียงพอ ไม่สามารถจำแนกได้
+
+--------------------------------------------------------------------------------
+2.1 ตาราง Data Mapping 20 Field
+--------------------------------------------------------------------------------
+
+| # | Field (Legacy → Frontend) | Mapping Type | Legacy Null Count | Evidence | หมายเหตุ |
+|---|---------------------------|--------------|-------------------|----------|----------|
+| 1 | id → id | DIRECT | 0 | Report 05, 07, 09.1 | PK, ไม่เคย null, ช่วง 19–19,902 |
+| 2 | filename → title | DIRECT | 0 | Report 05, 07, 09.1 | ไม่เคย null, เป็นชื่อเอกสารภาษาไทย |
+| 2b | filename_en → (ไม่มีฟิลด์เทียบใน Frontend 39 ฟิลด์) | NO SOURCE | — | Report 09.1 Section 3 | ไม่อยู่ใน 39 ฟิลด์ของ Frontend |
+| 3 | number_file → doc_no | TRANSFORM | 5,080 (31%) | Report 05, 07, 09.1 | รูปแบบเลขที่หนังสือราชการ ห้ามสร้างจาก id |
+| 4 | date_file → date | TRANSFORM | 4,074 (25%) | Report 05, 07, 09.1 | ASP.NET \/Date()\/ → ISO 8601 ห้ามใช้ created_at แทนอัตโนมัติ |
+| 5 | department_id → department (ผ่าน Lookup) | TRANSFORM | 7,655 (47%) | Report 05, 07, 09.1 | FK ไปยัง tb_files_department (54 รายการ) |
+| 6 | category_id → category (ผ่าน Lookup) | TRANSFORM | 0 | Report 05, 07, 09.1 | FK ไปยัง tb_files_category (57 รายการ) ต้องกำหนดกฎแปลง 57 → 4 |
+| 7 | type → doc_type | TRANSFORM | 0 | Report 05, 07, 09.1 | พบแค่ "file"(16,208) และ "link"(39) ไม่มี "both" |
+| 8 | source → (ไม่ชัดเจน) | UNKNOWN | — | Report 07 Section 4.2 | Legacy มีคอลัมน์ source แต่ความหมายไม่ชัดเจน ไม่มีหลักฐานว่าต้องแมปกับ frontend field ใด |
+| 9 | path → file_url | BLOCKED | 143 (1%) | Report 05, 07, 09.1 | Relative path (main/files/xxx.pdf) ต้องยืนยัน File server base path ก่อน |
+| 10 | size → file_size | TRANSFORM | 143 (1%) | Report 05, 07, 09.1 | หน่วย bytes ต้องแปลงเป็นรูปแสดงผล (เช่น "3.2 MB") |
+| 11 | ext → (อนุพันธ์ของ filename/old_filename) | DERIVED | 143 (1%) | Report 05, 07 | ไม่มีฟิลด์เทียบโดยตรงใน Frontend 39 ฟิลด์ อนุพันธ์จากชื่อไฟล์ |
+| 12 | hit → views | DIRECT | 0 | Report 05, 07, 09.1 | ไม่เคย null, เป็นจำนวนเต็ม |
+| 13 | publish → is_published | TRANSFORM | 0 | Report 05, 07, 09.1 | ค่า 0=492, 1=15,755 แปลงเป็น boolean |
+| 14 | publish_start → period_start | UNKNOWN | — | Report 09.1 Item 11 | 候选 mapping จาก publish_start ห้ามแมปโดยอัตโนมัติ ต้องยืนยันจากทีมผู้ดูแลระบบเดิม |
+| 15 | pin → is_pinned | TRANSFORM | 522 (3%) | Report 05, 07, 09.1 | ค่า 0=15,717, 1=8, null=522 null → false |
+| 16 | created_by → created_by | DIRECT | 0 | Report 05, 07, 09.1 | ไม่เคย null อ้างอิงตาราง users (ไม่มีใน snapshot) |
+| 17 | updated_by → updated_by | DIRECT | 0 | Report 05, 07, 09.1 | ไม่เคย null อ้างอิงตาราง users (ไม่มีใน snapshot) |
+| 18 | created_at → created_at | TRANSFORM | 0 | Report 05, 07, 09.1 | ASP.NET \/Date()\/ → ISO 8601 ไม่เคย null |
+| 19 | updated_at → updated_at | TRANSFORM | 9,953 (61%) | Report 05, 07, 09.1 | คง NULL ถ้าไม่มีค่า ห้ามใช้ created_at แทนโดยอัตโนมัติ |
+| 20 | deleted_at → deleted_at | DIRECT | 16,247 (100%) | Report 05, 07, 09.1 | เป็น null ทั้งหมดใน snapshot ไม่สามารถสรุปว่า Legacy ใช้ soft delete หรือไม่ |
+
+--------------------------------------------------------------------------------
+2.2 สรุปการจำแนกประเภท Mapping
+
+| ประเภท | จำนวน | รายชื่อ Field |
+|--------|--------|--------------|
+| DIRECT | 6 | id, title(filename), views(hit), created_by, updated_by, deleted_at |
+| TRANSFORM | 8 | doc_no(number_file), date(date_file), department(department_id), category(category_id), doc_type(type), file_size(size), is_published(publish), is_pinned(pin), created_at, updated_at |
+| DERIVED | 1 | ext |
+| NO SOURCE | 1 | filename_en |
+| BLOCKED | 1 | file_url(path) |
+| UNKNOWN | 3 | source, publish_start(period_start), — |
+
+หมายเหตุ: จำนวนรวม 20 Field ตามที่ Task 10.8 กำหนด (บาง field แยกย่อยได้ เช่น filename/filename_en)
+
+--------------------------------------------------------------------------------
+2.3 Field ที่ห้ามจำแนกเป็น CONFIRMED หากไม่มีหลักฐานรองรับ
+
+ต่อไปนี้ห้ามจำแนกเป็น CONFIRMED หรือ DIRECT โดยเด็ดขาด หากไม่มีหลักฐาน:
+- category_id → category (4 frontend categories): ยังไม่มีกฎแปลง 57 → 4 ที่ได้รับอนุมัติ
+- path → file_url: ยังไม่ยืนยัน File server base path
+- source → link_url: ยังไม่ยืนยันความหมายของ source field สำหรับ type=link
+- publish_start → period_start: ห้ามแมปโดยอัตโนมัติ ต้องรอการยืนยัน
+
+================================================================================
+3. PENDING MAPPING ITEMS
+================================================================================
+
+ประเด็นที่ยังไม่สามารถปิดได้ ตามที่ Task 10.8 Section 3 กำหนด (A–M)
+
+--------------------------------------------------------------------------------
+3.1 ตาราง Pending Mapping Items
+--------------------------------------------------------------------------------
+
+| Field | Current Mapping | Evidence | Pending Decision | Proposed Rule | Risk |
+|-------|----------------|----------|-----------------|---------------|------|
+| A. category (57 → 4) | TRANSFORM (ผ่าน category_id Lookup) | Report 05: 57 categories, Report 07: 4 frontend categories ไม่ตรงกันโดยตรง | ต้องมีกฎการแปลงที่ชัดเจนจากทีมผู้ดูแลระบบเดิม ห้ามทำโดยพลการ | กำหนด mapping table 57 → 4 รายการที่ได้รับอนุมัติ | เอกสารอาจถูกจัดหมวดหมู่ผิดพลาด ส่งผลต่อการค้นหาและกรอง |
+| B. department_id NULL | TRANSFORM (ผ่าน department_id Lookup) | Report 05: 7,655 null (47%) | 决定ค่าเริ่มต้นเมื่อ department_id เป็น null | ใช้ "ไม่ระบุส่วนงาน" หรือเว้นว่าง (รออนุมัติ) | ส่วนงานหายไปเกือบครึ่งของเรคคอร์ด |
+| C. number_file NULL | TRANSFORM (number_file → doc_no) | Report 05: 5,080 null (31%) ห้ามสร้างจาก id | 决定ว่าจะเว้นว่างหรือใช้รหัสอื่นเมื่อ number_file เป็น null | เว้นว่าง หรือใช้รหัสอื่นที่ได้รับอนุมัติ (ห้ามใช้ id) | doc_no หายไปจำนวนมาก อาจส่งผลต่อการอ้างอิงเอกสาร |
+| D. date_file NULL | TRANSFORM (date_file → date) | Report 05: 4,074 null (25%) ห้ามใช้ created_at แทนอัตโนมัติ | 决定ว่าจะใช้ created_at แทนหรือเว้นว่าง | เว้นว่าง หรือใช้ created_at แทน (ต้องไม่ใช่โดยอัตโนมัติ) | วันที่เอกสารหายไป 25% |
+| E. updated_at NULL | TRANSFORM (คง NULL ถ้าไม่มีค่า) | Report 05: 9,953 null (61%) | ยืนยันว่าคง NULL หรือไม่ | คงค่า NULL ตามเดิม | วันที่แก้ไขหายไปส่วนใหญ่ |
+| F. pin NULL | TRANSFORM (null → false) | Report 05: 522 null (3%) | ยืนยันค่าเริ่มต้น | ใช้ false เมื่อ pin เป็น null | ปักหมุดคลาดเคลื่อน 3% |
+| G. source (type=link, 39 records) | UNKNOWN | Report 07: source field มีอยู่แต่ความหมายไม่ชัดเจน | ยืนยันว่าควรแมปเป็น link_url หรือไม่ | รอการยืนยันจากทีมผู้ดูแลระบบเดิม | link_url อาจไม่ถูกต้องสำหรับเอกสารประเภท link |
+| H. publish_start | UNKNOWN | Report 09.1 Item 11: 候选 mapping กับ period_start | ยืนยันว่าจะแมปกับ period_start หรือไม่ | ห้ามแมปโดยอัตโนมัติ รอการยืนยัน | period_start อาจไม่ตรงกับเจตนาระบบเดิม |
+| I. created_by / updated_by | DIRECT (เก็บค่า ID) | Report 05: ไม่เคย null อ้างอิงตาราง users (ไม่มีใน snapshot) | ยืนยันโครงสร้างตาราง users และความสัมพันธ์ | รอตาราง users จากระบบเดิม | ไม่สามารถแสดงชื่อผู้ใช้ได้จนกว่าจะมีตาราง users |
+| J. path → file_url | BLOCKED | Report 05: path เป็น relative path (main/files/xxx.pdf) | ยืนยัน File server base path | รอการยืนยัน base path และสิทธิ์การเข้าถึง | file_url ยังสร้างไม่ได้ จนกว่าจะยืนยัน base path |
+| K. downloads | NO SOURCE | Report 07 Section 4.2: ไม่มีคอลัมน์นับดาวน์โหลดใน Legacy | 决定ค่าเริ่มต้น | เริ่มต้นที่ 0 (รออนุมัติ) | ยอดดาวน์โหลดเริ่มต้นอาจไม่ถูกต้อง |
+| L. approval_status / requires_approval / director_note | NO SOURCE | Report 07 Section 4.2: ไม่มีคอลัมน์เหล่านี้ใน Legacy | กำหนดค่าเริ่มต้นในระบบ Demo | รอการกำหนดค่าเริ่มต้นจากทีมผู้ดูแลระบบ | ระบบอนุมัติใหม่ต้องมีค่าเริ่มต้นที่ชัดเจน |
+| M. rejected_by / rejected_at / deleted_by | NO SOURCE | Report 07 Section 4.2: ไม่มีคอลัมน์เหล่านี้ใน Legacy | 决定ว่าระบบ Demo รองรับ soft delete หรือไม่ | รอการยืนยันจากทีมผู้ดูแลระบบ | Soft delete อาจไม่ทำงานตามที่คาดหวัง |
+
+--------------------------------------------------------------------------------
+3.2 ข้อห้ามเกี่ยวกับ Pending Items
+
+- ห้ามสร้าง Default Rule แล้วถือว่าได้รับอนุมัติ
+- ห้ามนำ Legacy Field ที่มีความหมายไม่ชัดเจนไปจับคู่กับ Frontend Field โดยการคาดเดา
+- ทุก Pending Item ต้องระบุว่า "รอผู้ใช้ตัดสินใจ" ไม่ใช่ตัดสินใจแทนผู้ใช้
+
+================================================================================
+4. DEFAULT RULES
+================================================================================
+
+รายการ Default Rules ที่จำเป็นสำหรับ Migration ตามที่ Task 10.8 Section 4 กำหนด
+
+--------------------------------------------------------------------------------
+4.1 ตาราง Default Rules
+--------------------------------------------------------------------------------
+
+| # | สถานการณ์ | Proposed Value | Reason | Impact | User Approval Required |
+|---|------------|----------------|--------|--------|----------------------|
+| 1 | NULL category | (เว้นว่าง หรือใช้ค่าเริ่มต้นที่ได้รับอนุมัติ) | ห้ามกำหนด category ใหม่โดยไม่มี Mapping ที่ได้รับอนุมัติ | เอกสารอาจไม่มีหมวดหมู่ แสดงในกรอง "ทั้งหมด" เท่านั้น | ✅ ต้องได้รับอนุมัติ |
+| 2 | NULL department | "ไม่ระบุส่วนงาน" | department_id เป็น null 47% (7,655/16,247) ห้ามกำหนด department ปลอม | แสดง "ไม่ระบุส่วนงาน" แทนที่จะทิ้งว่าง | ✅ ต้องได้รับอนุมัติ |
+| 3 | NULL number_file | (เว้นว่าง) | ห้ามใช้ id แทน number_file ตามข้อจำกัดของ Task 07/09.1 | doc_no จะว่างสำหรับ 5,080 เรคคอร์ด (31%) | ✅ ต้องได้รับอนุมัติ |
+| 4 | NULL date_file | (เว้นว่าง หรือใช้ created_at แทน แต่ไม่ใช่โดยอัตโนมัติ) | ห้ามใช้ created_at แทน date_file โดยอัตโนมัติ (Task 09.1 ข้อ 1.2) | วันที่เอกสารจะว่างสำหรับ 4,074 เรคคอร์ด (25%) | ✅ ต้องได้รับอนุมัติ |
+| 5 | NULL updated_at | NULL (คงค่าเดิม) | updated_at เป็น null 61% (9,953/16,247) ห้ามใช้ created_at แทน | วันที่แก้ไขจะว่างสำหรับส่วนใหญ่ | ✅ ต้องได้รับอนุมัติ |
+| 6 | NULL pin | false | pin เป็น null 3% (522/16,247) ค่า 0=ไม่ปักหมุด | is_pinned จะเป็น false สำหรับ 522 เรคคอร์ด | ✅ ต้องได้รับอนุมัติ |
+| 7 | NULL publish_start | (เว้นว่าง) | ห้ามแมป publish_start เป็น period_start โดยอัตโนมัติ | period_start จะว่างจนกว่าจะมีการยืนยันกฎการแมป | ✅ ต้องได้รับอนุมัติ |
+| 8 | ไม่มี downloads ใน Legacy | 0 | Legacy ไม่มีคอลัมน์นับดาวน์โหลด | downloads จะเริ่มต้นที่ 0 สำหรับทุกเรคคอร์ด | ✅ ต้องได้รับอนุมัติ |
+| 9 | ไม่มี Approval History ใน Snapshot | N/A | Snapshot ไม่มีข้อมูลประวัติการอนุมัติ | approval_status, requires_approval, director_note ต้องเริ่มต้นใหม่ในระบบ Demo | ✅ ต้องได้รับอนุมัติ |
+| 10 | ไม่มี User Reference Table ใน Snapshot | UNKNOWN | ตารางผู้ใช้ไม่มีอยู่ใน snapshot ชุดนี้ | created_by, updated_by จะแสดงเป็นค่า ID เท่านั้น จนกว่าจะมีตาราง users | ✅ ต้องได้รับอนุมัติ |
+
+--------------------------------------------------------------------------------
+4.2 ข้อกำหนดสำคัญ (ข้อห้าม)
+
+1. ห้ามใช้ id แทน number_file โดยเด็ดขาด
+2. ห้ามใช้ created_at แทน date_file โดยอัตโนมัติ
+3. ห้ามใช้ created_at แทน updated_at โดยอัตโนมัติ
+4. ห้ามกำหนด department ปลอมให้ Records ที่ไม่มี department_id
+5. ห้ามกำหนด category ใหม่โดยไม่มี Mapping ที่ได้รับอนุมัติ
+6. ห้ามสร้าง Approval History ปลอม
+7. แยก Legacy Data กับ Demo Seed Data ให้ชัดเจน — Legacy Data มาจาก snapshot, Demo Seed Data มาจาก documents.json (14 รายการ)
+
+--------------------------------------------------------------------------------
+4.3 Default Rules ที่ยังต้องรอการอนุมัติจากผู้ใช้
+
+ทุก Default Rule ในตารางข้างต้น (ข้อ 1–10) ต้องได้รับการอนุมัติจากผู้ใช้ก่อนนำไปใช้ในการออกแบบ Schema หรือ Migration Plan
+
+================================================================================
+5. API CONTRACT CONSISTENCY
+================================================================================
+
+ตรวจสอบ Endpoint Inventory ที่ผ่านการตรวจใน Task 10.4 (Report/10.4-task10.3-final-inventory-sequence-correction.txt)
+
+--------------------------------------------------------------------------------
+5.1 จำนวน Unique Method + Path
+--------------------------------------------------------------------------------
+
+| ตัวชี้วัด | ค่า | แหล่งอ้างอิง |
+|----------|-----|--------------|
+| Source Rows ใน Section 9 (BACKEND_HANDOFF.txt) | 21 | Report 10.4 Section 2.1 |
+| Unique Method + Path | 19 | Report 10.4 Section 3.1 |
+| Query Variants | 1 | GET /api/v1/director/approvals?status=approved |
+| Same Method+Path ต่างวัตถุประสงค์ | 2 | POST /api/v1/documents/{id}/metrics (view/download), POST /api/v1/documents (admin/director create) |
+| รายการ S1–S22 ใน Task 10.3 | 22 | Row 17 แยกเป็น S17 (POST) และ S18 (PUT) |
+
+--------------------------------------------------------------------------------
+5.2 รายการ Unique Method + Path ทั้ง 19 รายการ (จาก Report 10.4 Section 3.2)
+
+1. GET    /api/v1/documents/public
+2. GET    /api/v1/documents/stats
+3. POST   /api/v1/documents/{id}/metrics
+4. GET    /api/v1/documents
+5. POST   /api/v1/documents
+6. PATCH  /api/v1/documents/{id}/status
+7. POST   /api/v1/documents/{id}/soft-delete
+8. GET    /api/v1/documents/trash
+9. POST   /api/v1/documents/{id}/recover
+10. DELETE /api/v1/documents/{id}/permanent
+11. GET    /api/v1/director/approvals
+12. POST   /api/v1/director/approvals/{id}/action
+13. GET    /api/v1/superadmin/users
+14. POST   /api/v1/superadmin/users
+15. PUT    /api/v1/superadmin/users/{id}
+16. GET    /api/v1/superadmin/documents
+17. GET    /api/v1/audit-logs
+18. POST   /api/v1/superadmin/trash/recover-all
+19. DELETE /api/v1/superadmin/trash/empty
+
+--------------------------------------------------------------------------------
+5.3 Endpoint Classification
+
+| Classification | Endpoints | รายละเอียด |
+|---------------|-----------|-------------|
+| Public Read (ไม่ต้อง Auth) | GET /api/v1/documents/public, GET /api/v1/documents/stats, POST /api/v1/documents/{id}/metrics | BACKEND_HANDOFF.txt ระบุ Auth Required: No |
+| Authenticated Read | GET /api/v1/documents, GET /api/v1/documents/{id}, GET /api/v1/director/approvals, GET /api/v1/superadmin/users, GET /api/v1/superadmin/documents, GET /api/v1/audit-logs | ต้องผ่าน Gate 4 ก่อน Enable |
+| Write API | POST /api/v1/documents, PUT /api/v1/documents/{id}, PATCH /api/v1/documents/{id}/status, POST /api/v1/documents/{id}/soft-delete, POST /api/v1/documents/{id}/recover, DELETE /api/v1/documents/{id}/permanent, POST /api/v1/director/approvals/{id}/action, POST /api/v1/superadmin/users, PUT /api/v1/superadmin/users/{id}, POST /api/v1/superadmin/trash/recover-all, DELETE /api/v1/superadmin/trash/empty | ต้องผ่าน Gate 4 ก่อน Enable |
+
+--------------------------------------------------------------------------------
+5.4 ความไม่สอดคล้องที่พบ (Inconsistencies)
+
+| ประเด็น | รายละเอียด | สถานะ |
+|---------|------------|--------|
+| BACKEND_HANDOFF.txt Section 2 ระบุ "18 เส้น" | แต่จำนวนจริงเมื่อนับ Method + Path แยกกันคือ 19 Unique Method + Path (หรือ 21 Source Rows) | Documented as internal inconsistency |
+| Row 17 ใน Section 9 มี "POST, PUT /api/v1/superadmin/users" | แยกเป็น 2 รายการ (S17 POST, S18 PUT) แทนที่จะนับเป็น 1 | แก้ไขแล้วใน Report 10.4 |
+| File upload contract | BACKEND_HANDOFF.txt Section 8 ระบุ multipart/form-data แต่ Task 10.4 Section 6 ระบุยังต้องยืนยัน contract ที่แท้จริง | UNKNOWN |
+| Backend ปัจจุบัน | Implement เฉพาะ GET /api/v1/health และ GET /api/v1/health/db เท่านั้น (2 endpoints) | ทั้ง 19 endpoint ข้างต้นยังไม่ได้ Implement |
+
+--------------------------------------------------------------------------------
+5.5 ข้อห้ามเกี่ยวกับ API Contract
+
+- ห้ามเพิ่ม Endpoint ใหม่โดยไม่มีเหตุผลจาก Frontend หรือ Business Requirement
+- ห้าม Implement Endpoint
+- ห้ามแก้ไข BACKEND_HANDOFF.txt
+- ต้องยืนยันความสอดคล้องกับ Report 10.4 ก่อนออกแบบ Schema
+
+================================================================================
+6. GATE READINESS
+================================================================================
+
+จัดทำ Approval Matrix สำหรับ Gate ต่างๆ ตามที่ Task 10.8 Section 6 กำหนด
+
+หมายเหตุ: Gate Number ยังมีความขัดแย้งระหว่างรายงานเดิม (Task 10.2 vs 10.3/10.4 vs 10.6) ใช้คำว่า "Gate ที่เกี่ยวข้อง — รอยืนยัน" แทนการกำหนดหมายเลขเอง
+
+--------------------------------------------------------------------------------
+6.1 Approval Matrix
+--------------------------------------------------------------------------------
+
+| Approval Item | Current Status | Required Decision | Dependency |
+|---------------|---------------|-------------------|------------|
+| Gate 1: Data Mapping | ยังไม่ได้อนุมัติ | ยืนยัน Data Mapping 20 Field (Section 2 ของรายงานนี้) | ต้องอนุมัติก่อนออกแบบ PostgreSQL Schema |
+| Gate 2: Default Rules | ยังไม่ได้อนุมัติ | ยืนยัน Default Rules 10 รายการ (Section 4 ของรายงานนี้) | ต้องอนุมัติก่อน Implement Public Read API |
+| Gate 3: PostgreSQL Schema / Migration Plan | ยังไม่ได้อนุมัติ | ออกแบบ Schema (departments, categories, users, documents, attachments, audit_logs) และแผนマイกรレーション | ต้องอนุมัติก่อนสร้างฐานข้อมูลจริง |
+| Gate 4: Authentication / Authorization | ยังไม่ได้อนุมัติ | ตัดสินใจกลไก Auth (JWT หรือ SSO) บทบาทผู้ใช้ สิทธิ์การเข้าถึง | ต้องอนุมัติก่อน Enable API ที่ต้อง Authentication |
+| File Storage Design | CONFLICT (รอผู้ใช้ตัดสินใจ) | ระบุว่าต้องเป็น Gate แยก หรือรวมกับ Gate ที่เกี่ยวข้อง | ขึ้นอยู่กับการยืนยัน File server base path |
+
+--------------------------------------------------------------------------------
+6.2 ความไม่ตรงกันของชื่อและลำดับ Gate ในรายงานเดิม (CONFLICTS)
+
+จาก Report 10.6 Section 4 (Preserve Unresolved Conflicts):
+
+| # | ประเด็นความขัดแย้ง | สถานะ | ผู้รับผิดชอบตัดสินใจ |
+|---|---------------------|--------|----------------------|
+| 1 | Public Read ต้องผ่าน Gate ใดก่อน Implement | CONFLICT | ผู้ใช้ |
+| 2 | Public Read ต้องผ่าน Gate ใดก่อน Enable | CONFLICT | ผู้ใช้ |
+| 3 | File Storage Design เป็น Gate แยก หรือรวมกับ Schema & Migration Plan | CONFLICT | ผู้ใช้ |
+| 4 | ความสัมพันธ์ระหว่าง Gate 3 และ Gate 5 ตาม Task 10.2 เทียบกับ Task 10.3/10.4 | CONFLICT | ผู้ใช้ |
+
+--------------------------------------------------------------------------------
+6.3 ข้อห้ามเกี่ยวกับ Gate
+
+- ห้ามถือว่าผู้ใช้อนุมัติ Gate ใดแล้ว หากไม่มีหลักฐานคำสั่งอนุมัติจากผู้ใช้
+- ห้ามเลือกแนวทางใดแทนผู้ใช้ในประเด็นที่เป็น CONFLICT
+- ห้ามสรุปว่า Gate ใดถูกหรือผิด
+- ให้คงสถานะ CONFLICT และระบุว่ารอผู้ใช้ตัดสินใจ
+
+================================================================================
+7. NEXT IMPLEMENTATION PLAN
+================================================================================
+
+จัดลำดับงานหลังจากปิด Mapping และ Default Rules ตามที่ Task 10.8 Section 7 กำหนด
+
+--------------------------------------------------------------------------------
+7.1 ลำดับงานที่แนะนำ
+--------------------------------------------------------------------------------
+
+| ลำดับ | งาน | หมายเหตุ |
+|-------|-----|----------|
+| 1 | User Review / Approval | ผู้ใช้ตรวจสอบและอนุมัติ Data Mapping (Gate 1) และ Default Rules (Gate 2) |
+| 2 | PostgreSQL Schema Design | ออกแบบตาราง departments, categories, users, documents, attachments, audit_logs รวม Indexes และ Constraints |
+| 3 | Schema Review | ตรวจสอบ Primary Keys, Foreign Keys, Indexes, Constraints, Data Types และแผนマイกรレーション |
+| 4 | Migration Plan Review | ตรวจสอบแผนการย้ายข้อมูลจาก Legacy snapshot ไปยัง PostgreSQL |
+| 5 | User Authorization | ผู้ใช้อนุมัติ Schema และ Migration Plan (Gate 3) และ Authentication/Authorization (Gate 4) |
+| 6 | Create PostgreSQL Schema | สร้าง Schema ใน Environment ที่ได้รับอนุญาต (เฉพาะหลังจากได้รับคำสั่งโดยตรงจากผู้ใช้) |
+| 7 | Schema Verification | ยืนยันว่าสคีปที่สร้างขึ้นตรงกับที่ออกแบบและได้รับอนุมัติ |
+| 8 | Prepare Seed Data | เตรียมข้อมูลตัวอย่างสำหรับแต่ละตาราง ภายใต้ Mapping และ Default Rules ที่ผ่านการอนุมัติ |
+| 9 | Seed Data Verification | ยืนยันความถูกต้องของ Seed Data ก่อนนำเข้า |
+| 10 | Separate Authorization for Legacy Import | การ Import Legacy Data แยกจาก Seed Data ต้องได้รับอนุญาตโดยตรงจากผู้ใช้ |
+| 11 | Import Data | นำเข้าข้อมูล Legacy snapshot ลง PostgreSQL (เฉพาะหลังจากได้รับอนุญาต) |
+| 12 | Verify Imported Data | ตรวจสอบข้อมูลที่นำเข้าแล้วว่าถูกต้องครบถ้วน |
+| 13 | Backend API Implementation | พัฒนา API ตามรายการ 19 Unique Method + Path (จาก Report 10.4) |
+| 14 | Frontend Integration | เชื่อมต่อ Frontend กับ Backend API |
+| 15 | System Testing | ทดสอบระบบทั้งหมดแบบ End-to-End |
+
+--------------------------------------------------------------------------------
+7.2 ข้อห้ามเกี่ยวกับลำดับงาน
+
+- ห้ามข้าม Approval หรือ Authorization ในทุกขั้นตอน
+- ห้ามเริ่ม Implement หรือ Import โดยไม่ได้รับอนุมัติจากผู้ใช้โดยตรงทุก Gate
+- การอนุมัติ Design หรือ Schema ไม่ได้หมายถึงอนุญาตให้สร้างฐานข้อมูลจริงโดยอัตโนมัติ
+
+================================================================================
+8. STRICT SAFETY
+================================================================================
+
+งานนี้เป็น Read-Only เท่านั้น ตามที่ Task 10.8 Section 8 กำหนด
+
+--------------------------------------------------------------------------------
+8.1 ข้อห้ามทั้งหมด
+--------------------------------------------------------------------------------
+
+[x] ห้ามเชื่อมต่อ Legacy SQL Server
+[x] ห้ามแก้ไข Legacy Database
+[x] ห้ามเข้าถึง File Server
+[x] ห้ามเปิดหรืออ่านไฟล์ .env
+[x] ห้ามสร้าง PostgreSQL Schema
+[x] ห้าม Import ข้อมูล
+[x] ห้ามแก้ไข Source Code (server.js, src/app.js, src/routes/ และไฟล์อื่น ๆ)
+[x] ห้ามติดตั้ง Package
+[x] ห้าม Start / Restart Service
+[x] ห้ามสร้าง Helper Script (.py, .js, .ps1 หรือสคริปต์ช่วยประมวลผลใด ๆ)
+[x] ห้ามสร้างไฟล์ชั่วคราว
+[x] ห้ามแก้ไขรายงานเก่า (Report/05, 07, 09.1, 10.4, 10.6, 10.7)
+[x] ห้ามแก้ไข report.txt
+[x] สร้างรายงานใหม่เพียงไฟล์เดียว: Report/10.8-data-mapping-default-rules-finalization.txt
+[x] ตรวจสอบเลขลำดับก่อนสร้าง: ไม่มีไฟล์ 10.8* อยู่ก่อนหน้า (ยืนยันแล้ว)
+[x] ห้าม Overwrite ไฟล์เดิม
+[x] รายงานนี้เป็นเอกสารวิเคราะห์อ่านอย่างเดียว (Read-Only Analysis)
+[x] ห้ามเริ่ม Implement จนกว่าจะได้รับการตรวจสอบและอนุมัติ Mapping ก่อน
+
+================================================================================
+9. EXPECTED RESULT
+================================================================================
+
+รายงานนี้ตอบคำถามตามที่ Task 10.8 Section 9 กำหนด ดังนี้:
+
+--------------------------------------------------------------------------------
+9.1 คำตอบคำถามทั้ง 5 ข้อ
+--------------------------------------------------------------------------------
+
+**คำถามที่ 1: Data Mapping พร้อมออกแบบ Schema แล้วหรือยัง?**
+
+คำตอบ: **ยังไม่พร้อม**
+
+เหตุผล:
+- Data Mapping 20 Field ยังมีหลาย field ที่จำแนกเป็น UNKNOWN (source, publish_start), BLOCKED (path → file_url), และ TRANSFORM ที่ต้องการกฎการแปลงที่ชัดเจน (category_id → category 57 → 4, department_id → department)
+- Pending Mapping Items 13 รายการ (A–M) ยังรอการตัดสินใจจากผู้ใช้
+- Default Rules 10 รายการยังรอการอนุมัติจากผู้ใช้
+- Gate 1 (Data Mapping) และ Gate 2 (Default Rules) ยังไม่ได้อนุมัติ
+
+**คำถามที่ 2: Default Rules ข้อใดต้องให้ผู้ใช้ตัดสินใจ**
+
+คำตอบ: **ทุก Default Rule 10 รายการใน Section 4.1 ต้องให้ผู้ใช้ตัดสินใจ**
+
+รายละเอียด:
+1. NULL category — เว้นว่าง หรือใช้ค่าเริ่มต้นที่ได้รับอนุมัติ
+2. NULL department — "ไม่ระบุส่วนงาน" หรือเว้นว่าง
+3. NULL number_file — เว้นว่าง (ห้ามใช้ id แทน)
+4. NULL date_file — เว้นว่าง หรือใช้ created_at แทน (ไม่ใช่โดยอัตโนมัติ)
+5. NULL updated_at — คงค่า NULL (ห้ามใช้ created_at แทน)
+6. NULL pin — false
+7. NULL publish_start — เว้นว่าง (ห้ามแมปโดยอัตโนมัติ)
+8. ไม่มี downloads ใน Legacy — เริ่มต้นที่ 0
+9. ไม่มี Approval History ใน Snapshot — N/A สำหรับเรคคอร์ด Legacy
+10. ไม่มี User Reference Table ใน Snapshot — UNKNOWN
+
+**คำถามที่ 3: API Contract มีข้อขัดแย้งหรือไม่**
+
+คำตอบ: **มีข้อขัดแย้งภายในเอกสาร แต่ไม่ใช่ข้อขัดแย้งที่ส่งผลต่อความถูกต้องของ Endpoint รายการ**
+
+รายละเอียด:
+- BACKEND_HANDOFF.txt Section 2 ระบุ "18 เส้น" แต่จำนวน Unique Method + Path จริงคือ 19 (หรือ 21 Source Rows) — Documented as internal inconsistency
+- Row 17 ใน Section 9 มี "POST, PUT /api/v1/superadmin/users" — แก้ไขแล้วโดยแยกเป็น S17 (POST) และ S18 (PUT) ใน Report 10.4
+- File upload contract (multipart/form-data vs Base64) — ยังต้องยืนยันกับทีมพัฒนา (UNKNOWN)
+- Backend ปัจจุบัน Implement เฉพาะ 2 health endpoints เท่านั้น ทั้ง 19 endpoint ยังไม่ได้ Implement
+
+**คำถามที่ 4: Gate ใดต้องได้รับอนุมัติก่อน**
+
+คำตอบ: **Gate 1 (Data Mapping) และ Gate 2 (Default Rules) ต้องได้รับอนุมัติก่อน**
+
+ลำดับความสำคัญ:
+1. Gate 1: Data Mapping — ต้องอนุมัติก่อนออกแบบ PostgreSQL Schema
+2. Gate 2: Default Rules — ต้องอนุมัติก่อน Implement Public Read API
+3. Gate 3: PostgreSQL Schema / Migration Plan — ต้องอนุมัติก่อนสร้างฐานข้อมูลจริง
+4. Gate 4: Authentication / Authorization — ต้องอนุมัติก่อน Enable API ที่ต้อง Authentication
+5. File Storage Design — CONFLICT รอผู้ใช้ตัดสินใจว่าเป็น Gate แยก หรือรวมกับ Gate ที่เกี่ยวข้อง
+
+**คำถามที่ 5: ขั้นตอนถัดไปที่สามารถดำเนินการได้คืออะไร**
+
+คำตอบ: **ขั้นตอนที่ 1: User Review / Approval**
+
+เฉพาะงานที่สามารถดำเนินการได้ในขณะนี้ (โดยไม่ต้องรอการอนุมัติ):
+- จัดทำรายงานนี้ (Task 10.8) — เสร็จสิ้นแล้ว
+- รวบรวมข้อมูลและหลักฐานสำหรับการนำเสนอต่อผู้ใช้
+
+งานที่ต้องรอการอนุมัติจากผู้ใช้ก่อนจึงจะดำเนินการต่อ:
+- ออกแบบ PostgreSQL Schema (รอ Gate 1 อนุมัติ)
+- Implement Public Read API (รอ Gate 2 อนุมัติ)
+- สร้างฐานข้อมูลจริง (รอ Gate 3 อนุมัติ + คำสั่งจากผู้ใช้)
+- Import Legacy Data (รอการอนุญาตโดยตรงจากผู้ใช้)
+
+--------------------------------------------------------------------------------
+9.2 สรุปสถานะโดยรวม
+--------------------------------------------------------------------------------
+
+| ตัวชี้วัด | สถานะ | หมายเหตุ |
+|----------|--------|----------|
+| Data Mapping 20 Field | PARTIAL | 6 DIRECT, 9 TRANSFORM, 1 DERIVED, 1 NO SOURCE, 1 BLOCKED, 3 UNKNOWN |
+| Pending Mapping Items (A–M) | 13 รายการรอการตัดสินใจ | ทุก項目ต้องรอผู้ใช้ตัดสินใจ |
+| Default Rules | 10 รายการรอการอนุมัติ | ทุกรายการต้องได้รับอนุมัติจากผู้ใช้ |
+| API Contract Consistency | 19 Unique Method + Path | ยืนยันแล้วจาก Report 10.4 มีความไม่สอดคล้องเล็กน้อยใน BACKEND_HANDOFF.txt |
+| Gate Readiness | Gate 1–4 ยังไม่ได้อนุมัติ | File Storage Design เป็น CONFLICT |
+| Next Action | User Review / Approval | ผู้ใช้ต้องตรวจสอบและอนุมัติ Data Mapping และ Default Rules ก่อน |
+
+================================================================================
+สิ้นสุดรายงาน Task 10.8 — Data Mapping & Default Rules Finalization
+================================================================================

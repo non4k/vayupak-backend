@@ -1,0 +1,65 @@
+Total categories in lookup: 57
+Category IDs referenced in snapshot: 31
+Category IDs in lookup but not referenced: 26
+Category IDs in snapshot but missing from lookup: 0
+
+Detail per category:
+  id=1 title=แถลงข่าว docs=2416 publish=1:2413 publish=0:3
+  id=2 title=ข่าวเศรษฐกิจประจำวัน docs=1 publish=1:1 publish=0:0
+  id=4 title=ปาฐกถาผู้บริหารระดับสูง docs=85 publish=1:85 publish=0:0
+  id=5 title=ข่าวการประชุมคณะรัฐมนตรี docs=764 publish=1:763 publish=0:1
+  id=7 title=ฝึกอบรม/สัมมนา docs=73 publish=1:52 publish=0:21
+  id=8 title=คู่มือการเจ้าหน้าที่ docs=0 publish=1:0 publish=0:0
+  id=9 title=รายชื่อผู้บริหารกระทรวงการคลัง docs=0 publish=1:0 publish=0:0
+  id=10 title=แต่งตั้ง/โยกย้าย docs=1082 publish=1:1072 publish=0:10
+  id=11 title=เลื่อนตำแหน่ง/เงินเดือน docs=1066 publish=1:1063 publish=0:3
+  id=12 title=คำสั่ง/ประกาศ/หนังสือเวียน docs=1293 publish=1:1279 publish=0:14
+  id=13 title=คำสั่งมอบหมายและมอบอำนาจ docs=209 publish=1:208 publish=0:1
+  id=14 title=หลักสูตรฝึกอบรมทั่วไป docs=1486 publish=1:1470 publish=0:16
+  id=15 title=ระเบียบและข้อบังคับต่างๆ docs=23 publish=1:23 publish=0:0
+  id=16 title=ฝึกอบรมด้าน ICT docs=41 publish=1:41 publish=0:0
+  id=17 title=คู่มือการเจ้าหน้าที่ docs=0 publish=1:0 publish=0:0
+  id=18 title=รัฐธรรมนูญ พ.ศ.๒๕๕๐ docs=1 publish=1:1 publish=0:0
+  id=19 title=กฎหมายไอซีที docs=4 publish=1:4 publish=0:0
+  id=20 title=กฎกระทรวงแบ่งส่วนราชการ พ.ศ.2551 docs=10 publish=1:9 publish=0:1
+  id=21 title=มติคณะรัฐมนตรี docs=1827 publish=1:1825 publish=0:2
+  id=22 title=ระเบียบ docs=11 publish=1:11 publish=0:0
+  id=23 title=คู่มือปฏิบัติงานบุคคล ว่าด้วยการเลื่อนตำแหน่ง การโอน การแต่งตั้ง docs=0 publish=1:0 publish=0:0
+  id=24 title=การเลื่อนขั้นเงินเดือน docs=0 publish=1:0 publish=0:0
+  id=25 title=การบรรจุ แต่งตั้ง docs=3 publish=1:3 publish=0:0
+  id=26 title=ทั่วไป docs=4163 publish=1:3747 publish=0:416
+  id=27 title=การแต่งตั้งให้ดำรงตำแหน่ง docs=0 publish=1:0 publish=0:0
+  id=28 title=หนังสือเวียน docs=5 publish=1:5 publish=0:0
+  id=31 title=ระเบียบ : กระทรวงการคลัง docs=1546 publish=1:1545 publish=0:1
+  id=32 title=ระเบียบ : สำนักนายกรัฐมนตรี docs=87 publish=1:87 publish=0:0
+  id=33 title=ระเบียบ  : หน่วยงานอื่น docs=8 publish=1:8 publish=0:0
+  id=34 title=การย้ายสับเปลี่ยนข้าราชการ docs=0 publish=1:0 publish=0:0
+  id=35 title=หลักเกณฑ์และวิธีการเลื่อนตำแหน่ง docs=0 publish=1:0 publish=0:0
+  id=36 title=หลักเกณฑ์และเงื่อนไขการกำหนดตำแหน่ง docs=0 publish=1:0 publish=0:0
+  id=37 title=การมอบหมายและมอบอำนาจของผู้บริหารในกระทรวงการคลัง docs=0 publish=1:0 publish=0:0
+  id=38 title=เครื่องราชอิสริยาภรณ์ docs=0 publish=1:0 publish=0:0
+  id=39 title=การบันทึกผลงานและคุณงามความดีของข้าราชการพลเรือนสามัญ docs=0 publish=1:0 publish=0:0
+  id=40 title=กฏหมาย docs=0 publish=1:0 publish=0:0
+  id=41 title=การทดลองปฎิบัติหน้าที่ราชการ docs=0 publish=1:0 publish=0:0
+  id=42 title=การออกจากข้าราชการ docs=0 publish=1:0 publish=0:0
+  id=43 title=การบรรจุกลับเข้ารับราชการ docs=0 publish=1:0 publish=0:0
+  id=44 title=วินัยข้าราชการ docs=0 publish=1:0 publish=0:0
+  id=45 title=กรมบัญชีกลาง docs=0 publish=1:0 publish=0:0
+  id=46 title=พนักงานราชการ docs=0 publish=1:0 publish=0:0
+  id=47 title=แบบฟอร์มคำสั่ง docs=0 publish=1:0 publish=0:0
+  id=48 title=มาตรฐานกำหนดตำแหน่ง docs=0 publish=1:0 publish=0:0
+  id=49 title=หลักเกณฑ์และวิธีการประเมินผลการปฏิบัติราชการ docs=0 publish=1:0 publish=0:0
+  id=50 title=แต่งตั้งคณะกรรมการ docs=1 publish=1:1 publish=0:0
+  id=51 title=การรักษาราชการแทนและการรักษาการในตำแหน่ง docs=0 publish=1:0 publish=0:0
+  id=52 title=ทะเบียนประวัติ docs=0 publish=1:0 publish=0:0
+  id=53 title=ฟอนต์/แบบฟอร์ม/มีเดีย docs=0 publish=1:0 publish=0:0
+  id=54 title=ทดสอบ docs=0 publish=1:0 publish=0:0
+  id=56 title=สมุดโทรศัพท์ docs=1 publish=1:1 publish=0:0
+  id=57 title=ค.ต.ป. ประจำกระทรวงการคลัง docs=8 publish=1:6 publish=0:2
+  id=58 title=แบบรายงานผลการประเมินตนเอง docs=8 publish=1:8 publish=0:0
+  id=59 title=ส่วนตรวจสอบภายในระดับกระทรวง docs=4 publish=1:4 publish=0:0
+  id=60 title=แบบฟอร์ม docs=5 publish=1:5 publish=0:0
+  id=62 title=แบบฟอร์มสหกรณ์ออมทรัพย์กระทรวงการคลัง docs=9 publish=1:9 publish=0:0
+  id=63 title=PDPA docs=7 publish=1:6 publish=0:1
+
+UNUSED IN LOOKUP (in category table but not referenced): [8, 9, 17, 23, 24, 27, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 51, 52, 53, 54]

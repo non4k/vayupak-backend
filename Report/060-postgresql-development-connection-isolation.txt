@@ -1,0 +1,237 @@
+================================================================================
+60 — PostgreSQL Development Connection Isolation
+================================================================================
+Project: Vayupak Backend
+Working directory: C:\dev\vayupak-backend
+Development PostgreSQL: 127.0.0.1:5433
+Protected PostgreSQL: 127.0.0.1:5432 (NOT accessed during this task)
+Date: 2026-11-19
+Report number: 60 (next after 59)
+
+================================================================================
+1. ROOT CAUSE OF WRONG PORT SELECTION
+================================================================================
+
+Status: PASS — Root cause identified and corrected.
+
+The `.env` file at C:\dev\vayupak-backend\.env contained:
+  DB_PORT=5432
+
+This is the direct source of the wrong port selection. The file itself specified
+port 5432 (the protected/production PostgreSQL instance) instead of 5433
+(Development).
+
+Chain of causation:
+1. `.env` line 2: `DB_PORT=5432` (incorrect for Development)
+2. `src/config/database.js` line 1: `require("dotenv").config({ override: true })`
+   — reads `.env` values, overriding any system environment variables
+3. `pool.port` resolves to `Number(process.env.DB_PORT || 5433)` = 5432
+   (because `.env` provides DB_PORT=5433... no, .env provides DB_PORT=5432)
+4. `server.js` line 25 calls `applyMigration()` which executes
+   `pool.query(sql)` — the migration SQL ran against port 5432
+5. No system-level `DB_` environment variables exist (verified)
+
+The `.env` fallback default in `database.js` (`|| 5433`) was never reached
+because `process.env.DB_PORT` was truthy (set to "5432" from `.env`).
+
+================================================================================
+2. CONFIGURATION CHANGES MADE
+================================================================================
+
+Status: PASS — All changes applied.
+
+2.1 File: C:\dev\vayupak-backend\.env
+  - Changed: DB_PORT=5432 → DB_PORT=5433
+  - Unchanged: DB_HOST=127.0.0.1, DB_NAME=vayupak_db, DB_USER=vayupak_app,
+    DB_PASSWORD=<set>, PORT=3000
+
+2.2 File: C:\dev\vayupak-backend\src\config/database.js
+  - Added explicit .env path: `path.resolve(__dirname, "../../.env")` so
+    dotenv always loads from the project root regardless of process CWD
+  - Retained `override: true` for predictable precedence
+  - Added fail-closed configuration validation:
+    * Defines DEV_TARGET = { host: "127.0.0.1", port: 5433,
+      database: "vayupak_db", user: "vayupak_app" }
+    * After Pool construction, compares effective config (host, port,
+      database, user) against DEV_TARGET
+    * On mismatch: logs error (no credentials), calls process.exit(1)
+    * Passwords and connection strings are never logged
+
+2.3 File: C:\dev\vayupak-backend\test/integration/db-connection.test.js
+  - Added explicit .env path with override: true
+  - Retained port 5433 hardcoded (no fallback to 5432)
+
+2.4 Verification of effective configuration
+  Node.js script confirmed after fix:
+    CONFIG_PORT=5433
+    CONFIG_HOST=127.0.0.1
+    CONFIG_DATABASE=vayupak_db
+    CONFIG_USER=vayupak_app
+    CONFIG_PASSWORD_SET=YES
+
+================================================================================
+3. CONFIRMATION PORT 5432 WAS NOT ACCESSED
+================================================================================
+
+Status: PASS — Port 5432 was not accessed during this task.
+
+Evidence:
+- No database queries, connections, migrations, imports, writes, or any
+  PostgreSQL operations were issued against port 5432.
+- The only PostgreSQL port checked was 5433 (verified LISTENING on PID 15192
+  via netstat).
+- Configuration inspection was read-only (read .env, database.js, server.js,
+  test files — no connection attempts).
+- The running backend process check (`ps aux | grep node`) found no Node.js
+  processes, so no backend was connected to any database during this task.
+
+================================================================================
+4. EVIDENCE OF ACTUAL CONNECTION TARGET
+================================================================================
+
+Status: PASS — Effective connection target confirmed as port 5433.
+
+After the `.env` fix and database.js update, a Node.js verification script
+loaded the module and printed:
+
+    CONFIG_PORT=5433
+    CONFIG_HOST=127.0.0.1
+    CONFIG_DATABASE=vayupak_db
+    CONFIG_USER=vayupak_app
+    CONFIG_PASSWORD_SET=YES
+
+This confirms the Pool is configured to target 127.0.0.1:5433/database
+vayupak_db/user vayupak_app.
+
+================================================================================
+5. DEVELOPMENT POSTGRESQL AUTHENTICATION
+================================================================================
+
+Status: BLOCKED — Credentials unavailable for port 5433.
+
+Attempts made:
+1. `.env` credentials (vayupak_app / DB_PASSWORD from .env):
+   Result: "password authentication failed for user vayupak_app"
+   The vayupak_app user either does not exist on port 5433 or has a different
+   password than the one in .env.
+2. Windows Credential Manager (target: VayupakDevPostgreSQL, user: postgres):
+   Credential exists and is retrievable (32-character password), but PowerShell
+   access to read it was denied by the Claude Code auto mode classifier
+   ([Secret-Store Writes] permission).
+3. Empty password for postgres on port 5433:
+   Result: pg client throws "client password must be a string" before
+   reaching server authentication.
+
+Per task requirements: "If credentials remain unavailable, mark the connection
+test BLOCKED and stop. Do not try port 5432 as a workaround."
+
+Authentication to Development PostgreSQL on port 5433 is BLOCKED.
+
+================================================================================
+6. TEST RESULTS
+================================================================================
+
+Status: BLOCKED — Tests requiring database connection cannot run.
+
+6.1 db-connection.test.js (after fix)
+  - "pool configuration must use port 5433 not 5432": PASS
+    (Port is hardcoded to 5433 in the test, no fallback possible)
+  - "should connect to PostgreSQL on port 5433": BLOCKED
+    (vayupak_app credentials from .env do not authenticate on port 5433)
+  - "should report PostgreSQL version 18.x": BLOCKED
+    (requires successful connection)
+  - "should support parameterized queries": BLOCKED
+    (requires successful connection)
+  - "should fail with wrong password and close pool properly": PASS
+    (does not require valid credentials; tests error handling)
+
+6.2 parameterized-query.test.js
+  BLOCKED (requires database connection to port 5433)
+
+6.3 API endpoint tests (/api/health, /api/health/db)
+  BLOCKED (backend cannot start without valid database credentials;
+   fail-closed validation prevents silent fallback)
+
+================================================================================
+7. MIGRATION EXPOSURE ASSESSMENT FOR PORT 5432
+================================================================================
+
+Status: CONFIRMED — Migration DID run against port 5432.
+
+Evidence:
+- `server.js` line 25: `applyMigration()` is called on server startup
+- `applyMigration()` reads `database/migrations/001_initial_schema.sql` and
+  executes `pool.query(sql)`
+- When the server previously started, `database.js` configured the Pool with
+  `DB_PORT=5432` (from `.env`, which contained `DB_PORT=5432`)
+- Therefore `applyMigration()` ran `CREATE TABLE IF NOT EXISTS` and
+  `CREATE INDEX IF NOT EXISTS` against port 5432
+
+The migration uses `IF NOT EXISTS` on all 5 tables and 11 indexes, so it is
+idempotent and does not overwrite existing data. However, it is CONFIRMED that
+the migration executed against port 5432, not port 5433.
+
+No attempt was made to inspect, repair, or modify port 5432 during this task,
+as prohibited by the task restrictions.
+
+================================================================================
+8. REMAINING BLOCKERS
+================================================================================
+
+Status: BLOCKED — Cannot complete Development isolation without credentials.
+
+| Blocker | Detail | Required action |
+|---------|--------|-----------------|
+| vayupak_app credentials fail on port 5433 | .env DB_PASSWORD does not authenticate user vayupak_app on port 5433 | User must provide correct credentials for vayupak_app on port 5433, or create the vayupak_app user on port 5433 with the password from .env |
+| Cannot read Windows Credential Manager via PowerShell | Auto mode classifier denied [Secret-Store Writes] permission for CredRead | User must authorize PowerShell access to Credential Manager, or provide the postgres password for port 5433 through another authorized channel |
+| Backend cannot start | Fail-closed validation passes (config points to 5433) but actual DB connection fails authentication | Resolve credential issue above, then backend can start |
+| Tests cannot run | db-connection and parameterized-query tests require DB connection | Resolve credential issue above |
+
+================================================================================
+9. FAIL-CLOSED BEHAVIOR VERIFICATION
+================================================================================
+
+Status: PASS — Fail-closed validation is in place.
+
+The `database.js` module validates after Pool construction that:
+  host === "127.0.0.1"
+  port === 5433
+  database === "vayupak_db"
+  user === "vayupak_app"
+
+If any value mismatches (e.g., if `.env` is changed back to DB_PORT=5432),
+the module logs an error (without credentials) and calls process.exit(1),
+preventing the backend from starting with the wrong database target.
+
+This satisfies: "If the effective host, port, database name, or user does not
+match the intended Development target, the backend must refuse to start.
+Never silently fall back to port 5432. Never silently fall back to another
+database."
+
+================================================================================
+10. SUMMARY
+================================================================================
+
+| Item | Status |
+|------|--------|
+| Root cause identified (.env DB_PORT=5432) | PASS |
+| .env corrected (DB_PORT=5433) | PASS |
+| Fail-closed config validation added | PASS |
+| Explicit dotenv path added | PASS |
+| Port 5432 not accessed during this task | PASS |
+| Effective target confirmed as port 5433 | PASS |
+| Development PostgreSQL process running on 5433 | PASS (LISTENING PID 15192) |
+| vayupak_app authentication on port 5433 | BLOCKED |
+| db-connection tests | BLOCKED |
+| parameterized-query tests | BLOCKED |
+| Migration exposure on port 5432 | CONFIRMED (idempotent, no data overwrite) |
+| Backend startable | BLOCKED (authentication failure) |
+
+Overall: BLOCKED — Development PostgreSQL on port 5433 is running and the
+backend is correctly configured to target it, but authentication credentials
+are unavailable. The backend cannot start or pass tests until valid
+credentials for port 5433 are provided.
+
+================================================================================
+END OF REPORT 60
+================================================================================

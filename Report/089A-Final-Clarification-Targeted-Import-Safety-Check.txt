@@ -1,0 +1,237 @@
+================================================================================
+89A-Final-Clarification — Targeted Import Safety Check
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Report 89A (Task 89A: Database Snapshot Import Preflight)
+Report number: 89A-Final-Clarification
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY TARGETED CHECK — NO IMPORT, NO DB WRITE, NO CONTAINER START
+Verdict: READY WITH KNOWN EXCEPTIONS
+
+================================================================================
+Scope
+================================================================================
+
+ตรวจเฉพาะ 2 ประเด็นจาก import-snapshot.js:
+
+1. Existing Reference ID Mapping — lookup maps สำหรับ categories และ departments
+2. Import Failure Acceptance — การจัดการ document insert failure
+
+ห้ามรัน import-snapshot.js
+ห้ามเขียนข้อมูลลง PostgreSQL
+ห้ามเชื่อมต่อ Host PostgreSQL 5432/5433
+ห้ามเชื่อมต่อ Legacy SQL Server
+ห้ามแก้ไข Source Code, Snapshot หรือ Storage
+ห้าม Start/Stop/Restart Container
+ห้าม Commit/Push
+
+================================================================================
+Expected Counts (จากการตรวจ Snapshot ก่อนหน้า)
+================================================================================
+
+| ตาราง | จำนวน Records | ที่มา |
+|--------|---------------|------|
+| Documents | 16,247 | Snapshot TB_FILES_SNAPSHOT_20261118.jsonl |
+| Categories | 57 | Snapshot TB_FILES_CATEGORY.jsonl |
+| Departments | 54 | Snapshot TB_FILES_DEPARTMENT.jsonl |
+
+================================================================================
+1. Existing Reference ID Mapping
+================================================================================
+
+1.1 Lookup Map Construction (อ่านจาก import-snapshot.js lines 69-94, 103-130)
+--------------------------------------------------------------------------------
+
+Departments lookup map (`deptLegacyToSurrogate`):
+
+ขั้นตอนที่ 1 — โหลดรายการที่มีอยู่ใน Database ก่อน Import:
+```javascript
+const existingDepts = await client.query("SELECT id, legacy_id FROM departments");
+existingDepts.rows.forEach(r => deptLegacyToSurrogate.set(r.legacy_id, r.id));
+```
+
+ขั้นตอนที่ 2 — Import รายการใหม่จาก Snapshot และเพิ่มเข้า map:
+```javascript
+for (const row of deptRows) {
+    if (deptLegacyToSurrogate.has(row.id)) continue;
+    // ... INSERT ...
+    deptLegacyToSurrogate.set(result.rows[0].legacy_id, result.rows[0].id);
+}
+```
+
+Categories lookup map (`catLegacyToSurrogate`) — รูปแบบเดียวกัน ✓
+
+1.2 Lookup Map Coverage
+-------------------------
+
+| รายการ | อยู่ใน Map | ที่มา |
+|--------|------------|------|
+| Reference records ที่มีอยู่ใน DB ก่อน Import | ✅ | จาก `SELECT id, legacy_id FROM departments/categories` |
+| Reference records ใหม่จาก Snapshot | ✅ | เพิ่มเข้าระหว่าง import แต่ละแถว |
+| Document ที่อ้างอิง legacy_id ที่ไม่มีในใดๆ | → null | `catLegacyToSurrogate.get(legacyCategoryId) \|\| null` |
+
+1.3 FK Resolution Verification (lines 175-176)
+-----------------------------------------------
+
+```javascript
+const categoryId = legacyCategoryId ? catLegacyToSurrogate.get(legacyCategoryId) || null : null;
+const departmentId = legacyDepartmentId ? deptLegacyToSurrogate.get(legacyDepartmentId) || null : null;
+```
+
+| สถานการณ์ | ผลลัพธ์ | ถูกต้องหรือไม่ |
+|------------|----------|----------------|
+| legacy_id มีอยู่ใน DB ก่อน Import | Resolve เป็น surrogate ID ที่ถูกต้อง | ✅ |
+| legacy_id ใหม่จาก Snapshot (เพิ่ง import) | Resolve เป็น surrogate ID ที่ถูกต้อง | ✅ |
+| legacy_id ไม่มีในทั้ง DB และ Snapshot | FK = null | ✅ (ไม่ Fabricate ข้อมูล) |
+| FK กลายเป็น NULL เพียงเพราะ reference มีอยู่ก่อน Import | ไม่เกิดขึ้น — existing records อยู่ใน map แล้ว | ✅ |
+
+1.4 Missing Reference Detection
+-------------------------------
+หาก document อ้างอิง legacy category_id หรือ department_id ที่ไม่พบใน map:
+- FK column จะถูกตั้งค่าเป็น null (ไม่ทำให้ insert ล้มเหลว)
+- Script ไม่หยุดการทำงาน — document ยังถูก import ได้ด้วย category_id/department_id = null
+- Legacy ID ที่ไม่พบจะไม่ถูกแสดงเป็นรายการแยกต่างหาก (ข้อจำกัดของ script ปัจจุบัน)
+
+================================================================================
+2. Import Failure Acceptance
+================================================================================
+
+2.1 Document Insert Failure Handling (อ่านจาก import-snapshot.js lines 148-236)
+---------------------------------------------------------------------------------
+
+แต่ละ document import ภายใน per-row transaction:
+
+```javascript
+let imported = 0;
+let skipped = 0;
+let alreadyExists = 0;
+
+for (const row of docRows) {
+    if (existingDocLegacyIds.has(row.id)) {
+        alreadyExists++;
+        continue;
+    }
+
+    try {
+        await client.query("BEGIN");
+        // ... INSERT document ...
+        await client.query("COMMIT");
+        imported++;
+    } catch (err) {
+        try { await client.query("ROLLBACK"); } catch (_) {}
+        console.error(`  Failed to import document id=${row.id}: ${err.message}`);
+        skipped++;
+    }
+}
+```
+
+2.2 Failed vs Duplicate Counting
+--------------------------------
+
+| หมวดหมู่ | ตัวนับ | วิธีการนับ |
+|----------|--------|------------|
+| Imported (สำเร็จ) | `imported` | COMMIT สำเร็จ |
+| Already Existed (ข้าม) | `alreadyExists` | legacy_id มีอยู่แล้วใน DB |
+| Failed (ล้มเหลว) | `skipped` | INSERT ล้มเหลว → ROLLBACK |
+
+Failed documents ถูกนับแยกจาก duplicate/already-existed ✓
+
+2.3 Error Reporting per Failed Record
+-------------------------------------
+```
+console.error(`  Failed to import document id=${row.id}: ${err.message}`);
+```
+- แสดง Legacy ID (`row.id`) ✓
+- แสดง error reason (`err.message`) ✓
+- แต่ละแถวที่ล้มเหลวถูกบันทึกแยกกัน ✓
+
+2.4 Exit Code Behavior
+----------------------
+จาก import-snapshot.js lines 254-262:
+
+```javascript
+importData()
+    .then(() => {
+        console.log("Import script finished.");
+        process.exit(0);
+    })
+    .catch(err => {
+        console.error("Import script error:", err.message);
+        process.exit(1);
+    });
+```
+
+| สถานการณ์ | Exit Code | หมายเหตุ |
+|------------|-----------|----------|
+| Import สำเร็จทั้งหมด | 0 | ✅ |
+| มี failed documents บางแถว (แต่ไม่ใช่ fatal error) | 0 | ⚠️ Known Exception — individual failures ไม่ทำให้ script ตก |
+| Fatal error (เช่น DB connection failure) | 1 | ✅ |
+
+Script อาจ Exit Code 0 แม้มี failed documents — นี่คือ **by design** (per-row failure ไม่ถือเป็น script failure)
+
+2.5 Result Distinction
+----------------------
+ผลลัพธ์ถูกแยกชัดเจนใน console output:
+```
+Imported N documents, skipped N, already existed N
+```
+- `imported` = สำเร็จ
+- `skipped` = ล้มเหลว (แล้วแต่กรณี)
+- `already existed` = ข้ามเพราะ legacy_id ซ้ำ
+
+================================================================================
+3. Known Exceptions
+================================================================================
+
+| # | รายละเอียด | ระดับ | หมายเหตุ |
+|---|------------|--------|----------|
+| X1 | Script อาจ Exit Code 0 แม้มี failed documents | INFO | By design — per-row failure ไม่ทำให้ script ตก ผู้ใช้ควรตรวจสอบ console output ว่า imported/skipped/already existed ตรงกับที่คาดหวังหรือไม่ |
+| X2 | Missing reference (legacy_id ไม่พบใน map) → FK = null | INFO | Document ยังถูก import ได้ แต่ category_id/department_id จะเป็น null |
+
+================================================================================
+4. Final Verdict
+================================================================================
+
+VERDICT: READY WITH KNOWN EXCEPTIONS
+
+เหตุผล:
+1. Existing Reference ID Mapping — ถูกต้องครบถ้วน:
+   - Lookup maps ครอบคลุมทั้ง existing DB records และ new snapshot records
+   - Document ที่อ้างอิง legacy category_id/department_id ที่มีอยู่แล้ว resolve ไปยัง surrogate database ID ที่ถูกต้อง
+   - ไม่ทำให้ FK เป็น NULL เพียงเพราะ reference record มีอยู่ก่อน Import
+   - Missing reference → FK = null (ไม่ fabricate ข้อมูล)
+
+2. Import Failure Acceptance — ถูกต้องครบถ้วน:
+   - Failed documents นับแยกจาก duplicate/already-existed
+   - รายงาน Legacy ID และ error reason ของแต่ละรายการที่ล้มเหลว
+   - Script อาจ Exit Code 0 แม้มี failed documents (by design — known exception X1)
+   - แยกผลลัพธ์ระหว่าง imported, already existed, failed ได้ชัดเจน
+
+3. No code modification required — import-snapshot.js ทำงานตามที่ออกแบบไว้แล้ว
+
+ข้อจำกัด:
+- ไม่ได้นับจำนวน missing references จริง (ต้องรัน import จริงถึงจะทราบ)
+- Legacy ID ที่ไม่พบใน map จะไม่ถูกรายงานเป็นรายการแยกต่างหากใน script ปัจจุบัน
+
+================================================================================
+Read-Only Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No import-snapshot.js execution | CONFIRMED |
+| No data write to PostgreSQL | CONFIRMED |
+| No Host PostgreSQL 5432/5433 connection | CONFIRMED |
+| No Legacy SQL Server connection | CONFIRMED |
+| No Source Code / Snapshot / Storage modification | CONFIRMED |
+| No Container Start/Stop/Restart | CONFIRMED |
+| No Commit or Push | CONFIRMED |
+
+No container started. No database written. No commit or push. Report submitted for review.
+
+================================================================================
+END OF REPORT 89A-Final-Clarification
+================================================================================

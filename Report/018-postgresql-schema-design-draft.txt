@@ -1,0 +1,712 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.9: POSTGRESQL SCHEMA DESIGN DRAFT
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+ประเภทงาน: READ-ONLY DESIGN & ARCHITECTURE REVIEW (Design Only)
+สถานะ: วิเคราะห์เสร็จสิ้น — รายงานร่างการออกแบบสคีป
+ไฟล์รายงานใหม่: Report/10.9-postgresql-schema-design-draft.txt
+
+ข้อสำคัญ:
+- งานนี้ออกแบบเท่านั้น (Design Only)
+- ห้ามสร้างฐานข้อมูล
+- ห้าม Execute SQL
+- ห้าม Import ข้อมูล
+- ห้ามแก้ไข Source Code
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+รายงานนี้เสนอร่างการออกแบบ PostgreSQL Schema สำหรับ Vayupak Backend
+โดยใช้แนวทาง Minimal Practical Schema — ออกแบบเฉพาะตารางที่จำเป็นสำหรับ
+ระบบ Demo และการเริ่มต้นใช้งานจริง โดยไม่ออกแบบระบบซับซ้อนเกินความจำเป็น
+
+ข้อสรุปสำคัญ:
+
+- รองรับ Legacy Data จำนวน 16,247 เอกสารจากไฟล์สแนปช็อต
+- รองรับ Legacy 57 หมวดหมู่ (categories) และ 54 ส่วนงาน (departments)
+- รองรับ Frontend 39 ฟิลด์ตาม Report 10.8
+- รองรับ 19 Unique Method + Path จาก Report 10.4
+- รักษาค่า NULL ตามต้นฉบับ ไม่สร้างข้อมูลปลอม
+- แยก Legacy Data, Application Data, และ Derived Data ออกจากกันชัดเจน
+- File Storage Design ยังเป็น CONFLICT (รอผู้ใช้ตัดสินใจ)
+
+สถานะการอนุมัติ:
+- Schema Design ยังไม่ได้รับอนุมัติจากผู้ใช้
+- รายงานนี้เป็นเพียงร่างเสนอ (Proposed Design) ไม่ใช่สคีปที่ยืนยันแล้ว
+
+================================================================================
+2. PROPOSED TABLE LIST
+================================================================================
+
+ตารางที่เสนอ (Minimal Practical Schema):
+
+| # | Table Name | Group | Purpose | Status | Minimal? |
+|---|------------|-------|---------|--------|----------|
+| 1 | departments | C | ส่วนงานจาก Legacy (54 รายการ) | Required | ✅ |
+| 2 | categories | B | หมวดหมู่จาก Legacy (57 รายการ) | Required | ✅ |
+| 3 | users | D | ผู้ใช้งานระบบใหม่ (Auth, created_by, updated_by) | Required | ✅ |
+| 4 | documents | A | เอกสารหลัก รวม Legacy 29 ฟิลด์ + Application fields | Required | ✅ |
+| 5 | document_attachments | E | เมตาดาต้าไฟล์แนบ (แยกจาก documents เพื่อความชัดเจน) | Optional | ⚠️ |
+| 6 | document_approvals | F | Workflow การอนุมัติของระบบใหม่ | Optional | ⚠️ |
+| 7 | audit_logs | H | ประวัติการใช้งานระบบ | Future | ❌ |
+
+หมายเหตุ:
+- document_attachments: สำหรับ Minimal implementation สามารถรวมฟิลด์ไฟล์ไว้ใน documents ตรงๆ ได้ แต่แยกไว้เพื่อความชัดเจนในการจัดการไฟล์
+- document_approvals: สำหรับ Minimal implementation สามารถเก็บ approval fields ใน documents ตรงๆ ได้ แต่แยกไว้สำหรับระบบอนุมัติในอนาคต
+- audit_logs: เป็น Future Enhancement ตาม Section 8 ของ Task 10.9
+
+================================================================================
+3. TABLE DEFINITIONS
+================================================================================
+
+แต่ละตารางระบุ: Column Name, PostgreSQL Data Type, Nullable, Primary Key,
+Foreign Key, Unique Constraint, Index, Source / Mapping, Notes
+
+--------------------------------------------------------------------------------
+3.1 departments (ตารางส่วนงาน — Legacy tb_files_department, 54 รายการ)
+--------------------------------------------------------------------------------
+
+| Column | Type | Nullable | PK | FK | Unique | Index | Source | Notes |
+|--------|------|----------|----|----|--------|-------|--------|-------|
+| id | SERIAL | NO | YES | - | - | - | Application | Surrogate PK |
+| legacy_id | INTEGER | NO | - | - | YES | YES | Legacy tb_files_department.id | Original Legacy ID |
+| name | VARCHAR(255) | NO | - | - | - | YES | Legacy tb_files_department.title | ชื่อส่วนงาน |
+| publish | BOOLEAN | NO | DEFAULT TRUE | - | - | - | Legacy tb_files_department.publish | |
+| created_at | TIMESTAMPTZ | YES | - | - | - | - | Legacy tb_files_department.created_at | Converted from ASP.NET \/Date()\/ |
+| updated_at | TIMESTAMPTZ | YES | - | - | - | - | Legacy tb_files_department.updated_at | 53/54 NULL ใน Legacy |
+| created_by | INTEGER | YES | - | - | - | - | Legacy tb_files_department.created_by | |
+| updated_by | INTEGER | YES | - | - | - | - | Legacy tb_files_department.updated_by | |
+
+Index: idx_departments_legacy_id (legacy_id), idx_departments_name (name)
+Note: department_id ใน documents สามารถเป็น NULL ได้ (7,655/16,247 = 47% ใน Legacy)
+
+--------------------------------------------------------------------------------
+3.2 categories (ตารางหมวดหมู่ — Legacy tb_files_category, 57 รายการ)
+--------------------------------------------------------------------------------
+
+| Column | Type | Nullable | PK | FK | Unique | Index | Source | Notes |
+|--------|------|----------|----|----|--------|-------|--------|-------|
+| id | SERIAL | NO | YES | - | - | - | Application | Surrogate PK |
+| legacy_id | INTEGER | NO | - | - | YES | YES | Legacy tb_files_category.id | Original Legacy ID |
+| name | VARCHAR(255) | NO | - | - | - | YES | Legacy tb_files_category.title | ชื่อหมวดหมู่ |
+| name_en | VARCHAR(255) | YES | - | - | - | - | Legacy tb_files_category.title_en | 35/57 NULL |
+| text | TEXT | YES | - | - | - | - | Legacy tb_files_category.text | 4/57 NULL |
+| text_en | TEXT | YES | - | - | - | - | Legacy tb_files_category.text_en | 35/57 NULL |
+| site_id | INTEGER | NO | DEFAULT 0 | - | - | - | Legacy tb_files_category.site_id | Never NULL |
+| publish | BOOLEAN | NO | DEFAULT TRUE | - | - | - | Legacy tb_files_category.publish | |
+| created_at | TIMESTAMPTZ | YES | - | - | - | - | Legacy tb_files_category.created_at | Converted from ASP.NET |
+| updated_at | TIMESTAMPTZ | YES | - | - | - | - | Legacy tb_files_category.updated_at | |
+| created_by | INTEGER | YES | - | - | - | - | Legacy tb_files_category.created_by | |
+| updated_by | INTEGER | YES | - | - | - | - | Legacy tb_files_category.updated_by | |
+| alias | VARCHAR(255) | YES | - | - | - | - | Legacy tb_files_category.alias | |
+| seo | TEXT | YES | - | - | - | - | Legacy tb_files_category.seo | |
+
+Index: idx_categories_legacy_id (legacy_id), idx_categories_name (name)
+Note: 57 Legacy categories → 4 Frontend categories mapping ยังไม่ได้รับอนุมัติ ห้ามบังคับแปลงตอน Import
+
+--------------------------------------------------------------------------------
+3.3 users (ตารางผู้ใช้ — Application Data, ไม่มีใน Legacy Snapshot)
+--------------------------------------------------------------------------------
+
+| Column | Type | Nullable | PK | FK | Unique | Index | Source | Notes |
+|--------|------|----------|----|----|--------|-------|--------|-------|
+| id | VARCHAR(50) | NO | YES | - | - | - | Application | USR-001 format ตาม BACKEND_HANDOFF |
+| username | VARCHAR(100) | NO | - | - | YES | YES | Application | |
+| password_hash | VARCHAR(255) | NO | - | - | - | - | Application | |
+| name | VARCHAR(255) | NO | - | - | - | - | Application | |
+| position | VARCHAR(255) | YES | - | - | - | - | Application | |
+| email | VARCHAR(255) | NO | - | - | YES | YES | Application | @mof.go.th |
+| phone | VARCHAR(100) | YES | - | - | - | - | Application | |
+| department_id | INTEGER | YES | - | departments(id) | - | YES | Application | อ้างอิงตารางส่วนงาน |
+| role | VARCHAR(50) | NO | DEFAULT 'viewer' | - | - | YES | Application | superadmin/director/officer/viewer |
+| permissions | JSONB | NO | DEFAULT '[]'::jsonb | - | - | - | Application | สิทธิ์รายฟังก์ชัน |
+| status | VARCHAR(50) | NO | DEFAULT 'active' | - | - | YES | Application | active/suspended |
+| last_login | TIMESTAMPTZ | YES | - | - | - | - | Application | |
+| created_at | TIMESTAMPTZ | NO | DEFAULT CURRENT_TIMESTAMP | - | - | - | Application | |
+| updated_at | TIMESTAMPTZ | YES | - | - | - | - | Application | |
+
+Index: idx_users_username (username), idx_users_email (email), idx_users_role (role), idx_users_department_id (department_id)
+Note: created_by และ updated_by ใน documents อ้างอิง users.id แต่ตาราง users ไม่มีใน Legacy Snapshot — ต้องสร้างข้อมูลผู้ใช้ใหม่แยกต่างหาก
+
+--------------------------------------------------------------------------------
+3.4 documents (ตารางเอกสารหลัก — Legacy tb_files, 16,247 เรคคอร์ด)
+--------------------------------------------------------------------------------
+
+| Column | Type | Nullable | PK | FK | Unique | Index | Source | Notes |
+|--------|------|----------|----|----|--------|-------|--------|-------|
+| id | SERIAL | NO | YES | - | - | - | Application | Surrogate PK |
+| legacy_id | INTEGER | NO | - | - | YES | YES | Legacy tb_files.id | Original Legacy ID, ช่วง 19–19,902 |
+| doc_no | VARCHAR(255) | YES | - | - | - | YES | Legacy number_file | 5,080 NULL, ห้ามสร้างจาก id |
+| title | VARCHAR(500) | NO | - | - | - | YES | Legacy filename | Never NULL |
+| title_en | VARCHAR(500) | YES | - | - | - | - | Legacy filename_en | |
+| old_filename | VARCHAR(500) | YES | - | - | - | - | Legacy old_filename | 143 NULL |
+| description | TEXT | YES | - | - | - | - | Legacy text | 9,055 NULL (56%) |
+| description_en | TEXT | YES | - | - | - | - | Legacy text_en | |
+| ext | VARCHAR(20) | YES | - | - | - | - | Legacy ext | 143 NULL |
+| file_size | BIGINT | YES | - | - | - | - | Legacy size | bytes, 143 NULL |
+| relative_path | VARCHAR(500) | YES | - | - | - | - | Legacy path | Relative path, 143 NULL, BLOCKED จนกว่าจะยืนยัน File Server Base Path |
+| token | VARCHAR(255) | NO | - | - | YES | YES | Legacy token | Never NULL, 32 ตัวอักษร |
+| view_count | INTEGER | NO | DEFAULT 0 | - | - | - | Legacy hit | Never NULL |
+| download_count | INTEGER | NO | DEFAULT 0 | - | - | - | Application | 新フィールド, เริ่มต้นที่ 0 |
+| site_id | INTEGER | NO | DEFAULT 0 | - | - | - | Legacy site_id | Never NULL |
+| is_published | BOOLEAN | NO | DEFAULT FALSE | - | - | YES | Legacy publish | 0=492, 1=15,755 → boolean |
+| language | VARCHAR(10) | NO | DEFAULT '*' | - | - | YES | Legacy lang | Never NULL, * = 12,067, th = 4,176, en = 4 |
+| created_by | INTEGER | NO | - | users(id) | - | YES | Legacy created_by | Never NULL, อ้างอิง users (ไม่มีใน snapshot) |
+| updated_by | INTEGER | NO | - | users(id) | - | YES | Legacy updated_by | Never NULL, อ้างอิง users |
+| deleted_at | TIMESTAMPTZ | YES | - | - | - | - | Legacy deleted_at | NULL ทั้งหมด 16,247 เรคคอร์ดใน snapshot |
+| created_at | TIMESTAMPTZ | NO | - | - | - | YES | Legacy created_at | Converted from ASP.NET \/Date()\/, never NULL |
+| updated_at | TIMESTAMPTZ | YES | - | - | - | - | Legacy updated_at | 9,953 NULL (61%), คง NULL ถ้าไม่มีค่า |
+| category_id | INTEGER | NO | - | categories(id) | - | YES | Legacy category_id | Never NULL |
+| source | VARCHAR(255) | YES | - | - | - | - | Legacy source | UNKNOWN ความหมาย, เก็บรักษาตามเดิม |
+| doc_type | VARCHAR(20) | NO | DEFAULT 'file' | - | - | YES | Legacy type | file/link, ไม่มี "both" ใน Legacy |
+| publish_start | TIMESTAMPTZ | YES | - | - | - | - | Legacy publish_start | UNKNOWN mapping กับ period_start |
+| number_new | VARCHAR(255) | YES | - | - | - | - | Legacy number_new | |
+| department_id | INTEGER | YES | - | departments(id) | - | YES | Legacy department_id | 7,655 NULL (47%) |
+| number_file | VARCHAR(255) | YES | - | - | - | - | Legacy number_file | เก็บไว้อ้างอิง, เดียวกับ doc_no ที่มาจาก number_file |
+| date_file | DATE | YES | - | - | - | YES | Legacy date_file | 4,074 NULL (25%) |
+| is_pinned | BOOLEAN | NO | DEFAULT FALSE | - | - | YES | Legacy pin | NULL → false, 522 NULL (3%) |
+| note | TEXT | YES | - | - | - | - | Legacy note | 16,157 NULL (99%) |
+
+Index: idx_documents_legacy_id (legacy_id), idx_documents_category_id (category_id), idx_documents_department_id (department_id), idx_documents_is_published (is_published), idx_documents_created_at (created_at), idx_documents_date_file (date_file), idx_documents_doc_type (doc_type), idx_documents_token (token)
+Note: doc_type ค่า "both" ยังไม่มีใน Legacy ต้องตัดสินใจกับทีม Frontend ก่อนรองรับ
+
+--------------------------------------------------------------------------------
+3.5 document_attachments (ตารางเมตาดาต้าไฟล์ — Optional)
+--------------------------------------------------------------------------------
+
+| Column | Type | Nullable | PK | FK | Unique | Index | Source | Notes |
+|--------|------|----------|----|----|--------|-------|--------|-------|
+| id | SERIAL | NO | YES | - | - | - | Application | |
+| document_id | INTEGER | NO | - | documents(id) | - | YES | Application | One-to-one กับ documents |
+| file_name | VARCHAR(500) | YES | - | - | - | - | Legacy old_filename | |
+| file_size | BIGINT | YES | - | - | - | - | Legacy size | bytes |
+| file_ext | VARCHAR(20) | YES | - | - | - | - | Legacy ext | |
+| relative_path | VARCHAR(500) | YES | - | - | - | - | Legacy path | |
+| token | VARCHAR(255) | NO | - | - | YES | YES | Legacy token | |
+| is_available | BOOLEAN | NO | DEFAULT FALSE | - | - | - | Application | ยังไม่ได้ตรวจสอบว่าไฟล์จริงมีอยู่หรือไม่ |
+| created_at | TIMESTAMPTZ | NO | DEFAULT CURRENT_TIMESTAMP | - | - | - | Application | |
+
+Index: idx_document_attachments_document_id (document_id), idx_document_attachments_token (token)
+Note: สำหรับ Minimal implementation สามารถรวมฟิลด์เหล่านี้ไว้ใน documents ตรงๆ ได้ แยกไว้เพื่อความชัดเจนในการจัดการไฟล์แนบและการตรวจสอบสถานะไฟล์ภายหลัง
+
+--------------------------------------------------------------------------------
+3.6 document_approvals (ตาราง workflow การอนุมัติ — Optional)
+--------------------------------------------------------------------------------
+
+| Column | Type | Nullable | PK | FK | Unique | Index | Source | Notes |
+|--------|------|----------|----|----|--------|-------|--------|-------|
+| id | SERIAL | NO | YES | - | - | - | Application | |
+| document_id | INTEGER | NO | - | documents(id) | - | YES | Application | |
+| approval_status | VARCHAR(20) | NO | DEFAULT 'pending' | - | - | YES | Application | pending/approved/revision |
+| requires_approval | BOOLEAN | NO | DEFAULT FALSE | - | - | - | Application | |
+| director_note | TEXT | YES | - | - | - | - | Application | |
+| rejected_by | VARCHAR(50) | YES | - | users(id) | - | - | Application | |
+| rejected_at | TIMESTAMPTZ | YES | - | - | - | - | Application | |
+| approved_by | VARCHAR(50) | YES | - | users(id) | - | - | Application | |
+| approved_at | TIMESTAMPTZ | YES | - | - | - | - | Application | |
+| created_at | TIMESTAMPTZ | NO | DEFAULT CURRENT_TIMESTAMP | - | - | - | Application | |
+| updated_at | TIMESTAMPTZ | YES | - | - | - | - | Application | |
+
+Index: idx_document_approvals_document_id (document_id), idx_document_approvals_status (approval_status)
+Note: สำหรับ Minimal implementation สามารถเก็บ approval fields ใน documents ตรงๆ ได้ แยกไว้สำหรับระบบอนุมัติในอนาคต ห้ามสร้าง Approval History ปลอมให้ Legacy Records
+
+--------------------------------------------------------------------------------
+3.7 audit_logs (ตารางประวัติการใช้งาน — Future Enhancement)
+--------------------------------------------------------------------------------
+
+| Column | Type | Nullable | PK | FK | Unique | Index | Source | Notes |
+|--------|------|----------|----|----|--------|-------|--------|-------|
+| id | SERIAL | NO | YES | - | - | - | Application | |
+| user_id | VARCHAR(50) | YES | - | users(id) | - | YES | Application | |
+| action | VARCHAR(100) | NO | - | - | - | - | Application | เข้าสู่ระบบ, สร้างเอกสาร, อนุมัติ, ลบ ฯลฯ |
+| target | VARCHAR(255) | YES | - | - | - | - | Application | เลขที่หนังสือ, ชื่อผู้ใช้ ฯลฯ |
+| ip | VARCHAR(45) | YES | - | - | - | - | Application | IPv4/IPv6 |
+| status | VARCHAR(20) | NO | DEFAULT 'success' | - | - | - | Application | success/failed |
+| created_at | TIMESTAMPTZ | NO | DEFAULT CURRENT_TIMESTAMP | - | - | YES | Application | |
+
+Index: idx_audit_logs_user_id (user_id), idx_audit_logs_created_at (created_at), idx_audit_logs_action (action)
+Note: เป็น Future Enhancement ตาม Section 8 ของ Task 10.9 ไม่จำเป็นสำหรับ Minimal implementation
+
+================================================================================
+4. DATA TYPES AND CONSTRAINTS
+================================================================================
+
+4.1 Data Type Summary
+
+| Type | ใช้กับ | เหตุผล |
+|------|--------|--------|
+| SERIAL | id ของทุกตาราง | Auto-increment surrogate PK |
+| INTEGER | legacy_id, site_id, hit, view_count, download_count, created_by, updated_by | ค่าจำนวนเต็มจาก Legacy |
+| BIGINT | file_size | ขนาดไฟล์เป็น bytes อาจมีค่ามาก (สูงสุด ~51 MB) |
+| VARCHAR(50) | users.id | USR-001 format ตาม BACKEND_HANDOFF |
+| VARCHAR(100) | username | |
+| VARCHAR(255) | email, name, department name, category name | |
+| VARCHAR(500) | document title, file_name, relative_path | เอกสารชื่อยาว อาจมีภาษาไทย |
+| TEXT | description, note, director_note | ข้อความยาว |
+| TIMESTAMPTZ | created_at, updated_at, deleted_at, date_file | ต้องเก็บ timezone สำหรับความถูกต้อง |
+| DATE | date_file | วันที่เอกสารรูปแบบ YYYY-MM-DD |
+| BOOLEAN | is_published, is_pinned, publish, require_approval | ค่า 0/1 หรือ true/false |
+| JSONB | permissions | สิทธิ์รายฟังก์ชัน หลายค่าในฟิลด์เดียว |
+| VARCHAR(20) | doc_type, approval_status, role, status | ค่าที่จำกัดช่วง (enum-like) |
+
+4.2 Constraints
+
+Primary Keys:
+- ทุกตารางมี id เป็น PK (SERIAL สำหรับเดิม, VARCHAR(50) สำหรับ users)
+
+Foreign Keys:
+- documents.category_id → categories(id)
+- documents.department_id → departments(id)
+- documents.created_by → users(id)
+- documents.updated_by → users(id)
+- document_attachments.document_id → documents(id)
+- document_approvals.document_id → documents(id)
+- document_approvals.rejected_by → users(id)
+- document_approvals.approved_by → users(id)
+- users.department_id → departments(id)
+
+Unique Constraints:
+- departments.legacy_id (หนึ่ง Legacy department ต่อหนึ่งแถว)
+- categories.legacy_id (หนึ่ง Legacy category ต่อหนึ่งแถว)
+- documents.legacy_id (หนึ่ง Legacy document ต่อหนึ่งแถว)
+- documents.token (token ไม่ซ้ำกัน 16,247 รายการใน Legacy)
+- users.username (ไม่ซ้ำ)
+- users.email (ไม่ซ้ำ)
+
+Check Constraints (แนะนำ):
+- documents.doc_type IN ('file', 'link')
+- documents.is_pinned IN (TRUE, FALSE)
+- users.role IN ('superadmin', 'director', 'officer', 'viewer')
+- users.status IN ('active', 'suspended')
+- document_approvals.approval_status IN ('pending', 'approved', 'revision')
+
+4.3 NULL Preservation Rules (จาก Report 10.8 Section 4)
+
+| Field | NULL Handling | เหตุผล |
+|-------|--------------|--------|
+| number_file / doc_no | คง NULL ถ้าไม่มีค่า | ห้ามสร้างจาก id (Task 07/09.1) |
+| date_file | คง NULL ถ้าไม่มีค่า | ห้ามใช้ created_at แทนอัตโนมัติ (Task 09.1 ข้อ 1.2) |
+| updated_at | คง NULL ถ้าไม่มีค่า | ห้ามใช้ created_at แทนอัตโนมัติ (Task 09.1 ข้อ 1.2) |
+| department_id | คง NULL ถ้าไม่มีค่า | ห้ามกำหนด Department ปลอม (Task 07) |
+| pin / is_pinned | NULL → false | ค่าเริ่มต้นที่เสนอ รออนุมัติ |
+| ext | คง NULL ถ้าไม่มีค่า | 143 เรคคอร์ดไม่มี ext |
+| path / relative_path | คง NULL ถ้าไม่มีค่า | 143 เรคคอร์ดไม่มี path, BLOCKED จนกว่าจะยืนยัน base path |
+| deleted_at | คง NULL ตามเดิม | NULL ทั้งหมดใน snapshot, ไม่สามารถสรุป soft delete |
+
+================================================================================
+5. RELATIONSHIP DIAGRAM (MERMAID ER DIAGRAM)
+================================================================================
+
+```mermaid
+erDiagram
+    departments ||--o{ documents : contains
+    departments ||--o{ users : belongs_to
+    categories ||--o{ documents : classifies
+    users ||--o{ documents : creates
+    users ||--o{ documents : updates
+    users ||--o{ document_approvals : rejects
+    users ||--o{ document_approvals : approves
+    documents ||--|| document_attachments : has
+    documents ||--|| document_approvals : undergoes
+    documents ||--o{ audit_logs : generates
+
+    departments {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) name
+        BOOLEAN publish
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    categories {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) name
+        VARCHAR(255) name_en
+        TEXT text
+        TEXT text_en
+        INTEGER site_id
+        BOOLEAN publish
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    users {
+        VARCHAR(50) id PK
+        VARCHAR(100) username UK
+        VARCHAR(255) password_hash
+        VARCHAR(255) name
+        VARCHAR(255) email UK
+        INTEGER department_id FK
+        VARCHAR(50) role
+        JSONB permissions
+        VARCHAR(50) status
+        TIMESTAMPTZ created_at
+    }
+
+    documents {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) doc_no
+        VARCHAR(500) title
+        TEXT description
+        BIGINT file_size
+        VARCHAR(500) relative_path
+        VARCHAR(255) token UK
+        INTEGER view_count
+        INTEGER download_count
+        BOOLEAN is_published
+        VARCHAR(10) language
+        INTEGER created_by FK
+        INTEGER updated_by FK
+        TIMESTAMPTZ deleted_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+        INTEGER category_id FK
+        VARCHAR(255) source
+        VARCHAR(20) doc_type
+        TIMESTAMPTZ publish_start
+        INTEGER department_id FK
+        DATE date_file
+        BOOLEAN is_pinned
+        TEXT note
+    }
+
+    document_attachments {
+        SERIAL id PK
+        INTEGER document_id FK
+        VARCHAR(500) file_name
+        BIGINT file_size
+        VARCHAR(20) file_ext
+        VARCHAR(500) relative_path
+        VARCHAR(255) token UK
+        BOOLEAN is_available
+    }
+
+    document_approvals {
+        SERIAL id PK
+        INTEGER document_id FK
+        VARCHAR(20) approval_status
+        BOOLEAN requires_approval
+        TEXT director_note
+        VARCHAR(50) rejected_by FK
+        TIMESTAMPTZ rejected_at
+        TIMESTAMPTZ created_at
+    }
+
+    audit_logs {
+        SERIAL id PK
+        VARCHAR(50) user_id FK
+        VARCHAR(100) action
+        VARCHAR(255) target
+        VARCHAR(45) ip
+        VARCHAR(20) status
+        TIMESTAMPTZ created_at
+    }
+```
+
+================================================================================
+6. LEGACY FIELD MAPPING (29 ฟิลด์จาก tb_files)
+================================================================================
+
+ทุกฟิลด์จาก Legacy tb_files ต้องมีการระบุการจัดเก็บ ห้ามละทิ้งโดยไม่มีเหตุผล
+
+| # | Legacy Field | Target Table | Target Column | Nullable | Mapping Type | Legacy Null Count | Notes |
+|---|-------------|--------------|---------------|----------|--------------|-------------------|-------|
+| 1 | id | documents | legacy_id | NO | DIRECT | 0 | PK เดิม, ช่วง 19–19,902 |
+| 2 | note | documents | note | YES | DIRECT | 16,157 (99%) | |
+| 3 | filename | documents | title | NO | DIRECT | 0 | |
+| 4 | filename_en | documents | title_en | YES | DIRECT | — | |
+| 5 | old_filename | documents | old_filename | YES | DIRECT | 143 (1%) | หรือ document_attachments.file_name |
+| 6 | text | documents | description | YES | DIRECT | 9,055 (56%) | |
+| 7 | text_en | documents | description_en | YES | DIRECT | — | |
+| 8 | ext | documents | ext | YES | DIRECT | 143 (1%) | หรือ document_attachments.file_ext |
+| 9 | size | documents | file_size | YES | DIRECT | 143 (1%) | bytes หรือ document_attachments.file_size |
+| 10 | path | documents | relative_path | YES | DIRECT | 143 (1%) | BLOCKED จนกว่าจะยืนยัน base path |
+| 11 | token | documents | token | NO | DIRECT | 0 | 32 ตัวอักษร, ไม่ซ้ำ |
+| 12 | hit | documents | view_count | NO | DIRECT | 0 | |
+| 13 | site_id | documents | site_id | NO | DIRECT | 0 | |
+| 14 | publish | documents | is_published | NO | TRANSFORM | 0 | 0/1 → boolean |
+| 15 | lang | documents | language | NO | DIRECT | 0 | *, th, en |
+| 16 | created_by | documents | created_by | NO | DIRECT | 0 | อ้างอิง users(id) |
+| 17 | updated_by | documents | updated_by | NO | DIRECT | 0 | อ้างอิง users(id) |
+| 18 | deleted_at | documents | deleted_at | YES | DIRECT | 16,247 (100%) | NULL ทั้งหมดใน snapshot |
+| 19 | created_at | documents | created_at | NO | TRANSFORM | 0 | ASP.NET \/Date()\/ → ISO 8601 |
+| 20 | updated_at | documents | updated_at | YES | TRANSFORM | 9,953 (61%) | คง NULL ถ้าไม่มีค่า |
+| 21 | category_id | documents | category_id | NO | TRANSFORM | 0 | อ้างอิง categories(id) |
+| 22 | source | documents | source | YES | UNKNOWN | 0 | ความหมายไม่ชัดเจน, เก็บรักษาตามเดิม |
+| 23 | type | documents | doc_type | NO | TRANSFORM | 0 | file/link, ไม่มี "both" |
+| 24 | publish_start | documents | publish_start | YES | UNKNOWN | — | 候选 mapping กับ period_start, ห้ามแมปอัตโนมัติ |
+| 25 | number_new | documents | number_new | YES | DIRECT | — | |
+| 26 | department_id | documents | department_id | YES | TRANSFORM | 7,655 (47%) | อ้างอิง departments(id) |
+| 27 | number_file | documents | number_file | YES | DIRECT | 5,080 (31%) | เก็บไว้อ้างอิง, เดียวกับ doc_no source |
+| 28 | date_file | documents | date_file | YES | TRANSFORM | 4,074 (25%) | ASP.NET \/Date()\/ → DATE |
+| 29 | pin | documents | is_pinned | NO | TRANSFORM | 522 (3%) | NULL → false |
+
+ฟิลด์ที่ไม่มี Frontend Target โดยตรง:
+- ext → เก็บใน documents.ext (หรือ document_attachments.file_ext) — ไม่ทิ้ง
+- path → เก็บใน documents.relative_path (หรือ document_attachments.relative_path) — ไม่ทิ้ง, BLOCKED จนกว่าจะยืนยัน base path
+- token → เก็บใน documents.token (หรือ document_attachments.token) — ไม่ทิ้ง
+- site_id → เก็บใน documents.site_id — ไม่ทิ้ง
+- source → เก็บใน documents.source — ไม่ทิ้ง, UNKNOWN ความหมาย
+- number_new → เก็บใน documents.number_new — ไม่ทิ้ง
+- number_file → เก็บใน documents.number_file — ไม่ทิ้ง, เก็บไว้อ้างอิง
+- text_en → เก็บใน documents.description_en — ไม่ทิ้ง
+- filename_en → เก็บใน documents.title_en — ไม่ทิ้ง
+
+================================================================================
+7. CATEGORY AND DEPARTMENT STRATEGY
+================================================================================
+
+7.1 Category Strategy
+
+| ประเด็น | รายละเอียด |
+|---------|------------|
+| Legacy Categories | 57 รายการจาก tb_files_category |
+| Frontend Categories | 4 หมวด (ประกาศ/คำสั่ง, แต่งตั้งคณะกรรมการ, ฝึกอบรม/สัมมนา, หนังสือเวียนทั่วไป) |
+| Mapping 57 → 4 | ยังไม่ได้รับอนุมัติ ต้องรอทีมผู้ดูแลระบบเดิมกำหนดกฎ |
+| แนวทางออกแบบ | เก็บ Legacy 57 categories ครบถ้วนในตาราง categories ออกแบบให้เพิ่ม mapping table ภายหลังได้ |
+| ห้าม | บังคับเปลี่ยน 57 categories เป็น 4 categories ตอน Import |
+
+7.2 Department Strategy
+
+| ประเด็น | รายละเอียด |
+|---------|------------|
+| Legacy Departments | 54 รายการจาก tb_files_department |
+| NULL department_id | 7,655/16,247 = 47% |
+| แนวทางออกแบบ | เก็บ Legacy 54 departments ครบถ้วนในตาราง departments documents.department_id เป็น NULL ได้ |
+| ห้าม | สร้าง Department ปลอม, บังคับให้ทุก document ต้องมี department |
+| Department IDs ที่ขาดไป | (1, 2, 3, 7, 43, 44) ตาม Report 09.1 — ไม่เดาว่าถูกลบหรือไม่ได้สร้างมาตั้งแต่แรก |
+
+Referential Integrity:
+- documents.category_id → categories(id) (NOT NULL, ทุก document ต้องมี category)
+- documents.department_id → departments(id) (NULL ได้, ไม่บังคับ)
+- ON DELETE RESTRICT สำหรับทุก FK (ป้องกันการลบข้อมูลอ้างอิงที่ถูกใช้อ้างอิงอยู่)
+
+================================================================================
+8. FILE STORAGE STRATEGY
+================================================================================
+
+| ประเด็น | รายละเอียด |
+|---------|------------|
+| Path รูปแบบ | Relative Path (main/files/{token}.{ext}) |
+| File Server Base Path | ยังไม่ยืนยัน (UNKNOWN) |
+| ไฟล์จริง | ยังไม่ได้ย้าย (โฟลเดอร์ Files ว่างเปล่า) |
+| ไฟล์ที่มี path/size/ext | 16,104/16,247 (99%) |
+| ไฟล์ที่ไม่มี path/size/ext | 143/16,247 (1%) |
+
+ข้อกำหนดการออกแบบ:
+1. เก็บ Relative Path แยกจาก Public URL (documents.relative_path)
+2. ห้ามสมมติว่าไฟล์จริงมีอยู่ครบ (document_attachments.is_available = FALSE เริ่มต้น)
+3. ห้ามสร้าง URL จาก path โดยตรง (ต้องรอ File Server Base Path)
+4. รองรับการตรวจสอบสถานะไฟล์ภายหลัง (เมื่อยืนยัน base path แล้ว)
+5. แยก Metadata กับ Binary Storage (documents เก็บ metadata, binary เก็บบน file server)
+6. รองรับ type=file (16,208 รายการ) และ type=link (39 รายการ)
+
+File Storage Design Status: **CONFLICT**
+- Task 10.2: Gate 3 = File Storage Design, Gate 5 = Schema & Migration Plan
+- Task 10.3/10.4: Gate 3 = Schema & Migration Plan (รวม File Storage Design)
+- รอผู้ใช้ตัดสินใจว่าเป็น Gate แยก หรือรวมกับ Gate ที่เกี่ยวข้อง
+
+================================================================================
+9. API-TO-TABLE DEPENDENCY MATRIX
+================================================================================
+
+จาก Report 10.4 (19 Unique Method + Path) และ BACKEND_HANDOFF.txt:
+
+| # | Endpoint | Method | Tables Used | Notes |
+|---|----------|--------|-------------|-------|
+| 1 | /api/v1/documents/public | GET | documents, categories, departments | Public Read, ไม่ต้อง Auth |
+| 2 | /api/v1/documents/stats | GET | documents, categories | Public Read, ไม่ต้อง Auth |
+| 3 | /api/v1/documents/{id}/metrics | POST | documents | Write Operation, view_count/download_count |
+| 4 | /api/v1/documents | GET | documents, categories, departments, users | Authenticated Read |
+| 5 | /api/v1/documents | POST | documents, categories, departments, users, document_attachments | Write API |
+| 6 | /api/v1/documents/{id}/status | PATCH | documents | Authenticated |
+| 7 | /api/v1/documents/{id}/soft-delete | POST | documents | Authenticated |
+| 8 | /api/v1/documents/trash | GET | documents | Authenticated |
+| 9 | /api/v1/documents/{id}/recover | POST | documents | Authenticated |
+| 10 | /api/v1/documents/{id}/permanent | DELETE | documents | Authenticated |
+| 11 | /api/v1/director/approvals | GET | documents, document_approvals, users | Director Role |
+| 12 | /api/v1/director/approvals/{id}/action | POST | documents, document_approvals, users | Director Role |
+| 13 | /api/v1/superadmin/users | GET | users | Superadmin Role |
+| 14 | /api/v1/superadmin/users | POST | users | Superadmin Role |
+| 15 | /api/v1/superadmin/users/{id} | PUT | users | Superadmin Role |
+| 16 | /api/v1/superadmin/documents | GET | documents | Superadmin Role |
+| 17 | /api/v1/audit-logs | GET | audit_logs | Future Enhancement |
+| 18 | /api/v1/superadmin/trash/recover-all | POST | documents | Superadmin Role |
+| 19 | /api/v1/superadmin/trash/empty | DELETE | documents | Superadmin Role |
+
+เพิ่มเติมจาก BACKEND_HANDOFF.txt:
+| # | Endpoint | Method | Tables Used | Notes |
+|---|----------|--------|-------------|-------|
+| 20 | /api/v1/auth/login | POST | users | Auth, ไม่ต้อง Auth ก่อน |
+| 21 | /api/v1/auth/me | GET | users | Authenticated |
+| 22 | /api/v1/users/profile | PUT | users | Authenticated |
+| 23 | /api/v1/superadmin/users/{id}/reset-password | POST | users | Superadmin Role |
+
+ข้อสังเกตจาก Section 9 ของ Task 10.9:
+- GET /documents/{id} และ PUT /documents/{id} ถูกกล่าวถึงใน Task 10.8 Section 5.3 แต่ไม่ปรากฏในรายการ 19 Endpoints จาก Report 10.4 — ต้องยืนยันความสอดคล้อง
+- POST /documents/{id}/metrics เป็น Write Operation แม้ไม่ต้อง Auth ตามข้อเสนอเดิม — ต้องมีกลไกป้องกันการนับซ้ำ
+- File Upload Contract ยังต้องยืนยัน (multipart/form-data vs Base64) — UNKNOWN
+
+================================================================================
+10. MIGRATION DESIGN
+================================================================================
+
+ลำดับการย้ายข้อมูล (ยังไม่ดำเนินการจริง):
+
+| ลำดับ | ขั้นตอน | ตารางที่เกี่ยวข้อง | หมายเหตุ |
+|-------|---------|-------------------|----------|
+| 1 | Create Reference Tables | departments, categories | สร้างตารางอ้างอิงก่อน |
+| 2 | Import Categories | categories | 57 รายการจาก tb_files_category |
+| 3 | Import Departments | departments | 54 รายการจาก tb_files_department |
+| 4 | Import Users | users | สร้างผู้ใช้ใหม่ (ไม่มีใน Legacy snapshot) |
+| 5 | Import Documents | documents | 16,247 เรคคอร์ดจาก tb_files |
+| 6 | Import File Metadata | document_attachments | ไฟล์ metadata (optional) |
+| 7 | Validate Relationships | ทุกตาราง | ตรวจสอบ FK integrity |
+| 8 | Validate Record Counts | documents | ต้องเท่ากับ 16,247 |
+| 9 | Validate NULL Preservation | documents | ตรวจสอบค่า NULL ตามเดิม |
+| 10 | Validate Legacy IDs | documents | legacy_id ต้องไม่ซ้ำ, ช่วง 19–19,902 |
+
+วิธีป้องกันปัญหา:
+
+| ปัญหา | วิธีป้องกัน |
+|-------|------------|
+| Duplicate Records | Unique constraint บน legacy_id, token |
+| Lost Records | Validate record counts หลัง import (16,247) |
+| Broken References | FK constraint + ON DELETE RESTRICT |
+| Incorrect Date Conversion | สคริปต์แปลง ASP.NET \/Date()\/ → ISO 8601 ก่อน import |
+| Incorrect Boolean Conversion | publish 0/1 → boolean, pin NULL → false |
+| Incorrect File Path | เก็บเป็น relative_path เท่านั้น, ไม่สร้าง URL |
+| Incorrect Encoding | UTF-8 throughout pipeline, ไม่มี BOM |
+
+ข้อห้าม:
+- ห้ามเชื่อมต่อ Legacy SQL Server
+- ห้าม Import ข้อมูลจริงในงานนี้
+- ต้องได้รับอนุญาตจากผู้ใช้โดยตรงก่อน Import
+
+================================================================================
+11. DELIVERABLE
+================================================================================
+
+11.1 Executive Summary — ดู Section 1 ของรายงานนี้
+
+11.2 Proposed Table List — ดู Section 2 ของรายงานนี้
+
+11.3 Table Definitions — ดู Section 3 ของรายงานนี้ (ตาราง 1–7)
+
+11.4 Data Types and Constraints — ดู Section 4 ของรายงานนี้
+
+11.5 Relationship Diagram — ดู Section 5 ของรายงานนี้ (Mermaid ER Diagram)
+
+11.6 Legacy Field Mapping — ดู Section 6 ของรายงานนี้ (29 ฟิลด์ครบถ้วน)
+
+11.7 Category / Department Strategy — ดู Section 7 ของรายงานนี้
+
+11.8 File Storage Strategy — ดู Section 8 ของรายงานนี้
+
+11.9 API-to-Table Dependency Matrix — ดู Section 9 ของรายงานนี้
+
+11.10 Migration Sequence — ดู Section 10 ของรายงานนี้
+
+11.11 Unresolved Decisions — ดู Section 11.12 ด้านล่าง
+
+11.12 Risks — ดู Section 11.13 ด้านล่าง
+
+11.13 Recommendation — ดู Section 11.14 ด้านล่าง
+
+11.14 Next Steps — ดู Section 11.15 ด้านล่าง
+
+11.15 Unresolved Decisions, Risks, Recommendation, Next Steps
+
+--------------------------------------------------------------------------------
+11.15.1 Unresolved Decisions (ยังไม่มีคำตอบ)
+--------------------------------------------------------------------------------
+
+| # | ประเด็น | สถานะ | ผู้ตัดสินใจ |
+|---|---------|--------|------------|
+| 1 | File Storage Design เป็น Gate แยก หรือรวมกับ Schema | CONFLICT | ผู้ใช้ |
+| 2 | Category Mapping 57 → 4 | รอการอนุมัติ | ทีมผู้ดูแลระบบเดิม |
+| 3 | publish_start แมปกับ period_start หรือไม่ | UNKNOWN | ทีมผู้ดูแลระบบเดิม |
+| 4 | source field ความหมายและการแมปกับ link_url | UNKNOWN | ทีมผู้ดูแลระบบเดิม |
+| 5 | File Upload Contract (multipart vs Base64) | UNKNOWN | ทีมพัฒนา |
+| 6 | Authentication กลไก (JWT หรือ SSO) | UNKNOWN | ผู้ใช้ |
+| 7 | doc_type "both" จะรองรับหรือไม่ | UNKNOWN | ทีม Frontend |
+| 8 | default language ในระบบจริง | UNKNOWN | ผู้ใช้ |
+
+--------------------------------------------------------------------------------
+11.15.2 Risks (ความเสี่ยง)
+--------------------------------------------------------------------------------
+
+| # | ความเสี่ยง | ระดับ | การบรรเทา |
+|---|-----------|--------|------------|
+| 1 | File Server Base Path ยังไม่ยืนยัน — file_url สร้างไม่ได้ | สูง | ยืนยัน base path ก่อน Implement |
+| 2 | 143 เรคคอร์ดไม่มี path/size/ext — ไฟล์อาจหาย | กลาง | เก็บเป็น NULL, ตรวจสอบภายหลัง |
+| 3 | 57 → 4 Category Mapping ยังไม่ได้รับอนุมัติ | กลาง | เก็บ 57 categories ครบ, เพิ่ม mapping ภายหลัง |
+| 4 | created_by/updated_by อ้างอิง users ที่ไม่มีใน snapshot | กลาง | สร้างตาราง users แยก, map เป็น ID ก่อน |
+| 5 | ค่า size ในฐานข้อมูลอาจไม่ตรงกับไฟล์จริง | กลาง | ตรวจสอบขนาดไฟล์จริงหลังย้าย |
+| 6 | ปล่อยให้ข้อมูล Legacy ปนกับ Demo Seed Data | ต่ำ | แยกตาราง/ข้อมูลอย่างชัดเจน |
+
+--------------------------------------------------------------------------------
+11.15.3 Recommendation (คำแนะนำ)
+--------------------------------------------------------------------------------
+
+1. ใช้ Minimal Practical Schema ตามรายงานนี้ (ตาราง 1–4 เป็นหลัก, 5–7 เป็น optional)
+2. เก็บ Legacy 29 ฟิลด์ครบถ้วนในตาราง documents ห้ามทิ้งข้อมูล
+3. รักษาค่า NULL ตามต้นฉบับ ห้ามสร้างข้อมูลปลอม
+4. แยก Legacy Data, Application Data, Derived Data ออกจากกัน
+5. File Storage Design รอผู้ใช้ตัดสินใจ (CONFLICT) ก่อนดำเนินการต่อ
+6. Category Mapping 57 → 4 รอการอนุมัติจากทีมผู้ดูแลระบบเดิม
+7. สร้างตาราง users ใหม่สำหรับระบบ Auth แยกจาก Legacy snapshot
+
+--------------------------------------------------------------------------------
+11.15.4 Next Steps (ขั้นตอนถัดไป)
+--------------------------------------------------------------------------------
+
+| ลำดับ | ขั้นตอน | เงื่อนไข |
+|-------|---------|----------|
+| 1 | User Review / Approval Schema Design | ผู้ใช้ตรวจสอบและอนุมัติร่างสคีปนี้ |
+| 2 | PostgreSQL Schema Design (ยืนยัน) | หลัง Gate 1 (Data Mapping) และ Gate 2 (Default Rules) อนุมัติ |
+| 3 | Schema Review | ตรวจสอบ PK, FK, Indexes, Constraints, Data Types |
+| 4 | Migration Plan Review | ตรวจสอบแผนย้ายข้อมูลจาก Legacy |
+| 5 | User Authorization | ผู้ใช้อนุมัติ Schema และ Migration Plan (Gate 3) |
+| 6 | Create PostgreSQL Schema | หลังได้รับคำสั่งโดยตรงจากผู้ใช้ |
+| 7 | Schema Verification | ยืนยันว่าสคีปที่สร้างตรงกับที่ออกแบบ |
+| 8 | Import Data | หลังได้รับอนุญาตจากผู้ใช้โดยตรง |
+
+================================================================================
+12. STRICT SAFETY
+================================================================================
+
+READ-ONLY DESIGN ONLY — ตามที่ Task 10.9 Section 12 กำหนด
+
+ข้อห้ามทั้งหมด:
+
+[x] ห้ามสร้างฐานข้อมูล
+[x] ห้ามสร้าง PostgreSQL Schema
+[x] ห้าม Execute SQL
+[x] ห้าม Import ข้อมูล
+[x] ห้ามแก้ไข Source Code (server.js, src/app.js, src/config/database.js, src/routes/, src/controllers/)
+[x] ห้ามแก้ไข Frontend
+[x] ห้ามแก้ไข Legacy Data
+[x] ห้ามเชื่อมต่อ Legacy SQL Server
+[x] ห้ามเข้าถึง File Server
+[x] ห้ามเปิดหรืออ่านไฟล์ .env
+[x] ห้าม Start / Restart Service
+[x] ห้ามติดตั้ง Package
+[x] ห้ามสร้าง Helper Script (.py, .js, .ps1 หรือสคริปต์ช่วยประมวลผลใด ๆ)
+[x] ห้ามสร้างไฟล์ชั่วคราว
+[x] ห้ามแก้ไขรายงานเก่า (Report/05, 07, 09.1, 10.4, 10.6, 10.7, 10.8)
+[x] ห้ามแก้ไข report.txt
+[x] สร้างรายงานใหม่เพียงไฟล์เดียว: Report/10.9-postgresql-schema-design-draft.txt
+[x] ตรวจสอบเลขลำดับก่อนสร้าง: ไม่มีไฟล์ 10.9* อยู่ก่อนหน้า (ยืนยันแล้ว)
+[x] ห้าม Overwrite ไฟล์เดิม
+[x] รายงานนี้เป็นเอกสารออกแบบอ่านอย่างเดียว (Read-Only Design)
+[x] ห้ามอ้างว่าผู้ใช้อนุมัติ Schema แล้ว — รายงานนี้เป็นเพียงร่างเสนอ (Proposed Design)
+
+================================================================================
+สิ้นสุดรายงาน Task 10.9 — PostgreSQL Schema Design Draft
+================================================================================

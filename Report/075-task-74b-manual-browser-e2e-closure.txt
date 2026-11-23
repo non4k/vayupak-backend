@@ -1,0 +1,167 @@
+================================================================================
+75 — Vayupak Task 74B: Manual Browser E2E Results & Task 73 Closure
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 73 + Task 74A + Manual Browser E2E
+Report number: 75 (next after Report 74)
+Date: 2026-11-20
+Mode: REPORT & VERIFICATION ONLY — NO CODE CHANGES
+
+================================================================================
+1. Objective
+================================================================================
+
+จัดทำรายงานสรุปผลการทดสอบ Browser จริงที่ผู้ใช้ดำเนินการด้วย Chrome/Edge
+และสรุปปิด Task 73 โดยอ้างอิงหลักฐานจาก:
+
+- Report 71 — Download Integration
+- Report 72 — Targeted Security Review + API E2E Testing
+- Report 73 — Final Download Verification + Browser E2E
+- Report 74 — Safe Missing-File Test Document (Task 74A)
+- ผลการทดสอบ Manual Browser E2E ที่ผู้ใช้ยืนยันในบทสนทนา
+
+ขอบเขต: รายงานและยืนยันเท่านั้น ไม่ทำ Full Audit ซ้ำ และไม่แก้ไขโค้ดเพิ่มเติม
+
+================================================================================
+2. Evidence Sources
+================================================================================
+
+| เอกสารอ้างอิง | เนื้อหาหลักที่ใช้ในรายงานนี้ |
+|---------------|------------------------------|
+| Report 71 | Task 68 File Download Integration — backend download API, streaming, metrics |
+| Report 72 | Task 72 Targeted Download Security Review + E2E Testing — path traversal, symlink/junction, TOCTOU, 13/13 API tests PASS |
+| Report 73 | Task 73 Final Download Verification + Browser E2E — FD security fix (duplicate `const resolvedRoot`), metrics 5→6 (+1 exactly), browser E2E NOT TESTED (no automation) |
+| Report 74 | Task 74A — Document ID 4038 ("ย้ายข้าราชการ สังกัดกรมธนารักษ์ จำนวน 16 ราย") identified as missing-file test doc; expected HTTP 404 |
+| Manual Browser E2E (บทสนทนา) | Chrome/Edge missing-file test — HTTP 404, response body, frontend error message confirmed via DevTools |
+
+================================================================================
+3. Manual Browser Test Results
+================================================================================
+
+3.1 Missing-file Error Handling — PASS
+
+ผู้ใช้ทดสอบเอกสารผ่าน Chrome/Edge จริง:
+
+| รายการ | ค่า |
+|--------|-----|
+| Document ID | 4038 |
+| ชื่อเอกสาร | ย้ายข้าราชการ สังกัดกรมธนารักษ์ จำนวน 16 ราย |
+| Database มีข้อมูลและ file_path | มี (main/files/qqk90Lz3th2ASe0fcFpDPgPoNp3giTMF8lFsgHfO.pdf) |
+| ไฟล์จริงใน Canonical Storage | ไม่มี (missing file) |
+| Request | GET download (fetch) |
+| Initiator | app.js:983 |
+| HTTP Status | 404 |
+| Response body | {"success":false,"message":"ไม่พบไฟล์ในระบบจัดเก็บ"} |
+| Frontend แสดงข้อความ | "ดาวน์โหลดไฟล์ไม่สำเร็จ: ไม่พบไฟล์ในระบบจัดเก็บ" |
+| ดาวน์โหลดไฟล์ที่ไม่มีอยู่หรือไม่ | ไม่ |
+
+สรุป: Browser Missing-file Error Handling = PASS
+ยืนยันว่า Frontend จัดการ HTTP 404 และแสดงข้อความผิดพลาดได้ถูกต้อง โดยไม่ดาวน์โหลดไฟล์ที่ไม่มีอยู่จริง
+
+3.2 Successful PDF Download
+
+แยกสถานะดังนี้ (ตามกฎใน Task 74B):
+
+| รายการ | สถานะ | เหตุผล |
+|--------|-------|--------|
+| Backend PDF Download API | PASS | ยืนยันแล้วใน Report 71–73 (HTTP 200, สตรีมไฟล์ PDF ถูกต้อง, Content-Type/Content-Disposition ถูกต้อง) |
+| Browser Successful PDF Download | NOT VERIFIED | ไม่มีหลักฐาน Manual Test ในข้อมูลที่เข้าถึงได้ว่ามีการดาวน์โหลดไฟล์และเปิดอ่านได้จริงผ่านเบราว์เซอร์ ห้ามอนุมานจาก HTTP 200 ของ API เพียงอย่างเดียว |
+
+หมายเหตุ: Backend API สามารถสตรีมไฟล์ PDF ได้จริง (ทดสอบผ่าน API แล้ว) แต่การยืนยันระดับ Browser ว่าไฟล์ถูกดาวน์โหลดและเปิดอ่านได้จริง ยังไม่มีหลักฐานในข้อมูลที่เข้าถึงได้
+
+3.3 Download Metrics — PASS
+
+| รายการ | ค่า |
+|--------|-----|
+| GET Download หนึ่งครั้งทำให้ downloads เพิ่ม | 5 → 6 (เพิ่มขึ้น exactement 1) |
+| การเพิ่มซ้ำจาก POST /metrics | ไม่พบ |
+| API Download Metrics | PASS |
+
+หมายเหตุ: ยืนยันผ่าน Report 73 (อ่านผ่าน Backend API) อย่าอ้างว่า Browser Metrics ได้รับการตรวจสอบแยกต่างหาก หากไม่มีหลักฐานแยก
+
+================================================================================
+4. Backend vs Browser Test Coverage
+================================================================================
+
+| ตัวชี้วัด | Backend (API) | Browser (จริง) |
+|----------|---------------|----------------|
+| Health check | PASS (Report 71–72) | — |
+| Document list / detail | PASS (Report 72, Report 74 verify doc 4038 → 200) | — |
+| PDF download API | PASS (Report 71–73, HTTP 200, สตรีม PDF ถูกต้อง) | NOT VERIFIED (ยังไม่มีหลักฐานเบราว์เซอร์ดาวน์โหลดและเปิดไฟล์จริง) |
+| Missing-file error handling | — | PASS (Doc 4038 → HTTP 404 + ข้อความผิดพลาดใน Frontend) |
+| Download metrics (ผ่าน GET API) | PASS (5→6, ไม่มีซ้ำ) | — |
+| Path traversal / symlink / TOCTOU | PASS (Report 72–73, อ่านโค้ด + FD approach) | — |
+| DOC/DOCX/XLS/ZIP download | — | NOT TESTED |
+| Link-type frontend (doc_type='link') | — | NOT TESTED |
+
+================================================================================
+5. Task 73 Closure Status
+================================================================================
+
+| รายการ | สถานะ | หมายเหตุ |
+|--------|-------|----------|
+| File Descriptor / TOCTOU Review | PASS WITH DOCUMENTED LIMITATION | แก้ syntax error (`const resolvedRoot` ซ้ำ) แล้ว node --check ผ่าน เซิร์ฟเวอร์รันได้ openSync/fstatSync/realpathSync ป้องกัน symlink/junction/TOCTOU เหลือข้อจำกัดเล็กน้อยบน Windows (documented ใน Report 73) |
+| Backend PDF Download API | PASS | Report 71–73 ยืนยัน HTTP 200, สตรีม PDF ถูกต้อง |
+| Download Metrics ผ่าน GET API | PASS | downloads 5 → 6 (+1 exactement), ไม่มี duplicate POST /metrics |
+| Browser Missing-file Error Handling | PASS | Doc 4038 → HTTP 404, Frontend แสดง "ดาวน์โหลดไฟล์ไม่สำเร็จ: ไม่พบไฟล์ในระบบจัดเก็บ" (Chrome DevTokens ยืนยัน) |
+| Browser Successful PDF Download | NOT VERIFIED | Backend PASS แต่ยังไม่มีหลักฐานเบราว์เซอร์ดาวน์โหลดและเปิดไฟล์จริง |
+| Browser E2E โดยรวม | PASS เฉพาะขอบเขตที่ทดสอบจริง | เฉพาะ missing-file error handling ที่ยืนยันผ่านเบราว์เซอร์จริง |
+| DOC/DOCX/XLS/ZIP Download | NOT TESTED | ไม่มีเอกสารประเภทนี้ใน DB สำหรับทดสอบจริง |
+| Link-type Frontend | NOT TESTED | ไม่มีเอกสาร doc_type='link' ใน DB สำหรับทดสอบ |
+
+สรุป: ไม่มี Blocker ปิดงาน Task 73 ได้ภายในขอบเขตที่ผ่านการทดสอบจริง (missing-file error handling ผ่านเบราว์เซอร์, backend download API และ metrics ผ่าน API) โดยมีข้อจำกัดที่ยังไม่ได้ทดสอบระบุไว้ชัดเจนในตารางข้างต้นและหัวข้อถัดไป
+
+================================================================================
+6. Remaining Non-blocking Limitations
+================================================================================
+
+| รายการ | รายละเอียด | ระดับ |
+|--------|------------|-------|
+| Browser Successful PDF Download | ยังไม่มีหลักฐานเบราว์เซอร์ดาวน์โหลดและเปิดไฟล์ PDF จริง | NOT VERIFIED (non-blocking) |
+| DOC/DOCX/XLS/ZIP download | ไม่มีเอกสารประเภทนี้ใน Database สำหรับทดสอบดาวน์โหลดจริง | NOT TESTED |
+| Link-type Frontend (doc_type='link') | ไม่มีเอกสารประเภท link ใน Database สำหรับทดสอบเปิดลิงก์ผ่าน Frontend | NOT TESTED |
+| realpathSync defense-in-depth | ไม่กัน TOCTOU ได้ 100% บน Windows (documented limitation ใน Report 73) | Documented limitation |
+| UX — Toast Error icon | พบว่า Toast Error ใช้ไอคอนเครื่องหมายถูกสีเขียว แม้เป็นข้อผิดพลาด | UX Improvement / Non-blocking |
+
+ข้อเสนอ UX (ไม่บล็อกการปิดงาน, ไม่ต้องแก้ใน Task นี้):
+- เปลี่ยนไอคอน Toast Error จากเครื่องหมายถูกสีเขียว เป็นไอคอน Error สีแดง หรือ Warning สีเหลือง
+- ไม่ถือเป็น Blocker ของการปิด Download Integration
+
+================================================================================
+7. Security Confirmation
+================================================================================
+
+ข้อจำกัดด้านความปลอดภัยทั้งหมดถูกยึดถือเคร่งครัดในรายงานนี้:
+
+- ไม่เชื่อมต่อ PostgreSQL port 5433 หรือ 5432 เพิ่มเติม (รายงานนี้ไม่จำเป็นต้องตรวจ Database)
+- ไม่เชื่อมต่อ Legacy SQL Server หรือ Z: drive
+- ไม่แก้ไข Canonical Storage
+- ไม่สร้าง ลบ ย้าย หรือคัดลอกไฟล์ใด ๆ
+- ไม่แก้ไข Backend หรือ Frontend
+- ไม่ติดตั้ง Package เพิ่ม
+- ไม่แสดง Secrets (รหัสผ่าน ฯลฯ)
+- ไม่ทำ Full Audit ซ้ำ
+- รายงานนี้สร้างเป็นไฟล์ใหม่แยกต่างหาก ไม่เขียนทับหรือแก้ไข Report 71–74
+
+================================================================================
+8. Final Conclusion
+================================================================================
+
+Download Integration สามารถปิดงานได้ ภายในขอบเขตที่ผ่านการทดสอบจริง:
+
+- Backend Download API (GET /api/documents/:id/download): PASS — สตรีมไฟล์ PDF ถูกต้อง, HTTP 200, Path Traversal/Symlink/TOCTOU ป้องกันแล้ว
+- Download Metrics (ผ่าน GET download API): PASS — downloads เพิ่มขึ้น exactement 1 ต่อการดาวน์โหลดหนึ่งครั้ง, ไม่มีการเรียก POST /metrics ซ้ำ
+- Browser Missing-file Error Handling: PASS — Doc 4038 → HTTP 404 + Frontend แสดงข้อความผิดพลาดอย่างเหมาะสม, ไม่ดาวน์โหลดไฟล์ที่ไม่มีอยู่
+
+ข้อจำกัดที่ยังคงอยู่ (ระบุอย่างตรงไปตรงมา):
+- Browser Successful PDF Download ยังไม่มีหลักฐานยืนยันระดับเบราว์เซอร์ (NOT VERIFIED)
+- DOC/DOCX/XLS/ZIP download และ Link-type Frontend ยังไม่ได้ทดสอบ (NOT TESTED)
+
+ไม่พบข้อบกพร่องที่เป็น Blocker จึงปิด Task 73 ตามขอบเขตที่ผ่านการทดสอบแล้ว
+
+งานถัดไปตามแผน (Monorepo / Docker): ระบุไว้เป็นแผนถัดไป แต่ **ไม่เริ่มดำเนินการใน Task นี้**
+
+================================================================================
+END OF REPORT 75
+================================================================================

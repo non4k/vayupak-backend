@@ -1,0 +1,264 @@
+================================================================================
+84D2 — Vayupak Task 84D2: Rebuild and Verify Final Docker Runtime Images
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 84D2 — Rebuild and Verify Final Docker Runtime Images
+Report number: 84D2 (follow-up to Reports 82, 82A, 82B, 83, 83A, 84, 84A, 84B, 84C, 84C1, 84C1, 84D, 84D-retry, 84D1)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: IMAGE BUILD AND STATIC IMAGE INSPECTION ONLY — NO CONTAINER START
+Verdict: PASS
+
+================================================================================
+1. Objective
+================================================================================
+
+Rebuild Backend and Frontend Docker runtime images after Task 84D1 ignore-rule
+changes, then verify from actual image contents that:
+
+  A01. Backend image does NOT contain backend/Dockerfile (unnecessary at runtime)
+  A02. Backend image does NOT contain backend/Dockerfile.dockerignore
+  A03. Migration SQL present with matching SHA256 (source vs image)
+  A04. Frontend image does NOT contain frontend/Dockerfile.dockerignore
+  A05. Application source and required files present in both images
+  A06. No secrets/snapshot/storage/git metadata in either image
+  A07. Apache Reverse Proxy config present in frontend image
+
+No container start/run/exec. No database connection. No migration execution.
+No source/Dockerfile/Compose/.env modification. No commit/push.
+
+================================================================================
+2. Pre-Build Verification — ALL PASS
+================================================================================
+
+| Check | Requirement | Result | Evidence |
+|-------|-------------|--------|----------|
+| Git branch | feature/vayupak-monorepo | PASS | `git branch --show-current` = feature/vayupak-monorepo |
+| Git status | No new modifications | PASS | Only pre-existing `.gitignore` mod + untracked entries |
+| Docker version | 29.9.3 | PASS | `docker --version` |
+| Compose version | v5.7.0 | PASS | `docker compose version` |
+| Base image node:24-alpine | Present locally | PASS | sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 |
+| Base image php:8.2-apache | Present locally | PASS | sha256:81af315d350bc9a59794cc3b353b9c772062a34a1300138274532f221f854cc5 |
+| backend/Dockerfile.dockerignore | 84D1 rules present | PASS | Lines 32-33: backend/Dockerfile, backend/Dockerfile.dockerignore |
+| frontend/Dockerfile.dockerignore | 84D1 rules present | PASS | Line 21: frontend/Dockerfile; line 22: frontend/Dockerfile.dockerignore; line 24: negation !frontend/docker/apache-vhost.conf |
+| Migration source SHA256 | ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900 | PASS | Exact `wc -c` + `sha256sum`, size 13,576 bytes |
+
+No source code, Dockerfile, Compose, .env, or credential files were modified.
+
+================================================================================
+3. Build
+================================================================================
+
+Command:
+  docker compose -f docker-compose.yml build --pull=false --no-cache backend frontend
+
+Note: docker-compose.yml marks `DB_PASSWORD` and `STORAGE_HOST_PATH` as required
+(`${VAR:?...}`). These are runtime values only needed at container startup, not
+for building. To satisfy Compose interpolation for this build-only operation
+without creating/modifying a `.env` file or handling real credentials, non-secret
+placeholder values were passed inline (`DB_PASSWORD=build-placeholder`,
+`STORAGE_HOST_PATH=/build-placeholder`). No `.env` file was created or modified,
+no real credentials were used, no database connection was made, and no container
+was started.
+
+Build result:
+
+| Service | Exit code | Image tagged | Build result | Pull attempted? |
+|---------|-----------|--------------|--------------|-----------------|
+| backend | 0 | ministry-monorepo-backend:latest | Built | NO |
+| frontend | 0 | ministry-monorepo-frontend:latest | Built | NO |
+
+BuildKit output confirmed base images resolved locally (`FROM ...@sha256:...
+0.0s done`) with NO "Pulling"/"Downloading" messages. No intentional pull was
+performed, complying with the no-pull restriction.
+
+Both builds ran with `--no-cache` (fresh layers, no cache reuse) and
+`--pull=false` (no base image pull).
+
+================================================================================
+4. Image IDs and Sizes
+================================================================================
+
+| Service | Image ID | Virtual Size |
+|---------|----------|-------------|
+| backend | sha256:d90cfeadfa369858b266c81afe97066841829f0407594664b83253bfb1f30d38 | 260,636,100 bytes (~261 MB) |
+| frontend | sha256:4ec1ff37f93a11c7fa1b43a96547a3f26ccc1c670929e0be4688481ae73374cc | 709,924,007 bytes (~710 MB) |
+
+Image IDs changed versus Task 84A (expected, due to active dockerignore
+pruning the build context). Reproducibility is not claimed from Image ID
+comparison alone.
+
+================================================================================
+5. Image Content Verification
+================================================================================
+
+Method: `docker image save` → OCI layout archive → in-memory layer traversal
+(with whiteout/opaque-dir handling) to reconstruct the final filesystem.
+NO files extracted to disk. Temp archives deleted after inspection.
+
+--------------------------------------------------------------------------------
+5.1 Backend Image — ministry-monorepo-backend:latest
+--------------------------------------------------------------------------------
+
+Distinct regular files in final image: 3,866
+
+Acceptance criteria:
+
+| Criterion | Check | Result | Detail |
+|-----------|-------|--------|--------|
+| A01 | app/Dockerfile ABSENT | PASS | Correctly excluded by backend/Dockerfile.dockerignore |
+| A02 | app/Dockerfile.dockerignore ABSENT | PASS | Correctly excluded by backend/Dockerfile.dockerignore |
+| A03 | app/database/migrations/001_initial_schema.sql present | PASS | size=13,576; sha256=ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900 — MATCHES source exactly |
+| A05 | app/server.js present | PASS | size=1,188 |
+| A05 | app/package.json present | PASS | size=733 |
+| A05 | app/package-lock.json present | PASS | size=37,208 |
+| A06 | app/.env ABSENT | PASS | No credentials in image |
+| A06 | app/.git ABSENT | PASS | No git metadata in image |
+| A06 | app/storage ABSENT | PASS | No storage in image |
+| A06 | app/Report ABSENT | PASS | No reports in image |
+
+Migration integrity: source SHA256 ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900
+matches image SHA256 ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900
+and size 13,576 bytes matches source exactly.
+
+Note: app/node_modules/ IS present (~2,728 entries) because the Dockerfile RUNs
+`npm ci --omit=dev` during the build, installing production dependencies INTO the
+image. This is EXPECTED runtime behavior and is NOT a host node_modules copy.
+
+--------------------------------------------------------------------------------
+5.2 Frontend Image — ministry-monorepo-frontend:latest
+--------------------------------------------------------------------------------
+
+Distinct regular files in final image: 9,842
+
+Acceptance criteria:
+
+| Criterion | Check | Result | Detail |
+|-----------|-------|--------|--------|
+| A04 | var/www/html/Dockerfile.dockerignore ABSENT | PASS | Correctly excluded by frontend/Dockerfile.dockerignore |
+| A07 | etc/apache2/sites-available/000-default.conf present | PASS | size=491 (Apache Reverse Proxy config via negation rule) |
+| A05 | var/www/html/index.html present | PASS | size=36,186 |
+| A05 | var/www/html/index.php present | PASS | size=36,183 |
+| A05 | var/www/html/admin.html present | PASS | size=178,018 |
+| A05 | var/www/html/director.html present | PASS | size=176,114 |
+| A05 | var/www/html/superadmin.html present | PASS | size=189,125 |
+| A05 | var/www/html/assets/css/custom.css present | PASS | size=5,077 |
+| A05 | var/www/html/assets/js/app.js present | PASS | size=46,477 |
+| A05 | var/www/html/img/Ministry.webp present | PASS | size=123,490 |
+| A06 | var/www/html/.env ABSENT | PASS | No credentials in image |
+| A06 | var/www/html/.git ABSENT | PASS | No git metadata in image |
+| A06 | var/www/html/storage ABSENT | PASS | No storage in image |
+| A06 | var/www/html/Report ABSENT | PASS | No reports in image |
+
+Apache config preservation: etc/apache2/sites-available/000-default.conf is
+FOUND, confirming the Task 84C1 negation fix
+(`frontend/docker/*` + `!frontend/docker/apache-vhost.conf`) works correctly.
+
+================================================================================
+6. Secret / Credential Filename Scan
+================================================================================
+
+Status: COMPLETE. Per Task 84D2 restriction, no secret/password/token/credential
+values were printed.
+
+Scanned patterns: .env, .env.*, .pem, .key, credentials*, secrets*, and related.
+
+| Image | .env | .pem (app-level) | .key | credentials | secrets |
+|-------|------|------------------|------|-------------|---------|
+| backend | 0 | 0 (only base CA trust-store symlinks) | 0 | 0 | 0 |
+| frontend | 0 | 0 (only base CA trust-store symlinks) | 0 | 0 | 0 |
+
+No application secrets, credentials, private keys, or `.env` files found in
+either image. All `.pem` hits are base-image CA certificate trust-store
+symlinks, consistent with Report 84B.
+
+================================================================================
+7. Layer and Whiteout Inspection
+================================================================================
+
+Status: COMPLETE.
+
+The OCI image-layout archives (`blobs/sha256/`, `manifest.json`) were parsed:
+manifest → config → layer blobs (gzip tar). Each layer was traversed in order
+applying Docker whiteout semantics (`.wh.` prefix deletions and
+`.wh..wh..opq` opaque directories) to reconstruct the final image filesystem.
+This confirmed actual in-image file paths rather than relying only on the
+source inventory. No whiteout anomalies were observed.
+
+================================================================================
+8. Cleanup
+================================================================================
+
+Temporary `docker image save` archives:
+- /c/Users/USER/AppData/Local/Temp/84d2-backend.tar — REMOVED
+- /c/Users/USER/AppData/Local/Temp/84d2-frontend.tar — REMOVED
+
+Both archives deleted after inspection and verified absent. No Docker images
+were deleted or removed. No container was started, so no container cleanup was
+needed. Inspection script removed from workspace.
+
+================================================================================
+9. Git Status
+================================================================================
+
+| Check | Result |
+|-------|--------|
+| Branch | feature/vayupak-monorepo |
+| Tracked files modified | .gitignore (pre-existing Task 78/80 scoped-rule change; not modified in this task) |
+| Changes introduced by this task | None (build artifacts are Docker images, not repo files; inline placeholder env vars were not written to any file) |
+| `.env` file created? | NO |
+| Migration SQL modified? | NO |
+| Dockerfile / Compose modified? | NO |
+| Commit / Push | None (per Task 84D2 restriction) |
+
+================================================================================
+10. Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No container start/stop/create/run/exec | CONFIRMED |
+| No `docker compose up/run/exec` | CONFIRMED |
+| No PostgreSQL connection (ports 5432/5433) | CONFIRMED |
+| No migration / snapshot import run | CONFIRMED |
+| No storage / snapshot payload access | CONFIRMED |
+| No source / Dockerfile / Compose / .env / credential modification | CONFIRMED |
+| No User/System PATH, Registry, or Docker settings modification | CONFIRMED |
+| No intentional image pull | CONFIRMED (base images resolved locally) |
+| No commit or push | CONFIRMED |
+| No security bypass | CONFIRMED |
+| No secret values printed | CONFIRMED |
+
+================================================================================
+11. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+Task 84D2 completed successfully. All acceptance criteria A01-A07 verified from
+actual image contents:
+
+  A01. Backend image does NOT contain backend/Dockerfile — PASS
+  A02. Backend image does NOT contain backend/Dockerfile.dockerignore — PASS
+  A03. Migration SQL present with matching SHA256 — PASS (13,576 bytes,
+      ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900)
+  A04. Frontend image does NOT contain frontend/Dockerfile.dockerignore — PASS
+  A05. Application source and required files present in both images — PASS
+  A06. No secrets/snapshot/storage/git metadata in either image — PASS
+  A07. Apache Reverse Proxy config present in frontend image — PASS
+
+Builds:
+- backend: ministry-monorepo-backend:latest
+  sha256:d90cfeadfa369858b266c81afe97066841829f0407594664b83253bfb1f30d38,
+  virtual ~261 MB — BUILT, exit code 0, no pull
+- frontend: ministry-monorepo-frontend:latest
+  sha256:4ec1ff37f93a11c7fa1b43a96547a3f26ccc1c670929e0be4688481ae73374cc,
+  virtual ~710 MB — BUILT, exit code 0, no pull
+
+No container started. No Task 85 started. No commit/push. Awaiting review.
+
+================================================================================
+END OF REPORT 84D2
+================================================================================

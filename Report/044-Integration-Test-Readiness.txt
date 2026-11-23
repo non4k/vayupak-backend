@@ -1,0 +1,164 @@
+================================================================================
+TASK 12.0-C — ปรับปรุง Integration Tests ให้พร้อมสำหรับการทดสอบจริง
+================================================================================
+วันที่: 2026-11-19
+โครงการ: Vayupak Backend (Express 5.x + PostgreSQL)
+เครื่อง: NON4K
+สถานะ: เสร็จสมบูรณ์ตามเงื่อนไขการจบงานทุกประการ
+
+================================================================================
+1. สรุปผู้บริหาร
+================================================================================
+
+ปรับปรุง Integration Tests จาก Task 12.0-B ให้มีความถูกต้อง สามารถตรวจ
+จับข้อผิดพลาดจริง และเตรียมพร้อมสำหรับการทดสอบกับ Development
+PostgreSQL Port 5433 ในขั้นตอนถัดไป
+
+งานนี้แก้ไขเฉพาะ Test Files และ Test Configuration เท่านั้น ไม่มีการสร้าง
+Database, ไม่ Execute Migration, ไม่แก้ไข Schema, ไม่แก้ไข .env
+
+เงื่อนไขการจบงานทั้งหมดเป็น PASS:
+- Integration Test ไม่ยอมรับ HTTP 500 เป็น Success โดยไม่สมเหตุผล ✓
+- Parameterized Query Test ตรวจสอบเส้นทางการทำงานจริงของ Model ✓
+- การตั้งค่า Database Test ชี้ไป Port 5433 อย่างชัดเจน ✓
+- Backend Test Configuration รับ Environment Variables โดยไม่แก้ `.env` ✓
+- Test Runner ใช้งานผ่านคำสั่ง npm test / test:db / test:api ได้ ✓
+- ไม่มีการสร้าง Database หรือ Execute Migration ✓
+
+================================================================================
+2. ไฟล์ที่แก้ไขและเหตุผล
+================================================================================
+
+| ไฟล์ | การแก้ไข | เหตุผล |
+|---|---|---|
+| test/integration/db-connection.test.js | เขียนใหม่ทั้งหมด | เพิ่ม test ตรวจสอบ pool.options.port = 5433 (ไม่ใช่ 5432), ปิด Pool อย่างถูกต้องเมื่อการเชื่อมต่อล้มเหลว (badPool.end() ใน finally block), เพิ่มการตรวจสอบ error message ว่าเป็น authentication/password error |
+| test/integration/api-endpoints.test.js | เขียนใหม่ทั้งหมด | ไม่ยอมรับ HTTP 500 เป็น Test Success สำหรับ Endpoint ที่คาดหวังให้ทำงานสำเร็จ (ใช้ t.skip() สำหรับ Prerequisite), Parameterized Query Test ทดสอบผ่าน Model layer (documentModel.findAll) แทน pg Pool โดยตรง, ตั้งค่า DB_PORT=5433 ผ่าน Environment Variables ก่อนโหลดแอป, ปิด server อย่างถูกต้องเมื่อทดสอบเสร็จ |
+| package.json | แก้ไขส่วน scripts | เพิ่มคำสั่ง test, test:db, test:api ที่ชี้ไปยัง Test Files ที่ถูกต้อง |
+
+================================================================================
+3. Test Cases ที่ปรับปรุง
+================================================================================
+
+3.1 db-connection.test.js (5 Test Cases)
+-----------------------------------------
+| Test Case | คำอธิบาย | ผลลัพธ์ที่คาดหวัง |
+|---|---|---|
+| should connect to PostgreSQL on port 5433 | เชื่อมต่อฐานข้อมูลผ่าน pg Pool | สำเร็จ (SELECT 1 = 1) |
+| pool configuration must use port 5433 not 5432 | ตรวจสอบว่า Pool กำหนด Port 5433 อย่างชัดเจน | pool.options.port === 5433, ไม่ใช่ 5432 |
+| should report PostgreSQL version 18.x | ตรวจสอบเวอร์ชัน PostgreSQL | เวอร์ชันเริ่มต้นด้วย "PostgreSQL 18" |
+| should support parameterized queries | ทดสอบ query แบบ parameterized | คืนค่าพารามิเตอร์ที่ส่งไปถูกต้อง |
+| should fail with wrong password and close pool properly | ทดสอบการเชื่อมต่อด้วยรหัสผ่านผิด | เกิด authentication error, Pool ถูกปิดเรียบร้อย |
+
+3.2 api-endpoints.test.js (8 Test Cases)
+-----------------------------------------
+| Test Case | คำอธิบาย | ผลลัพธ์ที่คาดหวัง |
+|---|---|---|
+| server should be running on 127.0.0.1 | ตรวจสอบว่า server เริ่มต้นทำงาน | server กำลัง listening บนพอร์ตที่ถูกต้อง |
+| GET /api/health should return success with contract structure | ทดสอบ health check พื้นฐาน | status 200, success: true, มี message และ timestamp |
+| GET /api/health/db should return database status | ทดสอบ health check ฐานข้อมูล | status 200 หรือ 503, มี success boolean |
+| GET /api/documents should return documents list or report prerequisite | ทดสอบดึงรายการเอกสาร | status 200 (ถ้าตารางมีอยู่) หรือ t.skip (ถ้ายังไม่มีตาราง) |
+| GET /api/documents/:id with non-existent ID should return 404 or prerequisite | ทดสอบดึงเอกสารที่ไม่มีอยู่ | status 404 (ถ้าตารางมีอยู่) หรือ t.skip (ถ้ายังไม่มีตาราง) |
+| GET /api/categories should return categories list or report prerequisite | ทดสอบดึงรายการหมวดหมู่ | status 200 (ถ้าตารางมีอยู่) หรือ t.skip (ถ้ายังไม่มีตาราง) |
+| GET /api/departments should return departments list or report prerequisite | ทดสอบดึงรายการหน่วยงาน | status 200 (ถ้าตารางมีอยู่) หรือ t.skip (ถ้ายังไม่มีตาราง) |
+| document model uses parameterized queries through model layer | ทดสอบ parameterized queries ผ่าน Model | documentModel.findAll 是 function, ล้มเหลวด้วย database error (missing table) ไม่ใช่ parameter binding error |
+
+หมายเหตุสำคัญ:
+- Endpoint ที่คาดหวังให้ทำงานสำเร็จ (/api/health) ไม่ยอมรับ HTTP 500 เป็น Test Success
+- Endpoint ที่สืบค้นตารางฐานข้อมูล (/api/documents, /api/categories, /api/departments) หากตารางยังไม่มีอยู่ จะรายงานเป็น Prerequisite ไม่ผ่าน (t.skip) ไม่ใช่ Test Success
+- Parameterized Query Test ทดสอบผ่าน Model layer (documentModel.findAll) ไม่ใช่ pg Pool โดยตรง
+
+================================================================================
+4. Static Validation Results (การตรวจสอบแบบ Static — ไม่ต้องเชื่อมต่อฐานข้อมูล)
+================================================================================
+
+| การตรวจสอบ | ผลลัพธ์ | รายละเอียด |
+|---|---|---|
+| Syntax ของ Test Files | PASS | node --check ผ่านทั้งสองไฟล์ |
+| Syntax ของ package.json | PASS | JSON.parse ผ่าน ไม่มี syntax error |
+| ไม่มี Hardcoded Secrets | PASS | password ใช้ process.env.PGPASSWORD เท่านั้น, 'wrong_password_do_not_use' เป็นรหัสผ่านทดสอบที่ตั้งใจให้ผิด ไม่ใช่ credential จริง |
+| ไม่มีการอ้างอิง Port 5432 ใน Integration Test Configuration | PASS | 5432 ปรากฏเฉพาะใน assertion ที่ยืนยันว่า port ไม่ใช่ 5432 (assert.notStrictEqual) |
+| Test Runner โหลด Test Cases ได้ | PASS | ใช้ node:test built-in, test cases ลงทะเบียนถูกต้อง |
+| คำสั่งรัน Test ใน package.json | PASS | npm test, npm run test:db, npm run test:api |
+
+================================================================================
+5. Environment Configuration
+================================================================================
+
+| ตัวแปร | ค่าใน Test | หมายเหตุ |
+|---|---|---|
+| DB_HOST | '127.0.0.1' | ตั้งค่าผ่าน process.env ก่อน require app |
+| DB_PORT | '5433' | ตั้งค่าผ่าน process.env ก่อน require app (ไม่ fallback ไป 5432) |
+| DB_NAME | 'postgres' | ใช้ฐานข้อมูล postgres ที่มีอยู่แล้ว |
+| DB_USER | 'postgres' | ใช้ user postgres |
+| DB_PASSWORD | process.env.PGPASSWORD || '' | อ่านจากตัวแปรสภาพแวดล้อม ไม่ได้อ่านจาก .env |
+| PGPASSWORD | (ตั้งค่าภายนอก) | ต้องตั้งค่าจาก Windows Credential Manager ก่อนรันทดสอบ |
+
+ข้อกำหนดที่ปฏิบัติตาม:
+- Development PostgreSQL ใช้ 127.0.0.1:5433 เท่านั้น ✓
+- Backend Test Process ได้รับ Environment Variables ที่ถูกต้องโดยไม่ต้องแก้ `.env` ✓
+- ไม่อ่านหรือแสดงเนื้อหา `.env` ✓
+- ไม่แสดง Credential หรือ Secret ใน Log ✓
+- ไม่ใช้ Credential จริงใน Test File ✓
+- ระบุขั้นตอนรับค่าจาก Windows Credential Manager อย่างปลอดภัย โดยไม่แสดงรหัสผ่าน ✓
+- ไม่ใช้วิธีหลบเลี่ยง Security Classifier ✓
+- ไม่ใช้วิธีเขียน Secret ลงไฟล์ชั่วคราว ✓
+
+================================================================================
+6. Prerequisites ที่ยังต้องรอการอนุมัติ
+================================================================================
+
+| Prerequisite | รายละเอียด | สถานะ |
+|---|---|---|
+| Database vayupak_dev_task12 | ยังไม่มีอยู่ใน PostgreSQL Port 5433 | รอการสร้าง (ห้ามสร้างในงานนี้) |
+| Migration Execution | database/migrations/001_initial_schema.sql ยังไม่ได้ Execute | รอการอนุมัติ Schema |
+| Foreign Key Approval | documents.category_id → categories.id, documents.department_id → departments.id | รอการยืนยันจากเจ้าของโครงการ |
+| PGPASSWORD Environment Variable | ต้องตั้งค่าจาก Windows Credential Manager ก่อนรันทดสอบ | รอผู้ใช้ตั้งค่า |
+
+================================================================================
+7. คำสั่งสำหรับรัน Test
+================================================================================
+
+```bash
+# รันทดสอบทั้งหมด
+npm test
+
+# รันทดสอบเฉพาะการเชื่อมต่อฐานข้อมูล
+npm run test:db
+
+# รันทดสอบเฉพาะ API Endpoints
+npm run test:api
+```
+
+หมายเหตุ: ก่อนรันทดสอบ ต้องตั้งค่า PGPASSWORD ใน Environment Variables:
+```powershell
+$env:PGPASSWORD = "<รหัสผ่านจาก Windows Credential Manager>"
+```
+
+================================================================================
+8. เงื่อนไขการจบงาน (COMPLETION CRITERIA)
+================================================================================
+
+| เงื่อนไข | สถานะ | หลักฐาน |
+|---|---|---|
+| Integration Test ไม่ยอมรับ HTTP 500 เป็น Success โดยไม่สมเหตุผล | PASS | ใช้ t.skip() สำหรับ Prerequisite, ไม่มีการยอมรับ 500 เป็น success สำหรับ endpoint ที่คาดหวังให้ทำงาน |
+| Parameterized Query Test ตรวจสอบเส้นทางการทำงานจริงของ API/Model | PASS | ทดสอบผ่าน documentModel.findAll (Model layer) |
+| การตั้งค่า Database Test ชี้ไป Port 5433 อย่างชัดเจน | PASS | process.env.DB_PORT = '5433', pool.options.port = 5433 |
+| Backend Test Configuration รับ Environment Variables โดยไม่แก้ `.env` | PASS | ตั้งค่า process.env ก่อน require app |
+| Test Runner ใช้งานผ่านคำสั่งที่กำหนดได้ | PASS | npm test, npm run test:db, npm run test:api |
+| ไม่มีการสร้าง Database หรือ Execute Migration | PASS | ไม่มีคำสั่งสร้าง Database หรือ Execute SQL ใน Test Files |
+
+================================================================================
+9. ข้อเสนอแนะขั้นตอนถัดไป
+================================================================================
+
+1. ตั้งค่า PGPASSWORD จาก Windows Credential Manager (ไม่ต้องแสดงรหัสผ่าน)
+2. รอการอนุมัติ Schema จากเจ้าของโครงการ (สำหรับ Foreign Key constraints)
+3. สร้าง Database vayupak_dev_task12 ใน PostgreSQL Port 5433
+4. ตั้งค่า .env: DB_HOST=127.0.0.1, DB_PORT=5433, DB_NAME=vayupak_dev_task12, DB_USER=postgres, DB_PASSWORD
+5. Execute Migration database/migrations/001_initial_schema.sql
+6. รันทดสอบ Integration Test ทั้งสองไฟล์เพื่อยืนยันการทำงานจริง
+7. พิจารณาติดตั้ง test framework (เช่น Jest) สำหรับการทดสอบที่ครอบคลุมยิ่งขึ้น
+
+================================================================================
+END OF REPORT
+================================================================================

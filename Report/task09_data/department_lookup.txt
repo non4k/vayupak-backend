@@ -1,0 +1,66 @@
+Total departments in lookup: 54
+Department IDs referenced in snapshot (non-null): 53
+Department IDs in lookup but not referenced: 1
+Department IDs in snapshot but missing from lookup: 0
+Records with NULL department_id: 7655
+Total accounted: 16247 (should equal 16247)
+
+Detail per department:
+  id=4 title=กรมบัญชีกลาง docs=1329 publish=1:1328 publish=0:1
+  id=5 title=สำนักบริหารทรัพยากรบุคคล docs=4575 publish=1:4533 publish=0:42
+  id=6 title=สำนักบริหารกลาง docs=58 publish=1:58 publish=0:0
+  id=8 title=กระทรวงการคลัง docs=52 publish=1:52 publish=0:0
+  id=9 title=สำนักงานปลัดกระทรวงการคลัง docs=56 publish=1:56 publish=0:0
+  id=10 title=คณะกรรมการติดตามเร่งรัดการใช้จ่ายงบประมาณภาครัฐ docs=1 publish=1:1 publish=0:0
+  id=11 title=กรมบัญชีกลาง กระทรวงการคลัง docs=2 publish=1:2 publish=0:0
+  id=12 title=สำนักเลขาธิการคณะรัฐมนตรี docs=1788 publish=1:1786 publish=0:2
+  id=13 title=สำนักงาน ก.พ.ร. docs=11 publish=1:10 publish=0:1
+  id=14 title=สำนักพัฒนาองค์กรและบริหารงานบุคคล docs=269 publish=1:269 publish=0:0
+  id=15 title=สำนักงบประมาณ docs=78 publish=1:78 publish=0:0
+  id=16 title=สำนักนายกรัฐมนตรี docs=141 publish=1:140 publish=0:1
+  id=17 title=ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร สป.กค. docs=5 publish=1:5 publish=0:0
+  id=18 title=กลุ่มพัฒนาบุคคล สป. กค. docs=1 publish=1:1 publish=0:0
+  id=19 title=จัดโดยกระทรวงการคลังและสถาบันพระปกเกล้า docs=3 publish=1:1 publish=0:2
+  id=20 title=กระทรวงวัฒนธรรม docs=7 publish=1:6 publish=0:1
+  id=21 title=จัดโดยสถาบันภาษา จุฬาลงกรณ์มหาวิทยาลัย ร่วมกับมหาวิทยาลัย ร่วมกับมหาลัยเคมบริตจ์ ประเทศสหราชอาณาจักร docs=1 publish=1:1 publish=0:0
+  id=22 title=จัดโดยสำนักเสริมศึกษาและบริการสังคม  มหาวิทยาลัยธรรมศาสตร์ docs=1 publish=1:1 publish=0:0
+  id=23 title=สำนักงาน ก.พ docs=27 publish=1:27 publish=0:0
+  id=24 title=สถาบันเอเซียศึกษา จุฬาลงกรณ์มหาวิทยาลัย docs=2 publish=1:2 publish=0:0
+  id=25 title=รุ่นที่ 1,3 จัดโดย มใธรรมศาสตร์,รุ่นที่ 2 จัดโดยมูลนิธิพัฒนาประสิทธิภาพราชการ docs=1 publish=1:1 publish=0:0
+  id=26 title=สถาบันภาษา จุฬาลงกรณ์มหาวิทยาลัย docs=1 publish=1:1 publish=0:0
+  id=27 title=สถาบันพระปกเกล้า docs=5 publish=1:5 publish=0:0
+  id=28 title=สำนักงานศาลยุติธรรม docs=2 publish=1:2 publish=0:0
+  id=29 title=The Financial Training Company docs=1 publish=1:1 publish=0:0
+  id=30 title=คสช(คตร) docs=1 publish=1:1 publish=0:0
+  id=31 title=สถาบันบัณฑิตพัฒนาบริหารศาสตร์ docs=1 publish=1:1 publish=0:0
+  id=32 title=กรมธนารักษ์ docs=9 publish=1:8 publish=0:1
+  id=33 title=มหาวิทยาลัยธุรกิจบัณฑิตย์ docs=1 publish=1:1 publish=0:0
+  id=34 title=intel - biznet docs=1 publish=1:1 publish=0:0
+  id=35 title=สำนักงานเศรษฐกิจการคลัง docs=3 publish=1:3 publish=0:0
+  id=36 title=กระทรวงการพัฒนาสังคมและความมั่นคงของมนุษย์ docs=5 publish=1:5 publish=0:0
+  id=37 title=กรมประชาสัมพันธ์ docs=5 publish=1:5 publish=0:0
+  id=38 title=สำนักงานปลัดสำนักนายกรัฐมนตรี docs=62 publish=1:62 publish=0:0
+  id=39 title=กรมการค้าต่างประเทศ docs=2 publish=1:2 publish=0:0
+  id=40 title=กระทรวงมหาดไทย docs=5 publish=1:5 publish=0:0
+  id=41 title=กลุ่มพัฒนาระบบบริหาร docs=2 publish=1:2 publish=0:0
+  id=42 title=สำนักบริหารทรัพยากร docs=10 publish=1:10 publish=0:0
+  id=45 title=สตก. docs=1 publish=1:1 publish=0:0
+  id=46 title=สำนักงานเลขาธิการคณะรัฐมนตรี docs=7 publish=1:7 publish=0:0
+  id=47 title=กระทรวงสาธารณสุข docs=7 publish=1:7 publish=0:0
+  id=48 title=สำนักงบประมาณ docs=0 publish=1:0 publish=0:0
+  id=49 title=คณะกรรมาธิการวิสามัญฯ docs=1 publish=1:1 publish=0:0
+  id=50 title=การท่าเรือแห่งประเทศไทย docs=2 publish=1:2 publish=0:0
+  id=51 title=กระทรวงเทคโนโลยีสารสนเทศและการสื่อสาร docs=1 publish=1:1 publish=0:0
+  id=52 title=สบค. docs=1 publish=1:1 publish=0:0
+  id=53 title=สำนักงานปลัดกระทรวงวัฒนธรรม docs=3 publish=1:3 publish=0:0
+  id=54 title=สำนักบริหารบุคคล docs=1 publish=1:1 publish=0:0
+  id=55 title=สมาคมนักศึกษาเก่ามหาวิทยาลัยเชียงใหม่ docs=1 publish=1:1 publish=0:0
+  id=56 title=ส่วนตรวจสอบภายในระดับกระทรวง docs=1 publish=1:1 publish=0:0
+  id=57 title=สำนักงานปลัดกระทรวงเทคโนโลยีสารสนเทศและการสื่อสาร docs=1 publish=1:1 publish=0:0
+  id=58 title=สำนักบริหารทรัพยากรบุคคล สำนักงานปลัดกระทรวงการคลัง docs=38 publish=1:38 publish=0:0
+  id=60 title=สำนักงานปลัดกระทรวงการคลัง สำนักบริหารทรัพยากรบุคคล docs=2 publish=1:2 publish=0:0
+  id=61 title=ศอก.นส. docs=1 publish=1:1 publish=0:0
+
+NULL department records: 7655
+
+UNUSED IN LOOKUP: [48]

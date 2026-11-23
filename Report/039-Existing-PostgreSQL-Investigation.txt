@@ -1,0 +1,213 @@
+================================================================================
+TASK 12.1.1 — EXISTING POSTGRESQL INSTANCE INVESTIGATION REPORT
+================================================================================
+Status: COMPLETED
+Date: 2026-11-18
+Project: Vayupak Backend (Express 5.x + PostgreSQL)
+Instance: PostgreSQL 18.7 at C:\Program Files\PostgreSQL\18\
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+PostgreSQL 18.7 is installed and running on this machine. It is registered as
+an Automatic Windows Service ("postgresql-x64-18 - PostgreSQL Server 18") and
+accepting connections on localhost:5432. The instance listens on all network
+interfaces (listen_addresses = '*') but pg_hba.conf restricts authentication to
+localhost only (127.0.0.1/32 and ::1/128) with scram-sha-256.
+
+SAFETY VERDICT: This instance CAN safely serve as a Local Development Database
+IF database credentials are available. The PostgreSQL instance itself is
+properly configured for local-only authentication despite listening on all
+interfaces — external machines cannot authenticate even though they can reach
+the port. No Windows Firewall rules expose port 5432.
+
+BLOCKED: Full database metadata verification (databases, users, schemas) is
+BLOCKED because no credentials are available (.env access is prohibited per
+Task 12.1.1 rules).
+
+================================================================================
+2. PROCESS INVESTIGATION
+================================================================================
+
++----------------+-----------+------------------+---------------------+
+| PID            | Name      | Parent PID       | Created             |
++----------------+-----------+------------------+---------------------+
+| 10584          | postgres.exe | 6268 (pg_ctl.exe)| 18-Nov-26 9:04:44 AM|
+| 6268           | pg_ctl.exe  | 1432 (services.exe)| 18-Nov-26 9:04:42 AM|
+| 1432           | services.exe| 1360             | 18-Nov-26 9:04:40 AM|
++----------------+-----------+------------------+---------------------+
+
+Process chain: services.exe (Windows Service Control Manager, PID 1432)
+→ pg_ctl.exe (PID 6268) → postgres.exe (PID 10584)
+
+Additional postgres processes found: 2352, 10096, 10360, 10524, 10584,
+10832, 11016, 11308, 11316, 11324
+
+STATUS: PASS — PostgreSQL process tree confirmed running under Windows SCM.
+
+================================================================================
+3. POSTGRESQL CONFIGURATION
+================================================================================
+
++----------------------+-----------------------------+
+| Setting              | Value                       |
++----------------------+-----------------------------+
+| Version              | PostgreSQL 18.7             |
+| Installation Path    | C:\Program Files\PostgreSQL\18\ |
+| Data Directory       | C:\Program Files\PostgreSQL\18\data |
+| listen_addresses     | * (all interfaces)          |
+| Port                 | 5432                        |
+| max_connections      | 100                         |
+| logging_collector    | on                          |
+| log_destination      | stderr                      |
+| SSL config           | Not explicitly configured   |
+| postgresql.auto.conf | Empty (header only)         |
++----------------------+-----------------------------+
+
+postgresql.auto.conf: Empty — no ALTER SYSTEM runtime overrides.
+SSL: No ssl_cert_file / ssl_key_file lines found in postgresql.conf; SSL
+likely disabled or using system defaults.
+
+STATUS: PASS — Configuration verified and documented.
+
+================================================================================
+4. AUTHENTICATION (pg_hba.conf)
+================================================================================
+
++------------------+-----------+---------------+--------------+-----------+
+| Type             | Database  | User          | Address      | Method    |
++------------------+-----------+---------------+--------------+-----------+
+| local            | all       | all           | (peer)       | scram-sha-256 |
+| host             | all       | all           | 127.0.0.1/32 | scram-sha-256 |
+| host             | all       | all           | ::1/128      | scram-sha-256 |
+| host             | replication | all        | 127.0.0.1/32 | scram-sha-256 |
+| host             | replication | all        | ::1/128      | scram-sha-256 |
++------------------+-----------+---------------+--------------+-----------+
+
+All connections require scram-sha-256 authentication.
+TCP connections are restricted to localhost only (127.0.0.1/32 and ::1/128).
+No trust/md5 authentication for any address range.
+
+STATUS: PASS — Authentication properly restricted to localhost with scram-sha-256.
+
+================================================================================
+5. NETWORK EXPOSURE
+================================================================================
+
+TCP LISTENING PORTS:
+- 0.0.0.0:5432 (IPv4 — all interfaces)
+- :::5432      (IPv6 — all interfaces)
+
+pg_hba.conf restriction: Only 127.0.0.1/32 and ::1/128 can authenticate.
+External hosts can reach port 5432 but cannot authenticate.
+
+Windows Firewall: No rules found for port 5432.
+
+STATUS: PASS — Network exposure is mitigated by pg_hba.conf localhost-only auth.
+WARNING: listen_addresses = '*' means the port is reachable externally even
+though authentication is localhost-only. Consider changing to 'localhost' if
+external reachability is not desired (outside scope of this read-only task).
+
+================================================================================
+6. WINDOWS SERVICE / STARTUP
+================================================================================
+
++------------------+----------------------------------+-----------+-------------+
+| Service Name     | Display Name                     | Status    | Start Type  |
++------------------+----------------------------------+-----------+-------------+
+| postgresql-x64-18| postgresql-x64-18 - PostgreSQL   | Running   | Automatic   |
+|                  | Server 18                        |           |             |
++------------------+----------------------------------+-----------+-------------+
+
+PostgreSQL is registered as a Windows Service and starts automatically on boot.
+
+STATUS: PASS — Windows Service confirmed running with Automatic startup.
+
+================================================================================
+7. DATABASE METADATA (BLOCKED — no credentials)
+================================================================================
+
+| Item                   | Result    | Reason                                  |
+|------------------------|-----------|-----------------------------------------|
+| Database list          | BLOCKED   | No credentials available (.env prohibited)|
+| User/role list         | BLOCKED   | No credentials available (.env prohibited)|
+| Schema list            | BLOCKED   | No credentials available (.env prohibited)|
+| vayupak_dev_task12 DB  | UNKNOWN   | Cannot verify without credentials       |
+| Connection test        | BLOCKED   | psql connection requires password       |
+
+Note: psql connection attempt to localhost:5432 as user 'postgres' requires
+a password (scram-sha-256). No password available per task prohibitions.
+
+STATUS: BLOCKED — Cannot verify database metadata without credentials.
+
+================================================================================
+8. SAFETY ASSESSMENT FOR LOCAL DEVELOPMENT USE
+================================================================================
+
++------------------+-----------+------------------------------------------+
+| Check            | Result    | Detail                                   |
++------------------+-----------+------------------------------------------+
+| PostgreSQL installed| PASS     | Version 18.7 at C:\Program Files\PostgreSQL\18\ |
+| PostgreSQL running | PASS     | Process PID 10584 confirmed              |
+| Windows Service   | PASS     | postgresql-x64-18 — Running, Automatic   |
+| Local auth only   | PASS     | pg_hba.conf restricts to 127.0.0.1/32, ::1/128 |
+| Auth method       | PASS     | scram-sha-256                            |
+| Port available    | N/A      | Port 5432 IN USE (expected — existing instance)|
+| Firewall rules    | PASS     | No rules exposing port 5432              |
+| Credentials avail.| BLOCKED  | .env access prohibited — no password     |
+| DB metadata       | BLOCKED  | Cannot verify without credentials        |
++------------------+-----------+------------------------------------------+
+
+OVERALL SAFETY VERDICT: PASS (with credential caveat)
+
+The existing PostgreSQL 18.7 instance is safe to use as a Local Development
+Database PROVIDED that valid credentials are supplied. The instance is
+properly secured (localhost-only authentication, scram-sha-256, no firewall
+exposure) and running as a stable Windows Service.
+
+================================================================================
+9. RECOMMENDATION FOR TASK 12.0 RETRY
+================================================================================
+
+Task 12.0 (Development Database Initialization & Real Migration Test) was
+previously BLOCKED because PostgreSQL was not installed. PostgreSQL 18.7 is
+now confirmed installed and running.
+
+To retry Task 12.0:
+1. Obtain PostgreSQL credentials (database user/password for the dev instance)
+2. Confirm vayupak_dev_task12 database does not already exist (stop if it does)
+3. Run Task 12.0 preflight checks against the existing instance
+4. Create database vayupak_dev_task12
+5. Execute database/migrations/001_initial_schema.sql
+6. Verify schema through PostgreSQL Catalog
+7. Test backend connection
+
+CRITICAL: Per Task 12.1.1 prohibitions, this investigation was read-only. No
+database creation, migration execution, or config modification was performed.
+Those actions require credentials and user authorization.
+
+================================================================================
+10. PROHIBITIONS COMPLIANCE CHECKLIST
+================================================================================
+
+| Prohibition                                    | Compliant | Notes                                  |
+|------------------------------------------------|-----------|----------------------------------------|
+| No stop/kill PID 10584                         | YES       | Process not touched                    |
+| No restart PostgreSQL                          | YES       | Service not restarted                  |
+| No port change                                 | YES       | Port 5432 unchanged                    |
+| No config file modification                    | YES       | postgresql.conf / pg_hba.conf not edited |
+| No firewall changes                            | YES       | Firewall not modified                  |
+| No database creation                           | YES       | No databases created                   |
+| No migration execution                         | YES       | No SQL executed against DB             |
+| No snapshot import                             | YES       | No snapshots imported                  |
+| No new PostgreSQL installation                 | YES       | Used existing instance only            |
+| No Legacy SQL Server connection                | YES       | Not attempted                          |
+| No Legacy File Server connection               | YES       | Not attempted                          |
+| No .env access                                 | YES       | .env file not read                     |
+| Read-only investigation only                   | YES       | All checks were read-only              |
++------------------------------------------------+-----------+----------------------------------------+
+
+================================================================================
+END OF REPORT
+================================================================================

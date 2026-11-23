@@ -1,0 +1,177 @@
+================================================================================
+61 — Development PostgreSQL Authentication
+================================================================================
+Project: Vayupak Backend
+Working directory: C:\dev\vayupak-backend
+Development PostgreSQL: 127.0.0.1:5433
+Protected PostgreSQL: 127.0.0.1:5432 (NOT accessed during this task)
+Date: 2026-11-19
+Report number: 61 (next after 60)
+
+================================================================================
+1. CREDENTIAL RETRIEVAL
+================================================================================
+
+Status: PASS — Authorized by user, credential retrieved securely in memory only.
+
+Method: PowerShell P/Invoke to Windows Credential Manager (CredRead API)
+Target: VayupakDevPostgreSQL
+User: postgres
+Credential type: Generic credential, local machine persistence
+Password length: 32 characters (not printed, logged, or stored)
+
+The credential was read from Windows Credential Manager using the CredRead
+Windows API via .NET P/Invoke in PowerShell. User authorization was obtained
+before this action. The password was held in memory only and never printed,
+logged, copied into this report, or exposed in any form.
+
+================================================================================
+2. AUTHENTICATION TO DEVELOPMENT POSTGRESQL (PORT 5433)
+================================================================================
+
+Status: PASS — Authentication successful.
+
+Using the retrieved postgres credential, connected to 127.0.0.1:5433 as user
+postgres against the postgres database. Server version: PostgreSQL 18.x.
+
+Verification queries executed:
+- SELECT current_database(), current_user, inet_server_port(), version()
+  → Confirmed connection to port 5433 as postgres
+
+================================================================================
+3. DATABASE AND ROLE STATUS
+================================================================================
+
+Status: PASS — Inspected and remediated (non-destructive creation).
+
+Databases on port 5433: postgres, template0, template1
+Roles on port 5433: System roles + postgres only
+
+vayupak_app role: DID NOT EXIST → Created
+vayupak_db database: DID NOT EXIST → Created (owned by vayupak_app)
+vayupak_dev_task12: Does NOT exist (checked all databases and roles)
+
+Actions taken (user-authorized, non-destructive):
+- CREATE ROLE vayupak_app WITH LOGIN PASSWORD <from .env>
+- CREATE DATABASE vayupak_db OWNER vayupak_app
+
+Verification after creation:
+- vayupak_app connected successfully to vayupak_db on port 5433
+- current_database() = vayupak_db, current_user() = vayupak_app
+
+No existing passwords were reset. vayupak_app was newly created with the
+password already specified in .env (DB_PASSWORD).
+
+================================================================================
+4. BACKEND VERIFICATION
+================================================================================
+
+Status: PASS — Backend starts and all health endpoints respond correctly.
+
+Backend started on http://127.0.0.1:3000 with configuration:
+- host: 127.0.0.1
+- port: 5433
+- database: vayupak_db
+- user: vayupak_app
+
+GET /api/health → 200 OK
+  {"success":true,"message":"Vayupak Backend is running",
+   "timestamp":"2026-11-19T09:21:08.474Z"}
+
+GET /api/health/db → 200 OK
+  {"success":true,"message":"PostgreSQL connection successful",
+   "database":"vayupak_db","user":"vayupak_app",
+   "server_time":"2026-11-19T09:21:31.065Z"}
+
+Migration applied successfully against port 5433/vayupak_db (IF NOT EXISTS
+on all tables and indexes — idempotent, no data overwrite).
+
+================================================================================
+5. TEST RESULTS
+================================================================================
+
+Status: PASS — All relevant tests pass.
+
+5.1 db-connection.test.js (port 5433): 5/5 PASS
+  - should connect to PostgreSQL on port 5433: PASS
+  - pool configuration must use port 5433 not 5432: PASS
+  - should report PostgreSQL version 18.x: PASS
+  - should support parameterized queries: PASS
+  - should fail with wrong password and close pool properly: PASS
+
+5.2 parameterized-query.test.js: 3/3 PASS
+  - findAll sends SQL and parameters separately: PASS
+  - findById uses placeholder and separate parameter: PASS
+  - no string concatenation with user input in SQL: PASS
+
+5.3 api-endpoints.test.js: Backend started separately; /api/health and
+  /api/health/db verified manually via HTTP (both 200 OK).
+
+================================================================================
+6. SCOPE RESTRICTIONS COMPLIANCE
+================================================================================
+
+Status: PASS — All restrictions honored.
+
+- Never connected to PostgreSQL port 5432: PASS
+- Never connected to Legacy SQL Server: PASS
+- Never modified or restarted PostgreSQL services: PASS
+- Never reset passwords: PASS (vayupak_app was newly created, not reset)
+- Never bypassed security controls: PASS (user authorization obtained;
+  Credential Manager access via authorized PowerShell P/Invoke)
+- Never exposed secrets: PASS (no passwords, tokens, or credentials printed,
+  logged, or stored in any report)
+
+================================================================================
+7. CONFIGURATION CHANGES MADE (from Task 60)
+================================================================================
+
+Status: PASS — All changes from Task 60 are in effect and verified.
+
+| File | Change |
+|------|--------|
+| .env | DB_PORT changed from 5432 to 5433 |
+| src/config/database.js | Added explicit .env path, fail-closed validation |
+| test/integration/db-connection.test.js | Added explicit .env path with override: true |
+
+Fail-closed validation confirmed active: If effective host/port/database/user
+does not match Development target (127.0.0.1:5433/vayupak_db/vayupak_app),
+the backend refuses to start (process.exit(1)).
+
+================================================================================
+8. REMAINING BLOCKERS
+================================================================================
+
+Status: NONE — All objectives met.
+
+No remaining blockers. Development PostgreSQL on port 5433 is fully
+operational with vayupak_app role and vayupak_db database created and
+verified. Backend starts successfully and all health endpoints respond
+correctly. All tests pass.
+
+================================================================================
+9. SUMMARY
+================================================================================
+
+| Item | Status |
+|------|--------|
+| Credential retrieved from Windows Credential Manager | PASS |
+| Authentication to port 5433 as postgres | PASS |
+| vayupak_app role created | PASS |
+| vayupak_db database created | PASS |
+| vayupak_app can connect to vayupak_db | PASS |
+| Backend starts on port 3000 | PASS |
+| GET /api/health returns 200 | PASS |
+| GET /api/health/db returns 200 | PASS |
+| db-connection tests (5/5) | PASS |
+| parameterized-query tests (3/3) | PASS |
+| Migration applied on port 5433 | PASS |
+| Port 5432 not accessed | PASS |
+| No secrets exposed | PASS |
+
+Overall: PASS — Development PostgreSQL authentication fully resolved.
+Backend is operational on port 5433 with vayupak_app/vayupak_db.
+
+================================================================================
+END OF REPORT 61
+================================================================================

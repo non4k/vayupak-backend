@@ -1,0 +1,381 @@
+================================================================================
+รายงานภาคผนวกตรวจสอบ Repository ปลายทางเป็น Monorepo Destination (READ-ONLY) — Task 103
+โครงการ: Vayupak e-Circular Portal / Ministry Monorepo
+================================================================================
+
+วัตถุประสงค์  : ตรวจสอบว่า Repository ปลายทางของเพื่อน (vayupak-frontend.git)
+                 เหมาะสมเป็นปลายทางรวม Monorepo (Frontend + Backend + Docker +
+                 Database Schema/Migration + Documentation) บน Branch
+                 feature/vayupak-monorepo หรือไม่
+สถานที่รายงาน : C:\dev\vayupak-backend\Report\103-task-103-verify-frontend-repository-as-monorepo-destination.txt
+วันที่          : 2026-11-23
+โหมดการทำงาน  : READ-ONLY เท่านั้น (ห้ามแก้ไขไฟล์, เปลี่ยน Remote, Fetch, Pull,
+                 Merge, Rebase, สร้าง/ลบ Branch, Stage, Commit, Push, Rewrite
+                 History, Reset, Clean, ลบ/ย้ายไฟล์, เชื่อมต่อ Production/DB)
+รายงานล่าสุด  : 102-task-102-production-credential-rotation-preflight.txt
+
+--------------------------------------------------------------------------------
+ข้อห้ามเด็ดขาด — การปฏิบัติตาม
+--------------------------------------------------------------------------------
+รายงานนี้จัดทำขึ้นภายใต้โหมด READ-ONLY โดยเคร่งครัด:
+- ไม่ได้แก้ไขไฟล์ใด ๆ
+- ไม่ได้เปลี่ยน Remote URL
+- ไม่ได้ Fetch, Pull, Merge หรือ Rebase
+- ไม่ได้สร้างหรือลบ Branch
+- ไม่ได้ Stage หรือ Commit
+- ไม่ได้ Push
+- ไม่ได้ Rewrite Git History
+- ไม่ได้ Reset หรือ Clean
+- ไม่ได้ลบหรือย้ายไฟล์
+- ไม่ได้เชื่อมต่อ Production, Legacy DB หรือ Host PostgreSQL
+- คำสั่ง `git ls-remote` ที่ใช้ เป็นอ่านอย่างเดียว (แสดง ref ของ remote เท่านั้น)
+  ไม่ถือเป็นการ Fetch ไม่ได้ดึงวัตถุหรือเนื้อหาไฟล์มา
+
+--------------------------------------------------------------------------------
+1. สถานะปัจจุบันของ Workspace (C:\dev\ministry-monorepo) — อ่านอย่างเดียว
+--------------------------------------------------------------------------------
+
+1.1 Git Remote URL ปัจจุบัน
+  origin (fetch)  = https://github.com/giftget5436-dot/ministry.git
+  origin (push)   = https://github.com/giftget5436-dot/ministry.git
+
+  หมายเหตุสำคัญ: Remote ปัจจุบันชี้ไปยัง `ministry.git` **ไม่ใช่**
+  `vayupak-frontend.git` ซึ่งเป็น Repository ปลายทางที่ระบุใน Task 103
+  Workspace นี้จึงยังไม่ได้ชี้ไปยัง Repository ปลายทางของเพื่อน
+
+1.2 Local Branches และสถานะ Upstream
+  * feature/vayupak-monorepo  d902f6b  Merge local updates into main
+    (ไม่มี upstream กำหนด — เป็น Local-only branch ยังไม่เคย Push)
+    main                      d902f6b  [origin/main] Merge local updates into main
+    remote-only:
+      main                    d902f6b  Merge local updates into main
+
+  สรุป:
+  - feature/vayupak-monorepo เป็น Local-only ไม่มี upstream
+  - ไม่มี remote-tracking branch สำหรับ feature/vayupak-monorepo
+  - ยังไม่เคย Push ขึ้น remote ใด ๆ
+
+1.3 Working Tree (สถานะไฟล์ที่ยังไม่ได้ Commit)
+  แก้ไขแล้วแต่ยังไม่ Stage (3 ไฟล์):
+    M .gitignore
+    M admin_login.php
+    M includes/db_mongo.php
+
+  ยังไม่ถูกติดตาม (untracked, 6 path รวมไดเรกทอรี):
+    ?? .env.example
+    ?? DEPLOYMENT.md
+    ?? backend/
+    ?? docker-compose.import.yml
+    ?? docker-compose.yml
+    ?? frontend/
+
+  ไฟล์ที่ถูก Stage: 0 ไฟล์
+
+  หมายเหตุเพิ่มเติม: ไฟล์ `.env` มีอยู่บนดิสก์ (ขนาด 2.4K) แต่อยู่ใน
+  รายการ gitignore (ถูกครอบด้วยกฎ `.env`) จึงไม่ปรากฏใน `git status`
+  จะ **ไม่ถูก Push** ขึ้น GitHub แต่เนื้อหาใน `.env` มีค่าลับจริง
+  (MONGO_URI, ADMIN_USERNAME, ADMIN_PASSWORD, DB_password ฯลฯ) ห้ามอ่าน
+  ห้ามเปิดเผย และห้ามนำมา Commit เด็ดขาด
+
+1.4 Commit ปัจจุบันและ Base Commit ของ Feature Branch
+  HEAD                          = d902f6b08a5c0752607af22b7a35c0b4486a9914
+  feature/vayupak-monorepo      = d902f6b08a5c0752607af22b7a35c0b4486a9914
+  merge-base (HEAD vs feature)  = d902f6b08a5c0752607af22b7a35c0b4486a9914
+
+  สรุป: HEAD ตรงกับ feature/vayupak-monorepo และ main ทั้งหมดอยู่ที่
+  commit เดียวกัน d902f6b ("Merge local updates into main")
+  Feature branch ยังไม่มี commit ใด ๆ ที่แยกออกจาก main
+
+1.5 ประวัติ Commit ที่เกี่ยวข้อง (ล่าสุด 10)
+  d902f6b Merge local updates into main
+  456046d Update ministry website        <-- มี credential เก่าฝังไว้ (ดูหัวข้อ 8)
+  d514bfe ict
+  233c5fd 2
+  dab5b10 30
+  14a668e 29
+  772cffb 28
+  777aeec 27
+  c167667 26
+  0ceb1fc 23
+
+--------------------------------------------------------------------------------
+2. Repository ปลายทาง vayupak-frontend.git (อ่านผ่าน git ls-remote เท่านั้น)
+--------------------------------------------------------------------------------
+  git ls-remote https://github.com/giftget5436-dot/vayupak-frontend.git
+
+  e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a  HEAD
+  e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a  refs/heads/main
+
+  สรุป:
+  - Repository ปลายทางมีอยู่จริงและเข้าถึงแบบอ่านอย่างเดียวได้
+  - มี Branch main
+  - Commit ปัจจุบันของ main = e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a
+  - ไม่ได้ดึงเนื้อหาไฟล์มา (ห้าม Fetch) จึงไม่สามารถเปรียบเทียบ
+    รายการไฟล์หรือเนื้อหาจริงกับ Workspace ได้ในภาคผนวกนี้
+
+--------------------------------------------------------------------------------
+A. Repository ปลายทางคือ vayupak-frontend.git ถูกต้องหรือไม่
+--------------------------------------------------------------------------------
+  ตามเอกสาร Task 103 เป้าหมายคือรวมงานไว้ใน Repository ของเพื่อน
+  `https://github.com/giftget5436-dot/vayupak-frontend.git` สร้าง Branch
+  `feature/vayupak-monorepo` ให้เพื่อน Clone แล้วสลับมาพัฒนาต่อได้ทันที
+  ฐานข้อมูล Snapshot และ Storage Payload จะส่งแยกต่างหาก ไม่ใส่ใน GitHub
+
+  อย่างไรก็ตาม จากการตรวจสอบ Workspace จริง:
+  - Remote ปัจจุบันของ Workspace = `ministry.git` (ไม่ใช่ `vayupak-frontend.git`)
+  - Workspace นี้จึง **ยังไม่ชี้ไปยัง Repository ปลายทางของเพื่อน**
+  - ก่อนนำงานไปวางบน vayupak-frontend.git จำเป็นต้องเพิ่ม Remote
+    `vayupak-frontend.git` (หรือเปลี่ยนปลายทาง Push) ซึ่งเป็นการเปลี่ยน
+    การกำหนดค่า Git ต้องได้รับการอนุญาตจากผู้ใช้ก่อน และห้ามทำในภาคผนวก
+    นี้ (READ-ONLY)
+
+  ข้อสรุป A: vayupak-frontend.git คือ Repository ปลายทางที่ถูกต้องตาม
+  เป้าหมายโครงการ แต่ Workspace ปัจจุบันยังไม่ได้กำหนด Remote ให้ชี้ไป
+  ยัง repository นี้ จึงยังไม่พร้อม Push โดยตรง ต้องดำเนินการกำหนด Remote
+  ก่อน (รอการอนุญาต)
+
+--------------------------------------------------------------------------------
+B. Frontend ใน Workspace ปัจจุบันตรงกับ main ของ Repository ปลายทางหรือไม่
+--------------------------------------------------------------------------------
+  - Workspace มีโฟลเดอร์ `frontend/` บรรจุไฟล์ทั้งหมด 20 ไฟล์
+    (รายการดูได้ในหัวข้อ C ด้านล่าง)
+  - Repository ปลายทาง vayupak-frontend.git main HEAD =
+    e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a (ทราบเฉพาะรหัส Commit
+    จาก git ls-remote เท่านั้น)
+  - เนื่องจากห้าม Fetch/Pull ในโหมด READ-ON จึงไม่สามารถดึงเนื้อหา
+    ไฟล์ของ Repository ปลายทางมาเปรียบเทียบกับ Workspace ได้
+    จึง **ไม่สามารถยืนยันว่า Frontend ใน Workspace ตรงกับ main ของ
+    Repository ปลายทางแบบ Byte-identical หรือไม่** ในภาคผนวกนี้
+  - หมายเหตุจากรายงานก่อนหน้า (รายงาน 78-79): Frontend ถูกนำเข้า
+    (import) แบบ byte-identically จาก Repository Frontend ของเพื่อนแล้ว
+    แต่การยืนยันกับ Remote ล่าสุดจำเป็นต้องมีการ Fetch ซึ่งถูกห้าม
+    ในภาคผนวกนี้
+
+  ข้อสรุป B: ไม่สามารถยืนยันความเหมือนกับ main ของ Repository ปลายทาง
+  ได้ในภาคผนวกนี้ (ถูกจำกัดโดยกติกา READ-ON ห้าม Fetch) ต้องดำเนินการ
+  ตรวจสอบเมื่อได้รับการอนุญาตให้ Fetch เปรียบเทียบ
+
+--------------------------------------------------------------------------------
+C. Backend และไฟล์ประกอบที่รวมไว้แล้วใน Workspace มีอะไรบ้าง (ความครบถ้วน)
+--------------------------------------------------------------------------------
+
+  C.1 Backend (ทั้งหมด 25 ไฟล์) — อยู่ในโฟลเดอร์ backend/ (ยังไม่ได้ติดตาม/untracked)
+    backend/.dockerignore
+    backend/.gitignore
+    backend/Dockerfile
+    backend/Dockerfile.dockerignore
+    backend/database/migrations/001_initial_schema.sql   (ไฟล์マイเกรชชัน ฐานข้อมูล)
+    backend/import-snapshot.js                           (สคริปต์นำเข้าข้อมูล Snapshot)
+    backend/package-lock.json
+    backend/package.json
+    backend/server.js
+    backend/src/app.js
+    backend/src/config/database.js
+    backend/src/controllers/category.controller.js
+    backend/src/controllers/department.controller.js
+    backend/src/controllers/document.controller.js
+    backend/src/controllers/health.controller.js
+    backend/src/models/category.model.js
+    backend/src/models/department.model.js
+    backend/src/models/document.model.js
+    backend/src/routes/category.routes.js
+    backend/src/routes/department.routes.js
+    backend/src/routes/document.routes.js
+    backend/src/routes/health.routes.js
+    backend/test/integration/api-endpoints.test.js
+    backend/test/integration/db-connection.test.js
+    backend/test/integration/parameterized-query.test.js
+
+  C.2 ไฟล์ Docker และการจัดวาง (Container)
+    docker-compose.yml          (กำหนดบริการ db, backend)
+    docker-compose.import.yml   (สำหรับขั้นตอนนำเข้า Snapshot แยกต่างหาก)
+    backend/Dockerfile
+    frontend/Dockerfile
+
+  C.3 Database Schema / Migration
+    backend/database/migrations/001_initial_schema.sql   (ขนาด 13.3K)
+
+  C.4 เอกสารประกอบ (Documentation)
+    DEPLOYMENT.md              (ขนาด 26.7K — คู่มือติดตั้ง Docker, ตั้งค่า .env,
+                               เว็บไซต์กระทรวงอยู่นอก Compose, ขั้นตอนหมุน Credential,
+                               และ Rollback)
+    .env.example               (ขนาด 3.2K — ตัวอย่างตัวแปรสภาพแวดล้อม ใช้ placeholder
+                               เท่านั้น ไม่มีค่าลับจริง)
+
+  C.5 ไฟล์เว็บไซต์กระทรวง (ระดับรูทของคลัง — ไม่อยู่ใน Docker Compose)
+    ไฟล์ PHP ระดับรูททั้งหมด 63 ไฟล์
+    โฟลเดอร์ includes/ ประกอบด้วย config.php, db_mongo.php, header.php, search_data.php
+
+  C.6 Frontend (ทั้งหมด 20 ไฟล์)
+    frontend/BACKEND_HANDOFF.txt
+    frontend/BACKEND_HANDOFF_REVIEW.txt
+    frontend/Dockerfile
+    frontend/Dockerfile.dockerignore
+    frontend/README.md
+    frontend/admin.html
+    frontend/admin.php
+    frontend/assets/css/custom.css
+    frontend/assets/data/documents.json
+    frontend/assets/images/logo.png
+    frontend/assets/images/logo.svg
+    frontend/assets/js/app.js
+    frontend/director.html
+    frontend/director.php
+    frontend/docker/apache-vhost.conf
+    frontend/img/Ministry.webp
+    frontend/index.html
+    frontend/index.php
+    frontend/superadmin.html
+    frontend/superadmin.php
+
+  ข้อสรุป C: Backend (25 ไฟล์), Docker (docker-compose.yml, docker-compose.import.yml,
+  backend/Dockerfile, frontend/Dockerfile), Database Schema
+  (001_initial_schema.sql), เอกสาร (DEPLOYMENT.md, .env.example) และ Frontend
+  (20 ไฟล์) ถูกรวมไว้ใน Workspace แล้ว คาดว่าครบถ้วนสำหรับการเป็น Monorepo
+  แต่ไม่ได้ทำการ Audit รายละเอียดเนื้อหาในภาคผนวกนี้ (รักษางานที่ทำเสร็จแล้ว)
+
+--------------------------------------------------------------------------------
+D. สามารถนำ Workspace ปัจจุบันไปสร้าง Branch บน Repository ปลายทางได้หรือไม่
+--------------------------------------------------------------------------------
+  ได้ในทางเทคนิค แต่ต้องมีเงื่อนไขก่อน ดังนี้:
+
+  (1) Remote ปัจจุบันชี้ไป `ministry.git` ไม่ใช่ `vayupak-frontend.git`
+      ต้องเพิ่ม Remote `vayupak-frontend.git` หรือเปลี่ยนปลายทาง Push
+      ก่อน (การเปลี่ยนการกำหนดค่า Git ต้องได้รับการอนุญาต ห้ามทำใน
+      ภาคผนวกนี้)
+
+  (2) ประวัติของ Workspace ประกอบด้วย Commit `456046d` ("Update ministry
+      website") ซึ่งมี Credential เก่าฝังไว้ (MongoDB URI + Admin Password)
+      และ `456046d` เป็นบรรพบุรุษ (ancestor) ของ HEAD รวมถึงของ
+      feature/vayupak-monorepo หาก Push ประวัตินี้ขึ้น vayupak-frontend.git
+      Credential จะถูกเปิดเผยในประวัติของ Repository ปลายทาง
+      จึงต้องจัดการ Credential ในประวัติก่อน Push (ดูหัวข้อ F)
+
+  (3) Working Tree ยังมีไฟล์แก้ไขและไฟล์ใหม่ที่ยังไม่ได้ Commit (3 แก้ไข
+      + 6 path ใหม่) ต้อง Commit ก่อนจึงจะสร้าง Branch ที่สมบูรณ์ได้
+
+  ข้อสรุป D: ยังไม่สามารถ Push ไปยัง Repository ปลายทางโดยตรงในภาคผนวกนี้
+  เนื่องจาก (ก) Remote ยังไม่ชี้ไป vayupak-frontend.git (ข) ประวัติมี
+  Credential เก่าที่ต้องจัดการก่อน (ค) ยังมี Working Tree ที่ยังไม่ได้ Commit
+
+--------------------------------------------------------------------------------
+E. วิธีนำงานที่รวมไว้แล้วไปอยู่บน Branch feature/vayupak-monorepo
+   โดยไม่สูญเสียไฟล์หรือประวัติงานที่จำเป็น
+--------------------------------------------------------------------------------
+  ขั้นตอนที่แนะนำ (ทั้งหมดยังอยู่ในขั้นวางแผน ห้ามปฏิบัติจริงในภาคผนวกนี้
+  รอการอนุญาตจากผู้ใช้):
+
+  ขั้นที่ 1: Commit Working Tree ปัจจุบันบน Branch feature/vayupak-monorepo
+      - รวมไฟล์ที่แก้ไข ( .gitignore, admin_login.php, includes/db_mongo.php )
+        และไฟล์ใหม่ ( .env.example, DEPLOYMENT.md, backend/, docker-compose.import.yml,
+        docker-compose.yml, frontend/ ) เข้าเป็น Commit เดียวหรือหลาย Commit
+      - หมายเหตุ: ไฟล์ `.env` อยู่ใน gitignore จะไม่ถูก Commit ต้องไม่พยายาม
+        เพิ่ม `.env` เข้า Git เด็ดขาด
+
+  ขั้นที่ 2: กำหนด Remote `vayupak-frontend.git` (เพิ่ม remote ใหม่ ไม่เปลี่ยน
+      origin เดิมหากยังต้องการเก็บ ministry.git ไว้) — ต้องได้รับการอนุญาต
+
+  ขั้นที่ 3: จัดการ Credential ในประวัติ Git (Commit 456046d) ก่อน Push
+      (ดูรายละเอียดในหัวข้อ F)
+
+  ขั้นที่ 4: Push Branch feature/vayupak-monorepo ขึ้นไปยัง
+      vayupak-frontend.git ให้เพื่อน Clone แล้วสลับมาพัฒนาต่อได้ทันที
+
+  การรักษาประวัติ: เนื่องจาก feature/vayupak-monorepo ปัจจุบันอยู่ที่ commit
+  เดียวกับ main (d902f6b) การ Commit ทับลงบน branch นี้จะรักษาประวัติเดิม
+  ไว้ทั้งหมด ไม่สูญเสียไฟล์หรืองานที่ทำเสร็จแล้ว
+
+--------------------------------------------------------------------------------
+F. Credential เก่าใน Git history (Commit 456046d) ต้องจัดการอย่างไรก่อน Push
+--------------------------------------------------------------------------------
+  จากการตรวจสอบ (ยืนยันในรายงาน 101 และภาคผนวกนี้):
+
+  - Commit `456046d` ("Update ministry website") มีอยู่ในประวัติของ Workspace
+    และเป็นบรรพบุรุษของ HEAD รวมถึง feature/vayupak-monorepo
+  - Commit นี้ประกอบด้วย Credential ที่ฝังไว้ในโค้ด (hardcoded credentials)
+    ในไฟล์ต่อไปนี้ (ระบุเฉพาะชื่อไฟล์และตำแหน่ง Commit เท่านั้น
+    ห้ามแสดงค่าจริง):
+    1. includes/db_mongo.php — มีการกำหนด MongoDB Atlas connection URI
+       ที่ฝัง credentials ไว้ในสตริง
+    2. admin_login.php — มีการเปรียบเทียบชื่อผู้ใช้และรหัสผ่านผู้ดูแล
+       ระบบแบบฝังไว้ในโค้ด
+  - ปัจจุบัน Working Tree ได้รับการแก้ไขให้ใช้ getenv() แล้ว (อ่านจาก
+    Environment Variable แทนการฝังค่า) ตามรายงาน 94-95 แต่ค่าจริงยังคง
+    ถูกเปิดเผยอยู่ใน Git history ที่ Commit 456046d
+  - เนื่องจาก `456046d` เป็นบรรพบุรุษของ feature/vayupak-monorepo
+    การ Push branch นี้ขึ้น vayupak-frontend.git จะทำให้ Credential เก่า
+    ถูกเปิดเผยในประวัติของ Repository ปลายทาง
+
+  วิธีจัดการที่จำเป็นก่อน Push (รอการอนุญาต ห้ามทำในภาคผนวกนี้):
+  1. หมุน Credential จริงก่อน (เปลี่ยน MongoDB Atlas password และ Admin
+     Password ใหม่) เพื่อให้ credential เก่าที่อาจรั่วไหลใช้การไม่ได้
+  2. ทำความสะอาด Git history ของ Commit 456046d เช่น การใช้เครื่องมือ
+     filter-repo / BFG repo-cleaner เพื่อลบหรือเขียนทับส่วนที่มี credential
+     ออกจากประวัติ
+  3. หลังทำความสะอาดประวัติแล้วจึง Push feature/vayupak-monorepo ขึ้น
+      vayupak-frontend.git
+  4. แจ้งผู้ร่วมงาน (เพื่อน) ให้ Re-clone หรือ Reset ตามประวัติใหม่ หลัง
+     การ Force Push (หากมีการเขียนประวัติใหม่)
+
+  ข้อสรุป F: ต้องหมุน Credential จริงและทำความสะอาด Git history ของ
+  Commit 456046d ก่อน Push ทุกกรณี ทั้งสองอย่างต้องได้รับการอนุญาตจาก
+  ผู้ใช้ ไม่ได้ดำเนินการในภาคผนวกนี้ (READ-ONLY)
+
+--------------------------------------------------------------------------------
+G. ขั้นตอนดำเนินงานถัดไปที่สั้นที่สุด (ไม่ทำ Audit ซ้ำ)
+--------------------------------------------------------------------------------
+  รอการอนุญาตจากผู้ใช้ก่อนดำเนินทุกขั้นตอน:
+
+  ขั้นที่ 1 (กำหนด Remote): เพิ่ม Remote `vayupak-frontend.git`
+      https://github.com/giftget5436-dot/vayupak-frontend.git
+      ให้ Workspace ชี้ไปยัง Repository ปลายทางของเพื่อน
+
+  ขั้นที่ 2 (Commit งานที่รวมไว้แล้ว): Commit Working Tree ปัจจุบัน
+      (3 ไฟล์แก้ไข + 6 path ใหม่) บน Branch feature/vayupak-monorepo
+      โดยห้ามรวมไฟล์ `.env` (อยู่ใน gitignore มีค่าลับจริง)
+
+  ขั้นที่ 3 (จัดการ Credential): หมุน MongoDB Atlas credential และ Admin
+      Password ใหม่ จากนั้นทำความสะอาด Git history ของ Commit 456046d
+      (ลบ credential ที่ฝังไว้ออกจากประวัติ)
+
+  ขั้นที่ 4 (Push): Push Branch feature/vayupak-monorepo ขึ้นไปยัง
+      vayupak-frontend.git ให้เพื่อน Clone แล้วสลับมาพัฒนาต่อได้ทันที
+
+  ขั้นที่ 5 (แจ้งผู้ร่วมงาน): แจ้งเพื่อนให้ Re-clone หรือ Reset ตาม
+      ประวัติใหม่ หลังการ Push (โดยเฉพาะหากมีการเขียนประวัติใหม่)
+
+  ส่งแยกต่างหาก (ไม่ใส่ใน GitHub): Database Snapshot และ Storage Payload
+
+--------------------------------------------------------------------------------
+สถานะสุดท้าย (Final Status)
+--------------------------------------------------------------------------------
+สถานะ: **ยังไม่พร้อม Push (BLOCKED ชั่วคราว รอการอนุญาต)**
+
+เหตุผล:
+  1. Remote ปัจจุบันชี้ไป `ministry.git` ไม่ใช่ `vayupak-frontend.git`
+     ต้องกำหนด Remote ใหม่ก่อน
+  2. ประวัติ Git มี Commit `456046d` ที่เปิดเผย Credential เก่า
+     ต้องหมุน Credential และทำความสะอาดประวัติก่อน Push
+  3. Working Tree ยังมีไฟล์ที่ยังไม่ได้ Commit (3 แก้ไข + 6 path ใหม่)
+  4. ทุกขั้นตอนข้างต้นถูกจำกัดโดยกติกา READ-ONLY ของภาคผนวกนี้
+
+ส่วนที่ตรวจสอบสำเร็จแล้ว (อ่านอย่างเดียว):
+  - Remote URL ปัจจุบัน = ministry.git (ไม่ตรงกับปลายทาง vayupak-frontend.git)
+  - Local branches: feature/vayupak-monorepo (local-only, ไม่มี upstream), main
+  - Working tree: 3 แก้ไข, 6 path ใหม่, 0 stage
+  - Commit ปัจจุบัน = d902f6b (HEAD == feature/vayupak-monorepo == main)
+  - Commit 456046d ("Update ministry website") เป็นบรรพบุรุษของ feature branch
+    และมี Credential เก่า (ยืนยันจากรายงาน 101)
+  - Repository ปลายทาง vayupak-frontend.git มี main branch
+    HEAD = e488577ac0d3bbffa143c7ecb8411bb0e7e63d2a (ยืนยันผ่าน git ls-remote)
+  - Backend (25 ไฟล์), Docker, Database Schema, เอกสาร, Frontend (20 ไฟล์)
+    ถูกรวมไว้ใน Workspace แล้ว
+  - ไม่สามารถยืนยันว่า Frontend ตรงกับ main ของ Repository ปลายทางได้
+    (ห้าม Fetch ในโหมด READ-ON)
+
+ไม่มีการเปลี่ยนแปลงไฟล์ การกำหนดค่า Git การ Commit หรือการ Push ใด ๆ
+เกิดขึ้นจากภาคผนวกนี้ รอคำสั่งจากผู้ใช้ก่อนดำเนินการต่อไป
+
+================================================================================
+สิ้นสุดรายงาน 103
+================================================================================

@@ -1,0 +1,280 @@
+================================================================================
+76 — Vayupak Task 76: Git Assessment for Monorepo Preparation
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 76 — Git Assessment for Monorepo Preparation
+Report number: 76 (next after Report 75)
+Date: 2026-11-20
+Mode: READ-ONLY ASSESSMENT — NO CODE CHANGES, NO GIT STATE CHANGES, NO REPOSITORY CHANGES
+
+Destination repository: https://github.com/giftget5436-dot/ministry.git
+Proposed branch: feature/vayupak-monorepo
+
+This report is based solely on read-only inspection (git status, branch, remote,
+log, rev-list, ls-remote, file listing). No branch was created/switched, no file
+was staged/committed, no push/pull/fetch was performed, no .gitignore or source
+file was modified, no repository was created, no package/tool was installed, no
+secret/password/token/private key/connection string was exposed, and no
+PostgreSQL/Legacy SQL Server/Z: storage was accessed.
+
+================================================================================
+1. Executive Summary
+================================================================================
+
+- Backend (C:\dev\vayupak-backend) is a Git repo on branch `main`, 1 commit,
+  remote origin = non4k/vayupak-backend, .gitignore present, with uncommitted
+  modifications (package.json, server.js) and many untracked files.
+- Frontend (C:\dev\vayupak-frontend) is a Git repo on branch `main`, 2 commits,
+  remote origin = giftget5436-dot/vayupak-frontend, .gitignore ABSENT, with an
+  uncommitted modification (assets/js/app.js) and untracked MEMORY.md/Report/.
+- Destination https://github.com/giftget5436-dot/ministry.git is reachable via
+  read-only git ls-remote; it has a `main` branch at d902f6b.
+- No files >50 MB in either repo. Secret-risk filenames found (names only,
+  contents not read): backend .env, .env.example, Report/52-Secure-PostgreSQL-Credentials.txt.
+- Both source repos use `main` as their current branch; destination also uses
+  `main`, so a direct push into destination main would risk collision. A new
+  feature branch is the safe starting point.
+- No blocker prevents documenting a monorepo plan; execution must be deferred
+  to a separate, user-authorized step.
+
+================================================================================
+2. Backend Git Status
+================================================================================
+
+Path: C:\dev\vayupak-backend
+
+| Item | Value |
+|------|-------|
+| Is Git repository | YES |
+| Current branch | main |
+| Local branches | main |
+| Remote-tracking branches | remotes/origin/main |
+| Remote (origin) | https://github.com/non4k/vayupak-backend.git (fetch & push) |
+| Commit count | 1 |
+| Latest commit | 1d636a0 Initial commit: Vayupak Backend Express server with PostgreSQL |
+| .gitignore | PRESENT |
+
+Working tree (git status --porcelain=v1):
+
+Modified (staged/unstaged content changes):
+- M package.json
+- M server.js
+
+Untracked (not yet added to Git):
+- MEMORY.md
+- Report/
+- copy_manifest_67.json
+- copy_phase_cde_67.py
+- copy_report_67.json
+- database/
+- final_report_67.json
+- generate_manifest_67.py
+- import-snapshot.js
+- mapping_results.txt
+- memory/
+- orphaned_files.txt
+- query
+- server-73.err
+- size_mismatches.txt
+- snapshot_paths.txt
+- src/
+- test/
+- verify_report_67.json
+- z_file_sizes.csv
+- z_files.txt
+
+Note: source/ is untracked even though the backend appears to run from src/;
+this indicates the working tree has not been committed since the initial commit.
+
+================================================================================
+3. Frontend Git Status
+================================================================================
+
+Path: C:\dev\vayupak-frontend
+
+| Item | Value |
+|------|-------|
+| Is Git repository | YES |
+| Current branch | main |
+| Local branches | main |
+| Remote-tracking branches | remotes/origin/HEAD -> origin/main, remotes/origin/main |
+| Remote (origin) | https://github.com/giftget5436-dot/vayupak-frontend.git (fetch & push) |
+| Commit count | 2 |
+| Latest commits | e488577 docs: add README.md and update project<br>012c20d feat: initial commit of Vayupak frontend and backend handoff docs |
+| .gitignore | ABSENT |
+
+Working tree (git status --porcelain=v1):
+
+Modified:
+- M assets/js/app.js
+
+Untracked:
+- MEMORY.md
+- Report/
+
+Note: .gitignore is absent, so build artifacts (e.g. node_modules) could
+accidentally be tracked if added. This should be addressed before any import.
+
+================================================================================
+4. GitHub Destination Status
+================================================================================
+
+Destination: https://github.com/giftget5436-dot/ministry.git
+Access method: read-only git ls-remote (no fetch/clone)
+
+| Item | Value |
+|------|-------|
+| Reachable | YES |
+| HEAD | d902f6b08a5c0752607af22b7a35c0b4486a9914 |
+| Branch main | d902f6b08a5c0752607af22b7a35c0b4486a9914 |
+| Other branches | none reported by ls-remote |
+
+The destination already contains a `main` branch. Because both source repos
+also use `main`, pushing either source main directly into destination main
+would risk overwriting/colliding with existing destination content. All
+monorepo work should begin from a new branch created from destination main
+(e.g. feature/vayupak-monorepo), leaving destination main untouched.
+
+================================================================================
+5. Sensitive Files and Large Files Assessment
+================================================================================
+
+5.1 Large files (>50 MB)
+- Backend: NONE found (excluding .git)
+- Frontend: NONE found (excluding .git)
+- Conclusion: no file-size blocker for a normal Git push.
+
+5.2 Secret-risk filenames (names only — contents NOT read)
+Backend (C:\dev\vayupak-backend):
+- .env
+- .env.example
+- Report/52-Secure-PostgreSQL-Credentials.txt
+
+Frontend (C:\dev\vayupak-frontend):
+- NONE found
+
+Handling rule: these files must NOT be committed or pushed. They should be
+added to .gitignore (frontend lacks one entirely) and/or removed from the
+tracking index before any import into the monorepo. Never display or transmit
+their contents.
+
+================================================================================
+6. Git History Preservation Assessment
+================================================================================
+
+Source history is trivial:
+- Backend: 1 commit
+- Frontend: 2 commits
+
+Two combination approaches were considered:
+
+Approach A — Combine source code WITHOUT preserving git history
+- Copy backend files into backend/ and frontend files into frontend/ under a
+  new feature branch, then make a single import commit.
+- Pros: simplest, cleanest monorepo layout, zero risk of tangled or unrelated
+  history, no risk to destination main.
+- Cons: source commit history (1d636a0, e488577, 012c20d) is not carried over.
+
+Approach B — Combine source code WITH preserving git history
+- Use git subtree add / merge with --allow-unrelated-histories to bring each
+  repo's history into a subdirectory under the feature branch.
+- Pros: full source commit history retained, traceable to original commits.
+- Cons: more complex, higher risk of history conflicts, unrelated histories
+  merged into one branch can be confusing, and because destination main already
+  has content (d902f6b), merging unrelated histories requires care to avoid
+  corrupting destination main.
+
+Assessment: Because source history is only 1–2 commits and the destination
+already has its own main content, Approach A (no history preservation) is the
+lowest-risk and simplest path. Approach B is available later if history
+preservation is later deemed required, but it adds complexity and risk without
+material benefit given the tiny history.
+
+================================================================================
+7. Recommended Monorepo Strategy
+================================================================================
+
+This is a proposed action plan ONLY. Nothing here has been executed (and per
+task constraints must not be executed in this session).
+
+Recommended sequence (to be performed in a later, user-authorized step):
+
+1. On the local machine, commit or stash existing working-tree changes in each
+   source repo (backend: package.json, server.js + untracked files;
+   frontend: assets/js/app.js + MEMORY.md/Report/) so each repo has a clean
+   tree before import. Do NOT push source remotes.
+
+2. Clone the destination https://github.com/giftget5436-dot/ministry.git
+   read-only, or work against an existing local clone, on its `main` branch
+   (d902f6b).
+
+3. Create a NEW branch feature/vayupak-monorepo from destination main.
+   Destination main must remain untouched.
+
+4. Import source as subdirectories:
+   - backend/  <- contents of C:\dev\vayupak-backend
+   - frontend/ <- contents of C:\dev\vayupak-frontend
+   Exclude secret-risk files (.env, .env.example,
+   Report/52-Secure-PostgreSQL-Credentials.txt) and build artifacts.
+   Add a proper .gitignore at the monorepo root (frontend currently lacks one).
+
+5. Make a single import commit on feature/vayupak-monorepo.
+
+6. Review, then (only with explicit user authorization) push
+   feature/vayupak-monorepo to the destination. Do NOT push to destination
+   main without explicit approval.
+
+7. Optionally, later, evaluate git subtree (Approach B) if commit-history
+   preservation becomes a requirement.
+
+================================================================================
+8. Risks and Required Precautions
+================================================================================
+
+| Risk | Severity | Precaution |
+|------|----------|------------|
+| Destination main already has content (d902f6b); both sources are on `main` | High | Work only on feature/vayupak-monorepo; never push to destination main without explicit approval |
+| Secret-risk files (.env, credentials report) could be committed/pushed | High | Add to .gitignore, remove from index, never read/transmit contents |
+| Frontend has no .gitignore; build artifacts could be tracked | Medium | Add monorepo-root .gitignore before import |
+| Backend/ frontend have uncommitted + untracked changes | Medium | Commit or stash source working trees before import; do not push source remotes |
+| Unrelated-history merge could corrupt destination history | Medium | Avoid merging source main into destination main; use subdirectory import on feature branch |
+| Pushing without user approval | High | Explicit user authorization required before any push |
+
+================================================================================
+9. Final Recommendation
+================================================================================
+
+Proceed with the monorepo using Approach A (source code combined WITHOUT
+preserving the trivial 1–2 commit history), imported as backend/ and
+frontend/ subdirectories on a NEW branch feature/vayupak-monorepo created from
+destination main (d902f6b). Leave destination main untouched. Exclude all
+secret-risk files and add a root .gitignore. This is the safest path: it
+protects destination main, avoids history-tangling risk, and keeps secret
+files out of the repository.
+
+No source code, Git state, or destination repository was modified in this
+assessment. No branch was created and nothing was pushed. Stop here and await
+user consideration before executing the plan.
+
+================================================================================
+10. Task Status
+================================================================================
+
+| Criterion | Status |
+|-----------|--------|
+| Backend Git inspected | COMPLETED (read-only) |
+| Frontend Git inspected | COMPLETED (read-only) |
+| Destination repo checked (ls-remote) | COMPLETED (read-only; reachable, main at d902f6b) |
+| Sensitive/large files assessed | COMPLETED (no large files; secret-risk filenames listed, contents not read) |
+| Git history preservation assessed | COMPLETED (Approach A recommended) |
+| Monorepo strategy proposed | COMPLETED (feature/vayupak-monorepo from destination main) |
+| Report 76 written | COMPLETED (this file, new file only; Reports 71–75 untouched) |
+| Branch created / code pushed | NOT DONE (prohibited in this task; awaits user authorization) |
+
+Task 76 is complete. Awaiting user consideration before any branch creation or
+push.
+
+================================================================================
+END OF REPORT 76
+================================================================================

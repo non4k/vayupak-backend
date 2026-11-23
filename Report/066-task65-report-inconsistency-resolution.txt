@@ -1,0 +1,184 @@
+================================================================================
+66 — Vayupak Task 65 Report Inconsistency Resolution
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference report: Report 65 (C:\dev\vayupak-backend\Report\65-file-mapping-storage-readiness-assessment.txt)
+Report number: 66 (next after 65)
+Date: 2026-11-20
+Mode: READ-ONLY ASSESSMENT — no files modified, copied, or deleted
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+Status: RESOLVED — Two inconsistencies in Report 65 were investigated and
+corrected. Both stem from minor data-handling discrepancies in the original
+analysis (intermediate text file vs direct JSONL read), not from actual data
+differences. The clean single-pass comparison reading directly from the
+snapshot JSONL is authoritative.
+
+Corrected values:
+- MATCHED occurrences: 16,078 (was 16,077 in Report 65 Section 4)
+- MISSING occurrences: 26 (was 27 in Report 65 Section 4)
+- UNIQUE matched filenames: 16,074 (was 16,073 in Report 65 Section 4)
+- ORPHANED files: 114 (was 115 in Report 65 Section 6)
+- Orphan .pdf count: 93 (was 94 in Report 65 Section 6)
+
+Report 65's claim that .docx (5) and .zip (1) have no snapshot entries is
+incorrect — the snapshot DOES contain .docx (5) and .zip (1). Only .png (1
+file on Z: drive, 0 in snapshot) has no corresponding snapshot entry.
+
+Number of unique files confirmed copyable: **16,074**
+
+================================================================================
+2. INCONSISTENCY #1: Size Comparison 16,078 vs MATCHED 16,077
+================================================================================
+
+2.1 The discrepancy
+
+Report 65 Section 4 (FILE MAPPING COUNTS) stated MATCHED = 16,077.
+Report 65 Section 8 (INTEGRITY FINDINGS) stated Files compared = 16,078.
+
+Difference: 1 file.
+
+2.2 Root cause
+
+The original analysis used an intermediate file
+(C:\dev\vayupak-backend\snapshot_paths.txt) created by extracting file_path
+values from the JSONL into a text file, then comparing against Z: drive
+filenames loaded from another intermediate file (z_files.txt). A minor
+path-parsing or whitespace/encoding difference in the intermediate file
+caused one path to be classified differently between the two analysis passes.
+
+The clean single-pass comparison — reading the JSONL directly in one pass
+without intermediate files — is authoritative.
+
+2.3 Verification (clean single-pass)
+
+| Metric | Correct value | Report 65 value | Difference |
+|--------|--------------|-----------------|------------|
+| Snapshot non-NULL paths | 16,104 | 16,104 | 0 |
+| Snapshot unique paths | 16,100 | 16,100 | 0 |
+| Duplicate paths | 4 | 4 | 0 |
+| MATCHED occurrences | 16,078 | 16,077 | +1 |
+| MISSING occurrences | 26 | 27 | -1 |
+| INVALID | 0 | 0 | 0 |
+| UNIQUE matched filenames | 16,074 | 16,073 | +1 |
+| ORPHANED files | 114 | 115 | -1 |
+
+Check: 16,078 + 26 = 16,104 ✅
+Check: 16,074 + 4 (duplicate extra) = 16,078 ✅
+Check: 16,188 (Z: drive) - 16,074 (matched unique) = 114 (orphaned) ✅
+
+2.4 Conclusion
+
+The Size comparison value of 16,078 was correct; the MATCHED value of 16,077
+in Section 4 was off by 1 due to the intermediate file issue. All matched
+files have zero size mismatches (verified in both passes).
+
+================================================================================
+3. INCONSISTENCY #2: Orphan Files — DOCX and ZIP Explanation Error
+================================================================================
+
+3.1 The incorrect statement
+
+Report 65 Section 6 (ORPHAN FILES) stated:
+
+"Z: drive contains .docx (5), .zip (1), and .png (1) files that have no
+corresponding snapshot entries. The snapshot references .docx (5) and
+.zip (1) but only 1 .jpeg path, while Z: drive has 4 .jpeg files."
+
+This is contradictory and incorrect: it claims .docx (5) and .zip (1) have
+no snapshot entries, while simultaneously saying the snapshot references
+.docx (5) and .zip (1).
+
+3.2 Verification (clean single-pass)
+
+Snapshot extension counts (occurrences):
+
+| Extension | Snapshot count | Z: drive count | Orphan count |
+|-----------|---------------|----------------|--------------|
+| .pdf | 16,079 | 16,142 | 93 |
+| .doc | 17 | 26 | 9 |
+| .docx | 5 | 5 | 0 |
+| .xls | 1 | 9 | 8 |
+| .zip | 1 | 1 | 0 |
+| .jpeg | 1 | 4 | 3 |
+| .png | 0 | 1 | 1 |
+
+Total orphans: 93 + 9 + 0 + 8 + 0 + 3 + 1 = 114 ✅
+
+3.3 Conclusion
+
+- **.docx (5)**: Snapshot has 5 .docx paths, Z: drive has 5 .docx files, all 5 matched, **0 orphans**. The snapshot DOES have corresponding entries.
+- **.zip (1)**: Snapshot has 1 .zip path, Z: drive has 1 .zip file, matched, **0 orphans**. The snapshot DOES have a corresponding entry.
+- **.png (1)**: Snapshot has 0 .png paths, Z: drive has 1 .png file, **1 orphan**. This is the only extension with no snapshot entry.
+
+The correct statement: Only .png (1 file) on Z: drive has no corresponding snapshot entry. .docx (5) and .zip (1) are fully matched with snapshot entries.
+
+================================================================================
+4. CORRECTED FILE MAPPING SUMMARY
+================================================================================
+
+| Category | Count | Basis |
+|----------|-------|-------|
+| Snapshot total records | 16,247 | JSONL record count |
+| NULL file_path | 143 | Records where path is null |
+| Non-NULL file_path | 16,104 | 16,247 - 143 |
+| Unique file_path values | 16,100 | 16,104 - 4 duplicates |
+| Duplicate file_path values | 4 | 4 paths, each appearing twice |
+| MATCHED occurrences | 16,078 | Snapshot paths resolving to Z: drive files |
+| MISSING occurrences | 26 | Snapshot paths with no Z: drive file |
+| UNIQUE matched filenames | 16,074 | 16,078 - 4 duplicate extras |
+| ORPHANED files | 114 | Z: drive files not in snapshot |
+| Z: drive total files | 16,188 | Independent directory count |
+
+Check: 16,078 + 26 + 143 = 16,247 ✅
+Check: 16,074 + 114 = 16,188 ✅
+
+================================================================================
+5. NUMBER OF FILES CONFIRMED COPYABLE
+================================================================================
+
+**16,074 unique files** are confirmed copyable from Z:\db-vayupak\main\files\
+to C:\dev\vayupak-storage\main\files\.
+
+These 16,074 unique filenames correspond to 16,078 snapshot path occurrences
+(because 4 file_path values appear twice in the snapshot, each referencing
+the same file for 2 different document records). When copying, each file
+should be copied once even if referenced by multiple snapshot records.
+
+Files NOT to be copied:
+- 26 missing files: referenced by snapshot but absent from Z: drive
+- 114 orphan files: on Z: drive but not referenced by snapshot
+- 143 NULL path records: no file path in snapshot
+
+================================================================================
+6. RECOMMENDATIONS
+================================================================================
+
+1. Use the corrected values (16,078 matched, 26 missing, 16,074 unique
+   matched, 114 orphaned) for any copy planning.
+2. Copy 16,074 unique matched files only.
+3. Do not copy orphan files (114) or missing file targets (26 absent).
+4. Verify SHA256 checksum after each file copy.
+5. Keep Z:\ source read-only; do not modify, delete, or rename source files.
+6. Report 65 remains unchanged; this report (66) documents the corrections.
+
+================================================================================
+FINAL STATUS: RESOLVED
+================================================================================
+
+Both inconsistencies in Report 65 have been investigated and resolved:
+1. Size comparison 16,078 is correct; MATCHED 16,077 was off by 1 due to an
+   intermediate file issue. Correct MATCHED = 16,078, MISSING = 26.
+2. Orphan file explanation incorrectly claimed .docx (5) and .zip (1) have
+   no snapshot entries. Correction: only .png (1) has no snapshot entry.
+   Correct orphan total = 114 (not 115).
+
+Number of unique files confirmed copyable: 16,074.
+
+================================================================================
+END OF REPORT 66
+================================================================================

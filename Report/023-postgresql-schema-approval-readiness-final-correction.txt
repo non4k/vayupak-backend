@@ -1,0 +1,607 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.9.5: POSTGRESQL SCHEMA APPROVAL READINESS FINAL CORRECTION
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+ประเภทงาน: READ-ONLY DESIGN CONSISTENCY CORRECTION
+เป้าหมาย: แก้ไขความไม่สอดคล้องที่เหลือจาก Task 10.9.4 ก่อนเสนอ Schema ให้ผู้ใช้พิจารณา
+
+รายงานหลัก:
+- Report/10.9.4-postgresql-schema-final-approval-readiness-audit.txt
+
+รายงานประกอบ:
+- Report/10.9.3-postgresql-schema-design-consistency-final-audit.txt
+- Report/10.9.2-postgresql-schema-design-final-correction.txt
+- Report/10.9.1-postgresql-schema-design-correction.txt
+
+ไฟล์รายงานใหม่ที่สร้าง:
+- Report/10.9.5-postgresql-schema-approval-readiness-final-correction.txt
+
+สถานะเริ่มต้น: NOT APPROVED
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+รายงานนี้แก้ไขความไม่สอดคล้องที่เหลือจาก Task 10.9.4 โดยเฉพาะ 6
+ประเด็นต่อไปนี้:
+
+| # | ประเด็น | สถานะหลังแก้ไข |
+|---|---------|------------------|
+| 1 | Date Conversion Sequence | แยก Source Data Inspection ออกจาก Actual Date Conversion; การแปลงวันที่ยัง BLOCKED รอ Timezone Verification |
+| 2 | ON DELETE Behavior | แยก Proposed Design ออกจาก Business Approval; ทุก ON DELETE Rule มีสถานะ Proposed/Pending |
+| 3 | UNIQUE Constraint | แยก Data Evidence (จาก Snapshot) ออกจาก Schema Approval; Token Data Uniqueness VERIFIED สำหรับ Snapshot เท่านั้น |
+| 4 | Index Classification | แบ่งเป็น REQUIRED BY CONSTRAINT / PROPOSED QUERY INDEX / CONDITIONAL INDEX / FUTURE INDEX |
+| 5 | Core ER Diagram Scope | ระบุชัดเจนว่าเป็น Simplified ER Diagram; แสดง PK, FK และ Columns สำคัญเท่านั้น |
+| 6 | Index Inventory Wording | Index Inventory เป็น Proposed Design Inventory เท่านั้น; ไม่อ้างว่าสร้างแล้วหรือได้รับอนุมัติแล้ว |
+
+ข้อสรุปสำคัญ:
+- Date Conversion จะไม่เกิดขึ้นก่อน Timezone Verification
+- ON DELETE Rule ทุกตัวยังเป็น Proposed Design รอ Business Approval
+- UNIQUE Constraint ของ Token มี Data Evidence VERIFIED แต่ Schema Constraint ยังรอ Approval
+- Index ทุกตัวไม่ได้รับการอนุมัติแล้ว
+- Core ER Diagram ระบุ Scope เป็น Simplified Diagram
+- Legacy 29 Fields ยังคงครบถ้วน
+
+สถานะ: รายงานนี้เป็น Proposed Schema Design เท่านั้น ยังไม่ได้รับการอนุมัติจากผู้ใช้
+ห้ามใช้ APPROVED หรือ PASS
+
+================================================================================
+2. EVIDENCE REVIEWED
+================================================================================
+
+หลักฐานหลักที่อ่าน:
+
+1. Report/10.9-postgresql-schema-design-draft.txt — ร่างสคีปต้นฉบับ (Task 10.9)
+2. Report/10.9.1-postgresql-schema-design-correction.txt — ร่างแก้ไขครั้งที่ 1 (Task 10.9.1)
+3. Report/10.9.2-postgresql-schema-design-final-correction.txt — ร่างแก้ไขครั้งที่ 2 (Task 10.9.2)
+4. Report/10.9.3-postgresql-schema-design-consistency-final-audit.txt — ร่างแก้ไขครั้งที่ 3 (Task 10.9.3)
+5. Report/10.9.4-postgresql-schema-final-approval-readiness-audit.txt — ร่างแก้ไขครั้งที่ 4 (Task 10.9.4)
+6. Report/task09_data\department_lookup.txt — ยืนยันโครงสร้าง tb_files_department (54 รายการ)
+
+หลักฐาน Token (จาก Task 10.9.3):
+- Snapshot JSONL: C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+- 16,247 เรคคอร์ด, Token NULL = 0, Empty = 0, Unique = 16,247, Duplicate = 0, Min/Max Length = 50/50
+- สถานะ Data Uniqueness: VERIFIED (สำหรับ Snapshot เท่านั้น)
+
+================================================================================
+3. DATE CONVERSION CORRECTION
+================================================================================
+
+--------------------------------------------------------------------------------
+3.1 Original Issue
+--------------------------------------------------------------------------------
+
+Migration Sequence ขั้นที่ 12 ใน Task 10.9.4 ระบุ "Validate Date Conversion"
+พร้อมข้อความว่าตรวจสอบการแปลงวันที่ แม้ Timezone ยัง PENDING
+
+--------------------------------------------------------------------------------
+3.2 Evidence
+--------------------------------------------------------------------------------
+
+- Legacy วันที่ใช้ ASP.NET JSON Date Format: \/Date(milliseconds)\/
+- Timezone ของ Legacy SQL Server ยังไม่ยืนยัน (UTC หรือ Asia-Bangkok)
+- created_at / updated_at / date_file / publish_start ต้องแปลงจาก ASP.NET Format
+- ยังไม่มี Conversion Rule ที่ได้รับอนุมัติ
+
+--------------------------------------------------------------------------------
+3.3 Correction
+--------------------------------------------------------------------------------
+
+แยก Date Conversion ออกเป็น 5 ขั้นตอน:
+
+| ขั้นตอน | รายละเอียด | สถานะ | เงื่อนไข |
+|---------|------------|-------|----------|
+| A. Source Data Inspection | ตรวจสอบรูปแบบวันที่ใน Legacy Snapshot | VERIFIED | สามารถทำได้ทันที |
+| B. Timezone Verification | ยืนยันว่า ASP.NET milliseconds เป็น UTC หรือ Asia-Bangkok | PENDING VERIFICATION | ต้องมีหลักฐานจากทีมดูแลระบบเดิม |
+| C. Conversion Rule Approval | อนุมัติกฎการแปลงวันที่ (รวม Timezone) | PENDING BUSINESS APPROVAL | ต้องรอผู้ใช้อนุมัติ |
+| D. Actual Date Conversion | แปลงวันที่จริงใน Migration | BLOCKED | ต้องรอ B และ C เสร็จก่อน |
+| E. Post-Conversion Validation | ตรวจสอบว่าวันที่ที่แปลงแล้วถูกต้อง | BLOCKED | ต้องรอ D เสร็จก่อน |
+
+Migration Sequence ขั้นที่ 12 เปลี่ยนจาก:
+"Validate Date Conversion — ตรวจสอบการแปลงวันที่ แปลงถูกต้องตาม Date Conversion Policy"
+
+เป็น:
+"Verify Date Source and Conversion Readiness — BLOCKED pending timezone evidence"
+
+ข้อกำหนด:
+- ห้ามทำ Actual Date Conversion (ขั้นตอน D) ก่อนยืนยัน Timezone (ขั้นตอน B)
+- ห้ามกำหนด "Conversion Ready" หรือ "Conversion ผ่านแล้ว"
+- ห้ามระบุว่า created_at/updated_at/date_file/publish_start ถูกแปลงแล้ว
+- Actual Date Conversion ต้องอยู่หลังการยืนยัน Timezone และได้รับอนุมัติ Conversion Rule แล้วเท่านั้น
+
+Final Status: PENDING VERIFICATION (สำหรับ Timezone) / BLOCKED (สำหรับ Actual Conversion)
+
+--------------------------------------------------------------------------------
+3.4 Remaining Risk
+--------------------------------------------------------------------------------
+
+หาก Timezone ของ Legacy เป็น Asia-Bangkok (UTC+7) แต่ Migration แปลงเป็น UTC จะทำให้วันที่คลาดเคลื่อน 7 ชั่วโมง ซึ่งส่งผลต่อ date_file, created_at, updated_at, publish_start
+
+================================================================================
+4. ON DELETE PROPOSED POLICY
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1 Original Issue
+--------------------------------------------------------------------------------
+
+Task 10.9.4 Section 9 กำหนดสถานะ CORRECTED ให้กับ ON DELETE Behavior เช่น RESTRICT / SET NULL แต่ยังไม่มีหลักฐานว่า Business Rule เหล่านี้ได้รับอนุมัติแล้ว
+
+--------------------------------------------------------------------------------
+4.2 Evidence
+--------------------------------------------------------------------------------
+
+FK Inventory จาก Task 10.9.4 Section 7:
+- users.department_id → departments.id
+- documents.category_id → categories.id
+- documents.department_id → departments.id
+- documents.created_by → users.id
+- documents.updated_by → users.id
+- document_approvals.document_id → documents.id
+- document_approvals.rejected_by → users.id
+- document_approvals.approved_by → users.id
+- audit_logs.user_id → users.id (Future เท่านั้น)
+
+--------------------------------------------------------------------------------
+4.3 Correction
+--------------------------------------------------------------------------------
+
+แยก Proposed Design ออกจาก Business Approval:
+
+| # | Foreign Key | Proposed ON DELETE | Rationale | Data Integrity Impact | Business Approval Status |
+|---|------------|-------------------|-----------|----------------------|------------------------|
+| 1 | users.department_id → departments.id | SET NULL | ส่วนงานถูกลบไม่ควรทำให้ผู้ใช้หาย | ผู้ใช้จะไม่มีส่วนงานต้นสังกัด | PENDING BUSINESS APPROVAL |
+| 2 | documents.category_id → categories.id | RESTRICT | ป้องกันการลบหมวดหมู่ที่มีเอกสารอ้างอิง | เอกสารไม่สามารถอยู่โดยไม่มีหมวดหมู่ | PENDING BUSINESS APPROVAL |
+| 3 | documents.department_id → departments.id | RESTRICT | ป้องกันการลบส่วนงานที่มีเอกสารอ้างอิง | เอกสารที่ไม่มีส่วนงานจะยังคงอยู่ได้ (department_id เป็น NULL ได้) | PENDING BUSINESS APPROVAL |
+| 4 | documents.created_by → users.id | SET NULL | ผู้ใช้ถูกลบไม่ควรทำให้เอกสารหาย | เอกสารจะไม่ทราบว่าใครสร้าง | PENDING BUSINESS APPROVAL |
+| 5 | documents.updated_by → users.id | SET NULL | ผู้ใช้ถูกลบไม่ควรทำให้เอกสารหาย | เอกสารจะไม่ทราบว่าใครแก้ไขล่าสุด | PENDING BUSINESS APPROVAL |
+| 6 | document_approvals.document_id → documents.id | CASCADE | ลบเอกสารแล้วลบการอนุมัติที่เกี่ยวข้อง | ประวัติการอนุมัติจะถูกลบไปพร้อมเอกสาร | PENDING BUSINESS DECISION (Cardinalty ยังไม่ยืนยัน) |
+| 7 | document_approvals.rejected_by → users.id | SET NULL | ผู้ใช้ถูกลบไม่ควรทำให้ประวัติการอนุมัติหาย | ประวัติการปฏิเสธจะไม่ทราบว่าใครปฏิเสธ | PENDING BUSINESS APPROVAL |
+| 8 | document_approvals.approved_by → users.id | SET NULL | ผู้ใช้ถูกลบไม่ควรทำให้ประวัติการอนุมัติหาย | ประวัติการอนุมัติจะไม่ทราบว่าใครอนุมัติ | PENDING BUSINESS APPROVAL |
+| 9 | audit_logs.user_id → users.id | SET NULL | ผู้ใช้ถูกลบไม่ควรทำให้ประวัติการใช้งานหาย | ประวัติจะไม่ทราบว่าเป็นการกระทำของใคร | PENDING BUSINESS APPROVAL (Future Schema) |
+
+ข้อกำหนด:
+1. สามารถคง RESTRICT / SET NULL / CASCADE เป็น Proposed Design ได้
+2. ห้ามใช้ CORRECTED หรือ VERIFIED เพื่อสื่อว่าพฤติกรรมการลบได้รับอนุมัติแล้ว
+3. document_approvals.document_id ต้องคง PENDING BUSINESS DECISION (Cardinality ยังไม่ยืนยัน)
+4. ต้องอธิบายผลกระทบของ CASCADE ต่อประวัติการอนุมัติ
+5. ห้ามกำหนดให้ลบ Approval History โดยไม่มี Business Decision
+6. ห้ามสร้าง FK หรือ ON DELETE Rule เพิ่มนอกเหนือจากรายการที่มีหลักฐาน
+
+Final Status: PENDING BUSINESS APPROVAL
+
+--------------------------------------------------------------------------------
+4.4 Remaining Risk
+--------------------------------------------------------------------------------
+
+ON DELETE CASCADE สำหรับ document_approvals.document_id อาจทำให้ประวัติการอนุมัติหายไปเมื่อลบเอกสาร ซึ่งอาจไม่ตรงกับความต้องการทางธุรกิจ
+
+================================================================================
+5. UNIQUE CONSTRAINT EVIDENCE VS APPROVAL
+================================================================================
+
+--------------------------------------------------------------------------------
+5.1 Original Issue
+--------------------------------------------------------------------------------
+
+Task 10.9.4 Section 5.2 และ Section 13 ใช้ VERIFIED กับ UNIQUE Constraints หลายรายการ ทั้งที่ยังไม่มี PostgreSQL Schema จริงและยังไม่ได้รับอนุมัติ
+
+--------------------------------------------------------------------------------
+5.2 Evidence
+--------------------------------------------------------------------------------
+
+Snapshot JSONL Token Verification (จาก Task 10.9.3):
+- Total Records: 16,247
+- Token NULL Count: 0
+- Token Empty Count: 0
+- Unique Token Count: 16,247
+- Duplicate Token Count: 0
+- Min/Max Token Length: 50/50
+- สถานะ Data Uniqueness: VERIFIED (สำหรับ Snapshot 16,247 รายการเท่านั้น)
+
+--------------------------------------------------------------------------------
+5.3 Correction
+--------------------------------------------------------------------------------
+
+แยก Data Evidence ออกจาก Schema Design Decision:
+
+| Constraint | Table | Data Evidence | Proposed Schema Rule | Approval Status |
+|------------|-------|--------------|---------------------|-----------------|
+| uk_departments_legacy_id | departments | Legacy 54 departments, legacy_id ไม่ซ้ำ (จาก department_lookup.txt) | UNIQUE legacy_id | PENDING SCHEMA APPROVAL |
+| uk_categories_legacy_id | categories | Legacy 57 categories, legacy_id ไม่ซ้ำ | UNIQUE legacy_id | PENDING SCHEMA APPROVAL |
+| uk_documents_legacy_id | documents | Legacy 16,247 documents, legacy_id ไซไม่ซ้ำ (ช่วง 19–19,902) | UNIQUE legacy_id | PENDING SCHEMA APPROVAL |
+| uk_documents_token | documents | Token 16,247 ค่า ไม่ซ้ำ ไม่มี NULL (จาก Snapshot) | UNIQUE token | Data: VERIFIED / Schema: PENDING APPROVAL |
+| uk_users_username | users | Application Design (ไม่มีใน Legacy) | UNIQUE username | PENDING SCHEMA APPROVAL |
+| uk_users_email | users | Application Design (ไม่มีใน Legacy) | UNIQUE email | PENDING SCHEMA APPROVAL |
+| uk_document_approvals_document_id | document_approvals | ยังไม่มีข้อมูล (อนาคต) | UNIQUE document_id (ถ้าเลือก One-to-one) | PENDING BUSINESS DECISION (Cardinalty) |
+
+ข้อกำหนด:
+- Token: ระบุว่า Data Uniqueness VERIFIED สำหรับ Snapshot 16,247 รายการเท่านั้น
+- ห้ามใช้ Data Evidence เพื่ออ้างว่า Schema Constraint ได้รับอนุมัติ
+- departments/categories/documents legacy_id ให้แยก Proposed UNIQUE Constraint ออกจากหลักฐานข้อมูล
+- users.username/email เป็น Application Design Proposal
+- document_approvals.document_id ยังคง Conditional ตาม Cardinality
+- ห้ามระบุ Schema Constraint ว่า APPROVED
+
+Final Status: DATA EVIDENCE และ SCHEMA APPROVAL ต้องแยกจากกัน
+
+--------------------------------------------------------------------------------
+5.4 Remaining Risk
+--------------------------------------------------------------------------------
+
+หากผู้ใช้ไม่อนุมัติ UNIQUE Constraint บน documents.token แต่ Migration ได้สร้าง UNIQUE แล้ว จะทำให้ Import ล้มเหลวหาก Legacy Token ซ้ำกันในอนาคต (แม้ Snapshot ปัจจุบันจะไม่ซ้ำ)
+
+================================================================================
+6. CORRECTED INDEX CLASSIFICATION
+================================================================================
+
+--------------------------------------------------------------------------------
+6.1 Original Issue
+--------------------------------------------------------------------------------
+
+Task 10.9.4 มี Index หลายตัวที่ระบุ Query Use Case แต่ไม่มี Workload Evidence ยืนยันความจำเป็น
+
+--------------------------------------------------------------------------------
+6.2 Index Classification
+--------------------------------------------------------------------------------
+
+ทุก Index จัดประเภทเป็น:
+
+| ประเภท | ความหมาย | ตัวอย่าง |
+|--------|-----------|----------|
+| REQUIRED BY CONSTRAINT | Index ที่เกิดจาก PRIMARY KEY หรือ UNIQUE Constraint; PostgreSQL สร้างให้อัตโนมัติ | pk_departments, uk_departments_legacy_id |
+| PROPOSED QUERY INDEX | มี Query Use Case ที่เสนอ แต่ยังไม่มี Workload Evidence; ยังไม่ใช่ข้อบังคับ | idx_documents_is_published, idx_documents_created_at |
+| CONDITIONAL INDEX | ต้องขึ้นอยู่กับ Cardinalty หรือ Query Requirement | idx_document_approvals_document_id (ถ้าเลือก One-to-many) |
+| FUTURE INDEX | ใช้กับ Future Schema เช่น audit_logs | idx_audit_logs_user_id |
+
+--------------------------------------------------------------------------------
+6.3 Index Inventory by Classification
+--------------------------------------------------------------------------------
+
+**REQUIRED BY CONSTRAINT (สร้างอัตโนมัติโดย PostgreSQL):**
+
+| Index | Table | Column | Source |
+|-------|-------|--------|--------|
+| pk_departments | departments | id | PRIMARY KEY |
+| pk_categories | categories | id | PRIMARY KEY |
+| pk_users | users | id | PRIMARY KEY |
+| pk_documents | documents | id | PRIMARY KEY |
+| pk_document_approvals | document_approvals | id | PRIMARY KEY |
+| pk_audit_logs | audit_logs | id | PRIMARY KEY (Future) |
+| uk_departments_legacy_id | departments | legacy_id | UNIQUE Constraint |
+| uk_categories_legacy_id | categories | legacy_id | UNIQUE Constraint |
+| uk_documents_legacy_id | documents | legacy_id | UNIQUE Constraint |
+| uk_documents_token | documents | token | UNIQUE Constraint |
+| uk_users_username | users | username | UNIQUE Constraint |
+| uk_users_email | users | email | UNIQUE Constraint |
+
+**PROPOSED QUERY INDEX (มี Query Use Case แต่ยังไม่มี Workload Evidence):**
+
+| Index | Table | Column | Query Use Case | Status |
+|-------|-------|--------|----------------|--------|
+| idx_users_department_id | users | department_id | FK → departments.id, กรองผู้ใช้ตามส่วนงาน | PROPOSED |
+| idx_documents_category_id | documents | category_id | FK → categories.id, กรองเอกสารตามหมวดหมู่ | PROPOSED |
+| idx_documents_department_id | documents | department_id | FK → departments.id, กรองเอกสารตามส่วนงาน | PROPOSED |
+| idx_documents_created_by | documents | created_by | FK → users.id, ค้นหาเอกสารที่ผู้ใช้สร้าง | PROPOSED |
+| idx_documents_updated_by | documents | updated_by | FK → users.id, ค้นหาเอกสารที่ผู้ใช้แก้ไข | PROPOSED |
+| idx_document_approvals_rejected_by | document_approvals | rejected_by | FK → users.id, ค้นหาการอนุมัติที่ผู้ใช้ปฏิเสธ | PROPOSED |
+| idx_document_approvals_approved_by | document_approvals | approved_by | FK → users.id, ค้นหาการอนุมัติที่ผู้ใช้อนุมัติ | PROPOSED |
+| idx_documents_is_published | documents | is_published | กรองเอกสารที่เผยแพร่แล้ว | PROPOSED |
+| idx_documents_created_at | documents | created_at | เรียงลำดับและกรองตามวันที่สร้าง | PROPOSED |
+| idx_documents_date_file | documents | date_file | กรองตามวันที่เอกสาร | PROPOSED |
+| idx_documents_doc_type | documents | doc_type | กรอง file/link | PROPOSED |
+| idx_document_approvals_status | document_approvals | approval_status | กรองสถานะการอนุมัติ | PROPOSED |
+
+**CONDITIONAL INDEX (ขึ้นอยู่กับ Cardinalty):**
+
+| Index | Table | Column | Condition | Status |
+|-------|-------|--------|-----------|--------|
+| idx_document_approvals_document_id | document_approvals | document_id | เฉพาะถ้าเลือก One-to-many (One-to-one ใช้ uk_auto) | CONDITIONAL |
+| idx_documents_download_count | documents | download_count | มีความจำเป็นต้องกรองเอกสารที่มียอดดาวน์โหลด | CONDITIONAL |
+| idx_documents_is_pinned | documents | is_pinned | มีความจำเป็นต้องกรองเอกสารที่ปักหมุด | CONDITIONAL |
+| idx_documents_language | documents | language | มีความจำเป็นต้องกรองตามภาษา | CONDITIONAL |
+| idx_users_role | users | role | มีความจำเป็นต้องกรองตามบทบาท | CONDITIONAL |
+| idx_users_status | users | status | มีความจำเป็นต้องกรองตามสถานะผู้ใช้ | CONDITIONAL |
+
+**FUTURE INDEX (ใช้กับ Future Schema):**
+
+| Index | Table | Column | Status |
+|-------|-------|--------|--------|
+| idx_audit_logs_user_id | audit_logs | user_id | FUTURE |
+| idx_audit_logs_created_at | audit_logs | created_at | FUTURE |
+| idx_audit_logs_action | audit_logs | action | FUTURE |
+
+--------------------------------------------------------------------------------
+6.4 Index Rules
+--------------------------------------------------------------------------------
+
+- PostgreSQL ไม่ได้สร้าง Index ให้อัตโนมัติสำหรับ Foreign Key ฝั่ง Referencing
+- แต่ไม่ได้หมายความว่าทุก Foreign Key จำเป็นต้องมี Explicit Index
+- ต้องแยก Constraint Requirement ออกจาก Performance Recommendation
+- ห้ามอ้างว่าทุก Index จำเป็นต้องสร้าง
+- ห้ามสร้าง Index ซ้ำกับ PK หรือ UNIQUE Index
+- ห้ามเปลี่ยน Index เป็น APPROVED
+- หากหลักฐานไม่พอให้ระบุ PROPOSED หรือ PENDING VERIFICATION
+
+Final Status: CORRECTED (Index Classification แบ่งชัดเจนแล้ว)
+
+--------------------------------------------------------------------------------
+6.5 Remaining Risk
+--------------------------------------------------------------------------------
+
+Index บน BOOLEAN เช่น is_published และ is_pinned อาจมีประโยชน์จำกัดเนื่องจากค่ามีแค่ TRUE/FALSE/NULL และ Legacy Records จำนวนมากมีค่า NULL
+
+================================================================================
+7. CORE ER DIAGRAM SCOPE CORRECTION
+================================================================================
+
+--------------------------------------------------------------------------------
+7.1 Original Issue
+--------------------------------------------------------------------------------
+
+Task 10.9.4 Core ER Diagram แสดง Columns ไม่ครบตาม Legacy Field Mapping และ Table Definition
+
+--------------------------------------------------------------------------------
+7.2 Correction
+--------------------------------------------------------------------------------
+
+เลือกทางเลือก A: ระบุชัดเจนว่าเป็น Simplified ER Diagram
+
+Core ER Diagram (Simplified):
+
+```mermaid
+erDiagram
+    departments ||--o{ documents : contains
+    categories ||--o{ documents : classifies
+    departments ||--o{ users : belongs_to
+    users ||--o{ documents : creates
+    users ||--o{ documents : updates
+
+    departments {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) name
+    }
+
+    categories {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) name
+    }
+
+    users {
+        VARCHAR(50) id PK
+        VARCHAR(100) username UK
+        VARCHAR(255) email UK
+        INTEGER department_id FK
+    }
+
+    documents {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        VARCHAR(255) doc_no
+        VARCHAR(500) title
+        VARCHAR(255) token UK
+        INTEGER legacy_created_by
+        INTEGER legacy_updated_by
+        VARCHAR(50) created_by FK
+        VARCHAR(50) updated_by FK
+        INTEGER category_id FK
+        INTEGER department_id FK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+```
+
+หมายเหตุ:
+- นี่คือ Simplified ER Diagram แสดงเฉพาะ PK, FK และ Columns สำคัญเท่านั้น
+- ไม่ใช่รายการ Columns ทั้งหมดของแต่ละตาราง
+- Complete Table Definition ดูได้จาก Report/10.9.4 Section 7 (Table Definitions)
+- legacy_created_by และ legacy_updated_by เป็น Legacy INTEGER ไม่มี FK ไปยัง users
+- created_by และ updated_by เป็น Application User FK (VARCHAR(50) → users.id)
+- document_approvals ยังคงเป็น Optional Schema (ไม่อยู่ใน Core ER Diagram)
+- audit_logs ยังคงเป็น Future Schema (ไม่อยู่ใน Core ER Diagram)
+- document_attachments ไม่อยู่ใน Core ER Diagram (ถูกนำออกจาก Minimal Schema)
+
+ความสอดคล้องกับ Table Definitions:
+- departments: id, legacy_id, name ✅ ตรงกับ Table Definition
+- categories: id, legacy_id, name ✅ ตรงกับ Table Definition
+- users: id, username, email, department_id ✅ ตรงกับ Table Definition (แสดงเฉพาะคอลัมน์สำคัญ)
+- documents: id, legacy_id, doc_no, title, token, legacy_created_by, legacy_updated_by, created_by, updated_by, category_id, department_id, created_at, updated_at ✅ ตรงกับ Table Definition (แสดงเฉพาะคอลัมน์สำคัญ)
+
+Columns ที่ไม่อยู่ใน Simplified ER Diagram แต่อยู่ใน Table Definition:
+- departments: name_en, text, text_en, site_id, publish, created_at, updated_at, created_by, updated_by, alias, seo (categories only)
+- users: password_hash, name, position, phone, role, permissions, status, last_login, created_at, updated_at
+- documents: title_en, old_filename, description, description_en, ext, file_size, relative_path, view_count, download_count, site_id, is_published, language, deleted_at, publish_start, source, doc_type, number_new, number_file, date_file, is_pinned, legacy_pin, note
+
+Final Status: CORRECTED (ระบุขอบเขต Diagram ชัดเจนและไม่มีความขัดแย้งกับ Table Definitions)
+
+--------------------------------------------------------------------------------
+7.3 Remaining Risk
+--------------------------------------------------------------------------------
+
+Implementer อาจเข้าใจว่า Simplified ER Diagram แสดง Columns ทั้งหมดแล้ว จึงต้องอ้าง Table Definition เต็มรูปแบบก่อนสร้าง Schema
+
+================================================================================
+8. INDEX INVENTORY CONSISTENCY
+================================================================================
+
+--------------------------------------------------------------------------------
+8.1 Original Issue
+--------------------------------------------------------------------------------
+
+Task 10.9.4 Section 10.7 อ้างว่า Index ใน Table Definitions, Index Plan และ ER Diagram ใช้ชุดเดียวกัน แต่ ER Diagram ไม่ได้มีหน้าที่แสดง Index ทั้งหมด
+
+--------------------------------------------------------------------------------
+8.2 Correction
+--------------------------------------------------------------------------------
+
+เอาอ้างอิง ER Diagram ออกจาก Index Inventory Evidence
+
+Index Inventory เป็น Proposed Design Inventory เท่านั้น:
+
+| ประเภท Index | รายการ | สถานะ | หลักฐาน |
+|-------------|--------|-------|----------|
+| REQUIRED BY CONSTRAINT | pk_*, uk_* | Auto-generated by PostgreSQL | Table Definitions |
+| PROPOSED QUERY INDEX | idx_* (ทุกตัวยกเว้น Conditional/Future) | Proposed, ไม่มี Workload Evidence | Table Definitions + Query Use Case |
+| CONDITIONAL INDEX | idx_document_approvals_document_id, idx_documents_download_count, idx_documents_is_pinned, idx_documents_language, idx_users_role, idx_users_status | Conditional, รอ Business Decision / Workload Evidence | Table Definitions + Conditional Rule |
+| FUTURE INDEX | idx_audit_logs_* | Future Schema | Table Definitions (Future) |
+
+ข้อกำหนด:
+- Table Definitions และ Index Inventory ต้องมีรายการ Constraint/Index สอดคล้องกันโดยตรง
+- UNIQUE Constraint ต้องตรงกับ Unique Index ที่ PostgreSQL สร้างอัตโนมัติ
+- Explicit Index ต้องมีอยู่ใน Index Inventory และมี Query Use Case
+- Conditional Index ต้องระบุเงื่อนไขให้ชัดเจน
+- Future Schema Index ต้องแยกจาก Core Schema
+- ER Diagram ใช้ตรวจสอบ PK, FK และ Relationships เท่านั้น ไม่ใช้เป็นหลักฐานยืนยัน Index Inventory
+- หากยังไม่มี Query Workload ให้ระบุว่าเป็น Proposed Query Use Case
+- ห้ามอ้างว่า Performance Benefit ได้รับการพิสูจน์แล้ว
+- ห้ามอ้างว่า Index ทุกตัวจำเป็นต้องสร้าง
+
+Final Status: CORRECTED (คำอธิบายและสถานะทั้งหมดไม่เกินหลักฐาน)
+
+--------------------------------------------------------------------------------
+8.3 Remaining Risk
+--------------------------------------------------------------------------------
+
+หากสร้าง Index ทุกตัวที่ระบุเป็น PROPOSED โดยไม่มี Workload Evidence จะทำให้ Database มี Index มากเกินไป เปลืองพื้นที่และส่งผลต่อประสิทธิภาพการเขียนข้อมูล
+
+================================================================================
+9. FINAL CROSS-SECTION CONSISTENCY CHECK
+================================================================================
+
+หลังแก้ไข 6 ประเด็น ตรวจสอบซ้ำ:
+
+| # | ตรวจสอบ | สถานะ | เหตุผล |
+|---|---------|-------|--------|
+| 1 | download_count — Legacy = NULL, Application-created = 0 | CORRECTED | แยก Unknown Historical Data ออกจาก Application Metric |
+| 2 | is_pinned — Legacy = NULL (หากไม่มี Mapping Rule) | CORRECTED | Application ตั้งค่าโดยชัดเจน |
+| 3 | Token — Data Uniqueness VERIFIED เฉพาะ Snapshot; Schema UNIQUE Constraint รอ Approval | CORRECTED | แยก Data Evidence จาก Schema Approval |
+| 4 | Date Conversion — Timezone PENDING; Actual Conversion BLOCKED | CORRECTED | Migration Sequence ขั้นที่ 12 ระบุ BLOCKED |
+| 5 | ON DELETE — ทุก Rule ที่ยังไม่มี Business Approval ระบุ Proposed/Pending | CORRECTED | แยก Proposed Design จาก Business Approval |
+| 6 | document_approvals — Cardinalty PENDING BUSINESS DECISION; UNIQUE และ Index เป็น Conditional | CORRECTED | ไม่เลือก Cardinalty แทนผู้ใช้ |
+| 7 | Index — ไม่มี Explicit Index ซ้ำกับ PK/UNIQUE | CORRECTED | เอา idx_documents_legacy_id และ idx_documents_token (Explicit) ออก |
+| 8 | Index Classification — Required / Proposed / Conditional / Future แยกชัดเจน | CORRECTED | จัดทำ Index Classification แล้ว |
+| 9 | ER Diagram — ระบุ Simplified Diagram ชัดเจน; FK Relationships ตรงกับ FK Inventory | CORRECTED | ระบุ Scope ของ Diagram แล้ว |
+| 10 | Legacy Mapping — ยังคงครบ 29 Fields; UNKNOWN/PENDING ไม่เปลี่ยนเป็น VERIFIED โดยไม่มีหลักฐาน | CORRECTED | ตรวจสอบแล้ว |
+| 11 | Migration Sequence — ไม่มี Actual Date Conversion ก่อน Timezone Verification; ไม่มี Import ก่อนอนุมัติ | CORRECTED | ขั้นที่ 12 ระบุ BLOCKED |
+| 12 | Index Inventory — ไม่อ้าง ER Diagram เป็นหลักฐาน Index | CORRECTED | เอาอ้างอิง ER Diagram ออก |
+
+================================================================================
+10. REMAINING UNKNOWN / PENDING DECISIONS
+================================================================================
+
+| # | ประเด็น | สถานะ | ผู้ตัดสินใจ | หลักฐานที่ต้องการเพิ่มเติม |
+|---|---------|--------|------------|------------------------|
+| 1 | Date Conversion Timezone (UTC หรือ Asia-Bangkok) | PENDING VERIFICATION | ทีมพัฒนา / ผู้ใช้ | เอกสารยืนยัน Timezone ของ Legacy SQL Server |
+| 2 | document_approvals Cardinalty (One-to-one หรือ One-to-many) | PENDING BUSINESS DECISION | ทีมธุรกิจ / ผู้ใช้ | ความต้องการทางธุรกิจเกี่ยวกับประวัติการอนุมัติ |
+| 3 | ON DELETE Behavior ทุกตัว | PENDING BUSINESS APPROval | ผู้ใช้ / ทีมธุรกิจ | Business Rule สำหรับการลบข้อมูลอ้างอิง |
+| 4 | UNIQUE Constraint การอนุมัติ (ทุกตาราง) | PENDING SCHEMA APPROVAL | ผู้ใช้ | การอนุมัติ Schema Design |
+| 5 | File Storage Base Path | UNKNOWN | ผู้ใช้ | การยืนยัน Path จริงของ File Server |
+| 6 | Category Mapping 57 → 4 | PENDING BUSINESS DECISION | ทีมผู้ดูแลระบบเดิม | กฎการแปลง 57 หมวดหมู่เป็น 4 หมวด |
+| 7 | source field ความหมาย | UNKNOWN | ทีมผู้ดูแลระบบเดิม | คำอธิบายความหมายของ source field ใน Legacy |
+| 8 | publish_start mapping | UNKNOWN | ทีมผู้ดูแลระบบเดิม | ยืนยันว่าแมปกับ period_start หรือไม่ |
+| 9 | File Upload Contract (multipart vs Base64) | UNKNOWN | ทีมพัฒนา | ยืนยันรูปแบบการอัปโหลดไฟล์ |
+| 10 | Authentication กลไก (JWT หรือ SSO) | UNKNOWN | ผู้ใช้ | เอกสารการออกแบบระบบ Auth |
+| 11 | GET /documents/{id} และ PUT /documents/{id} ใน API หรือไม่ | UNKNOWN | ผู้ใช้ / ทีมพัฒนา | ยืนยัน Endpoint ที่ต้องการจริง |
+| 12 | document_attachments จะสร้างเป็นตารางแยกหรือไม่ | UNKNOWN | ทีมออกแบบระบบ | ความจำเป็นในการแยกตารางไฟล์แนบ |
+
+================================================================================
+11. RECOMMENDATION AND NEXT STEPS
+================================================================================
+
+11.1 Recommendation:
+
+1. ใช้ Minimal Practical Schema ตามรายงานนี้ (ตาราง departments, categories, users, documents เป็นหลัก; document_approvals เป็น Optional; audit_logs เป็น Future)
+2. เก็บ Legacy 29 ฟิลด์ครบถ้วนในตาราง documents ห้ามทิ้งข้อมูล
+3. แยก Legacy created_by/updated_by (INTEGER) ออกจาก Application created_by/updated_by (VARCHAR(50) FK)
+4. แก้ไข documents.category_id/department_id ให้แปลง Legacy ID → Surrogate ID ระหว่าง Import (ใช้ mapping table ชั่วคราว)
+5. เอา document_attachments ออกจาก Minimal Schema (รวมฟิลด์ไฟล์ใน documents)
+6. documents.is_pinned เปลี่ยนเป็น BOOLEAN NULL DEFAULT NULL; Legacy Records = NULL Application Records ตั้งค่าโดยชัดเจนในระดับ Application
+7. documents.download_count เปลี่ยนเป็น INTEGER NULL DEFAULT NULL; Legacy Records = NULL (Historical UNKNOWN) Application Records = 0
+8. documents.token UNIQUE Constraint: Data Uniqueness VERIFIED จาก Snapshot แต่ Schema Constraint ยังรอผู้ใช้อนุมัติ
+9. document_approvals.document_id Cardinalty: PENDING BUSINESS DECISION
+10. audit_logs เป็น Future Enhancement (ไม่มี relationship กับ documents)
+11. Date Conversion: Timezone PENDING, Actual Conversion BLOCKED รอ Timezone Verification และ Conversion Rule Approval
+12. ON DELETE Behavior: ทั้งหมดเป็น Proposed Design รอ Business Approval
+13. Index: ทั้งหมดเป็น Proposed Design Inventory รอ Workload Evidence และผู้ใช้อนุมัติ
+14. File Storage Design รอผู้ใช้ตัดสินใจ (CONFLICT) ก่อนดำเนินการต่อ
+15. Category Mapping 57 → 4 รอการอนุมัติจากทีมผู้ดูแลระบบเดิม
+
+11.2 Next Steps:
+
+| ลำดับ | ขั้นตอน | เงื่อนไข |
+|-------|---------|----------|
+| 1 | User Review / Approval Schema Audit | ผู้ใช้ตรวจสอบและอนุมัติร่างสคีปที่ตรวจสอบความสอดคล้องแล้ว |
+| 2 | Date Conversion Timezone Verification | ยืนยัน Timezone ของ Legacy ก่อน Implement Conversion |
+| 3 | document_approvals Cardinalty Decision | ทีมธุรกิจตัดสินใจ One-to-one หรือ One-to-many |
+| 4 | ON DELETE Behavior Approval | ผู้ใช้อนุมัติ ON DELETE Rule ทุกตัว |
+| 5 | UNIQUE Constraint Approval | ผู้ใช้อนุมัติ UNIQUE Constraint ทุกตัว |
+| 6 | Index Approval | ผู้ใช้อนุมัติ Index ที่ต้องการสร้างจริง |
+| 7 | download_count Application Logic | ออกแบบ Application Code จัดการ download_count NULL สำหรับ Legacy Records |
+| 8 | PostgreSQL Schema Design (ยืนยัน) | หลัง Gate 1 (Data Mapping) และ Gate 2 (Default Rules) อนุมัติ |
+| 9 | Schema Review | ตรวจสอบ PK, FK, Indexes, Constraints, Data Types |
+| 10 | Migration Plan Review | ตรวจสอบแผนย้ายข้อมูลจาก Legacy รวมทั้ง Legacy ID → Surrogate ID mapping |
+| 11 | User Authorization | ผู้ใช้อนุมัติ Schema และ Migration Plan (Gate 3) |
+| 12 | Create PostgreSQL Schema | หลังได้รับคำสั่งโดยตรงจากผู้ใช้ |
+| 13 | Schema Verification | ยืนยันว่าสคีปที่สร้างตรงกับที่ออกแบบ |
+| 14 | Import Data | หลังได้รับอนุญาตจากผู้ใช้โดยตรง |
+
+================================================================================
+12. STRICT SAFETY CONFIRMATION
+================================================================================
+
+READ-ONLY DESIGN CONSISTENCY CORRECTION — ตามที่ Task 10.9.5 Section 5 กำหนด
+
+ข้อห้ามทั้งหมด (ยืนยันว่าไม่ได้กระทำ):
+
+[x] ห้ามสร้างฐานข้อมูล — ไม่ได้สร้าง
+[x] ห้ามสร้าง PostgreSQL Schema จริง — ไม่ได้สร้าง
+[x] ห้าม Execute SQL — ไม่ได้ Execute
+[x] ห้าม Import ข้อมูล — ไม่ได้ Import
+[x] ห้ามแก้ไข Source Code (server.js, src/app.js, src/config/database.js, src/routes/, src/controllers/) — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข Frontend — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข Legacy Data — ไม่ได้แก้ไข
+[x] ห้ามเชื่อมต่อ Legacy SQL Server — ไม่ได้เชื่อมต่อ
+[x] ห้ามเข้าถึง Legacy File Server — ไม่ได้เข้าถึง
+[x] ห้ามเปิดหรืออ่านไฟล์ .env — ไม่ได้เปิด
+[x] ห้าม Start / Restart Service — ไม่ได้เริ่มหรือรีสตาร์ท
+[x] ห้ามติดตั้ง Package — ไม่ได้ติดตั้ง
+[x] ห้ามสร้าง Helper Script (.py, .js, .ps1 หรือสคริปต์ช่วยประมวลผลใด ๆ) — ไม่ได้สร้าง
+[x] ห้ามสร้างไฟล์ชั่วคราว — ไม่ได้สร้าง
+[x] ห้ามแก้ไขรายงานเก่า (Report/05, 07, 09.1, 10.4, 10.6, 10.7, 10.8, 10.9, 10.9.1, 10.9.2, 10.9.3, 10.9.4) — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข report.txt — ไม่ได้แก้ไข
+[x] ห้าม Append report.txt — ไม่ได้ Append
+[x] สร้างรายงานใหม่เพียงไฟล์เดียว: Report/10.9.5-postgresql-schema-approval-readiness-final-correction.txt — สร้างแล้ว
+[x] ตรวจสอบเลขลำดับก่อนสร้าง: ไม่มีไฟล์ 10.9.5* อยู่ก่อนหน้า (ยืนยันแล้ว) — ตรวจสอบแล้ว
+[x] ห้าม Overwrite รายงานเดิม — ไม่ได้ Overwrite
+[x] รายงานนี้เป็นเอกสารตรวจสอบออกแบบอ่านอย่างเดียว (Read-Only Design Consistency Correction) — ยืนยัน
+[x] ห้ามอ้างว่าผู้ใช้อนุมัติ Schema แล้ว — รายงานนี้เป็นเพียงร่างเสนอที่ตรวจสอบแล้ว (Proposed Design Audit)
+
+การอ่านไฟล์ Snapshot JSONL:
+[x] อ่านเฉพาะเพื่อยืนยัน Token Statistics (ใน Task 10.9.3 แล้ว ไม่ต้องอ่านซ้ำใน Task 10.9.5) — ยืนยันแล้ว
+[x] ห้ามแสดงค่า Token จริงแม้แต่ตัวอย่างเดียว — ไม่ได้แสดง
+[x] ห้ามแสดง URL ที่มี Token — ไม่ได้แสดง
+[x] ห้ามสร้าง Helper Script หรือไฟล์ชั่วคราวสำหรับการตรวจสอบ — ไม่ได้สร้าง
+
+สถานะสุดท้ายของรายงานนี้:
+- งานนี้เป็น Read-only Final Design Audit: ✅
+- ไม่ได้สร้าง Database หรือ Schema: ✅
+- ไม่ได้ Execute SQL: ✅
+- ไม่ได้ Import ข้อมูล: ✅
+- ไม่ได้แก้ไข Source Code หรือ Frontend: ✅
+- ไม่ได้เชื่อมต่อ Legacy SQL Server หรือ File Server: ✅
+- ไม่ได้เปิด .env: ✅
+- ยังไม่ได้รับอนุมัติ Schema จากผู้ใช้: ✅
+- ประเด็นที่ยัง UNKNOWN/PENDING แสดงอย่างชัดเจน: ✅
+
+สถานะที่อนุญาต: CORRECTED / VERIFIED / PENDING VERIFICATION / PENDING BUSINESS DECISION / UNKNOWN / FAIL / NOT IN SCOPE
+
+ห้ามใช้ APPROVED หรือ PASS หากยังไม่ได้รับการอนุมัติจากผู้ใช้
+
+ผลลัพธ์ยังเป็น Proposed Schema Design เท่านั้น ไม่ใช่การอนุมัติ Schema
+
+================================================================================
+สิ้นสุดรายงาน Task 10.9.5 — PostgreSQL Schema Approval Readiness Final Correction
+================================================================================

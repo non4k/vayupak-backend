@@ -3,7 +3,10 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node test/integration/db-connection.test.js && node test/integration/api-endpoints.test.js && node test/integration/parameterized-query.test.js",
+    "test:db": "node test/integration/db-connection.test.js",
+    "test:api": "node test/integration/api-endpoints.test.js",
+    "test:pq": "node test/integration/parameterized-query.test.js",
     "start": "node server.js",
     "dev": "node --watch server.js"
   },

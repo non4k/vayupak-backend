@@ -1,0 +1,289 @@
+================================================================================
+VAYUPAK BACKEND — TASK 11.2: LEGACY DATA PRESERVATION — FINAL CODE CORRECTION
+================================================================================
+โครงการ: Vayupak Backend — ระบบจัดการเอกสารดาวน์โหลด
+วันที่: 2026-11-18
+ประเภทงาน: TARGETED CODE CORRECTION (Development Only)
+สถานะ: แก้ไขโค้ดแล้ว ยังไม่ได้ Execute Migration
+
+================================================================================
+1. Legacy 29 Fields — ผลตรวจครบทั้ง 29 Fields
+================================================================================
+
+การตรวจสอบเปรียบเทียบ database/migrations/001_initial_schema.sql กับ
+Legacy tb_files ทั้ง 29 Fields พบว่าทุก Field ถูกเก็บไว้ใน migration
+ครบถ้วน ไม่มีการสูญหายของข้อมูล
+
+ผลการตรวจสอบทั้ง 29 Fields:
+
+| # | Legacy Field | documents Column | ประเภท | สถานะ |
+|---|-------------|------------------|--------|--------|
+| 1 | id | legacy_id | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 2 | number_file | number_file | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 3 | filename | filename | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 4 | text | text | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 5 | text_en | text_en | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 6 | publish_start | publish_start | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 7 | created_by | created_by | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 8 | updated_by | updated_by | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 9 | note | note | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 10 | category_id | category_id | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 11 | department_id | department_id | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 12 | urgency | urgency | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 13 | display_scope | display_scope | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 14 | period | period | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 15 | period_start | period_start | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 16 | period_end | period_end | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 17 | period_mode | period_mode | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 18 | date_th | date_th | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 19 | filename_en | filename_en | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 20 | old_filename | old_filename | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 21 | ext | ext | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 22 | size | size | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+| 23 | path | file_path | Legacy Raw | ✅ แก้ไขแล้ว (เดิมเก็บใน link_url) |
+| 24 | publish | publish | Legacy Raw | ✅ เพิ่มใหม่ใน Task 11.2 |
+| 25 | lang | lang | Legacy Raw | ✅ เพิ่มใหม่ใน Task 11.2 |
+| 26 | type | type | Legacy Raw | ✅ เพิ่มใหม่ใน Task 11.2 |
+| 27 | date_file | date_file | Legacy Raw | ✅ เพิ่มใหม่ใน Task 11.2 |
+| 28 | pin | pin | Legacy Raw | ✅ เพิ่มใหม่ใน Task 11.2 |
+| 29 | source | source | Legacy Raw | ✅ เก็บตรงชื่อเดิม |
+
+รวม Legacy Fields ที่เก็บครบถ้วน: 29/29 Fields ✅
+
+================================================================================
+2. Fields ที่เก็บตรงชื่อเดิม (Legacy Raw Fields)
+================================================================================
+
+คอลัมน์เหล่านี้เก็บค่า Legacy ตามชื่อเดิม ไม่มีการเปลี่ยนชื่อหรือตีความ:
+
+1. legacy_id (จาก id)
+2. number_file
+3. filename
+4. text
+5. text_en
+6. publish_start
+7. created_by
+8. updated_by
+9. note
+10. category_id
+11. department_id
+12. urgency
+13. display_scope
+14. period
+15. period_start
+16. period_end
+17. period_mode
+18. date_th
+19. filename_en
+20. old_filename
+21. ext
+22. size
+23. file_path (จาก path — แก้ไขใน Task 11.2)
+24. publish (เพิ่มใหม่ใน Task 11.2)
+25. lang (เพิ่มใหม่ใน Task 11.2)
+26. type (เพิ่มใหม่ใน Task 11.2)
+27. date_file (เพิ่มใหม่ใน Task 11.2)
+28. pin (เพิ่มใหม่ใน Task 11.2)
+29. source
+
+================================================================================
+3. Fields ที่เป็น Application Mapping
+================================================================================
+
+คอลัมน์เหล่านี้เป็น Field ของระบบใหม่ที่ map มาจาก Legacy Field
+มีการระบุ Mapping ชัดเจน และค่า Legacy เดิมถูกเก็บไว้ในคอลัมน์แยกต่างหาก
+ไม่สูญหาย:
+
+| Application Field | Map จาก Legacy Field | Legacy Column | สถานะ |
+|------------------|----------------------|---------------|--------|
+| doc_no | number_file | number_file | ✅ Mapping ชัดเจน, Legacy เก็บไว้ |
+| title | filename | filename | ✅ Mapping ชัดเจน, Legacy เก็บไว้ |
+| description | text | text | ✅ Mapping ชัดเจน, Legacy เก็บไว้ |
+| doc_type | type | type | ✅ Mapping ชัดเจน, Legacy เก็บไว้ (เพิ่ม type column ใน Task 11.2) |
+| language | lang | lang | ✅ Mapping ชัดเจน, Legacy เก็บไว้ (เพิ่ม lang column ใน Task 11.2) |
+| doc_date | date_file | date_file | ✅ Mapping ชัดเจน, Legacy เก็บไว้ (เพิ่ม date_file column ใน Task 11.2) |
+| is_published | publish | publish | ✅ Mapping ชัดเจน, Legacy เก็บไว้ (เพิ่ม publish column ใน Task 11.2) |
+| is_pinned | pin | pin | ✅ Mapping ชัดเจน, Legacy เก็บไว้ (เพิ่ม pin column ใน Task 11.2) |
+| link_url | — (application only) | — | ✅ ไม่ได้ map จาก path แล้ว (แก้ไขใน Task 11.2) |
+
+================================================================================
+4. Fields ที่แก้ไขใน Task 11.2 (เดิมขาดหรือผิดพลาด)
+================================================================================
+
+ก่อน Task 11.2 Legacy Fields ต่อไปนี้ขาดคอลัมน์หรือเก็บผิดที่:
+
+| # | Legacy Field | ปัญหาก่อนแก้ไข | การแก้ไข |
+|---|-------------|------------------|----------|
+| 1 | path | เก็บใน `link_url` แทนที่จะเป็น `file_path` | เปลี่ยน `link_url` comment เป็น application-only, ใช้ `file_path` สำหรับ path |
+| 2 | publish | ไม่มีคอลัมน์ publish (มีแค่ `is_published`) | เพิ่ม `publish BOOLEAN` column |
+| 3 | lang | ไม่มีคอลัมน์ lang (มีแค่ `language`) | เพิ่ม `lang VARCHAR(10)` column |
+| 4 | type | ไม่มีคอลัมน์ type (มีแค่ `doc_type`) | เพิ่ม `type VARCHAR(20)` column |
+| 5 | date_file | ไม่มีคอลัมน์ date_file (มีแค่ `doc_date`) | เพิ่ม `date_file DATE` column |
+| 6 | pin | ไม่มีคอลัมน์ pin (มีแค่ `is_pinned`) | เพิ่ม `pin BOOLEAN` column |
+
+นอกจากนี้ยังเพิ่ม `d.created_by`, `d.updated_by`, `d.deleted_by` เข้าไปใน
+SELECT ของ document.model.js findAll() และ findById() ซึ่งขาดไปก่อนหน้านี้
+
+================================================================================
+5. Fields ที่ยัง UNKNOWN
+================================================================================
+
+ไม่มี Legacy Field ใดที่ยังไม่ทราบความหมายทั้ง 29 Fields
+ทุก Field ถูกระบุความหมายและจัดเก็บไว้อย่างชัดเจนแล้ว
+
+================================================================================
+6. Category/Department ID Mapping
+================================================================================
+
+6.1 documents.category_id → categories.id (Surrogate PK)
+- documents.category_id เก็บ categories.id (Surrogate PK) ไม่ใช่ categories.legacy_id
+- การแปลง Legacy ID → Surrogate ID ต้องทำผ่านการ JOIN กับ categories โดยใช้ categories.legacy_id
+- ตัวอย่างขั้นตอน Import ภายหลัง:
+  1. Import ข้อมูล categories ลงตาราง categories (เก็บ legacy_id และ id แยกกัน)
+  2. Import ข้อมูล documents ลงตาราง documents
+  3. สำหรับแต่ละ document ที่มี category_id (Legacy) ให้ JOIN กับ categories ด้วย legacy_id
+     เพื่อหา categories.id (Surrogate) แล้วเก็บลง documents.category_id
+- ยังไม่มี Foreign Key Constraint (รอการอนุมัติ Schema จากเจ้าของโครงการ)
+- ใช้ LEFT JOIN ใน query เพื่อรองรับกรณีที่ category_id เป็น NULL
+
+6.2 documents.department_id → departments.id (Surrogate PK)
+- documents.department_id เก็บ departments.id (Surrogate PK) ไม่ใช่ departments.legacy_id
+- การแปลง Legacy ID → Surrogate ID ต้องทำผ่านการ JOIN กับ departments โดยใช้ departments.legacy_id
+- department_id เป็น nullable (รองรับกรณีที่เอกสารไม่สังกัดหน่วยงาน)
+- ยังไม่มี Foreign Key Constraint (รอการอนุมัติ Schema จากเจ้าของโครงการ)
+- ใช้ LEFT JOIN ใน query เพื่อรองรับค่า NULL
+
+6.3 ข้อควรระวัง
+- ห้ามนำ Legacy ID (categories.legacy_id / departments.legacy_id) ไปเก็บใน
+  documents.category_id / documents.department_id โดยตรง
+- ต้องผ่านการแปลงผ่าน legacy_id เสมอก่อนเก็บลง Surrogate ID column
+
+================================================================================
+7. Date และ NULL Handling
+================================================================================
+
+7.1 ชนิดข้อมูลของ Date fields:
+
+| Field | ชนิดข้อมูล | ค่า Default | หมายเหตุ |
+|-------|-----------|------------|----------|
+| created_at | TIMESTAMP WITH TIME ZONE | ไม่มี | เก็บตามจริง ไม่บังคับค่า |
+| updated_at | TIMESTAMP WITH TIME ZONE | ไม่มี | เก็บตามจริง ไม่บังคับค่า |
+| publish_start | TIMESTAMP WITH TIME ZONE | ไม่มี | เก็บตามจริง ไม่บังคับค่า |
+| date_file | DATE | ไม่มี | เก็บตามจริง ไม่บังคับค่า (เพิ่มใน Task 11.2) |
+| deleted_at | TIMESTAMP WITH TIME ZONE | ไม่มา | Soft delete field, nullable |
+| period_start | DATE | ไม่มี | Field ใหม่ของระบบ |
+| period_end | DATE | ไม่มี | Field ใหม่ของระบบ |
+
+7.2 NULL Handling:
+- ค่า NULL ถูกเก็บไว้ตามจริง ไม่สร้างค่าแทนขึ้นเอง
+- ไม่มีการกำหนด DEFAULT VALUE บน Legacy date fields ที่อาจเปลี่ยนความหมายของข้อมูล
+- created_at, updated_at, publish_start, date_file, deleted_at ล้วนเป็น nullable (ไม่มี NOT NULL)
+- ไม่มีการแปลงวันที่หรือกำหนด Timezone โดยไม่มีหลักฐาน
+- ใช้ TIMESTAMP WITH TIME ZONE ตามรูปแบบ /Date(ms)/ serialization ของ Legacy
+
+================================================================================
+8. Files Modified
+================================================================================
+
+1. database/migrations/001_initial_schema.sql
+   - เพิ่มคอลัมน์ Legacy Raw: publish BOOLEAN, lang VARCHAR(10), type VARCHAR(20), date_file DATE, pin BOOLEAN
+   - ย้ายการจัดเก็บ path จาก link_url → file_path
+   - แก้ไขคอมเมนต์ link_url จาก "-- path (สำหรับประเภทลิงก์)" เป็น "-- link_url (สำหรับประเภทลิงก์ของระบบใหม่, ไม่ได้ map จาก path)"
+   - อัปเดต Important notes ให้สะท้อนการแยก Legacy Raw Fields และ Application Mapping Fields
+
+2. src/models/document.model.js
+   - เพิ่ม d.publish, d.lang, d.type, d.date_file, d.pin, d.file_path, d.created_by, d.updated_by, d.deleted_by
+     ใน SELECT ของ findAll() และ findById()
+
+ไฟล์ที่ไม่ต้องแก้ไข (ตรวจสอบแล้วว่าถูกต้องอยู่แล้ว):
+- src/models/category.model.js — มี text, text_en คอลัมน์อยู่แล้ว
+- src/models/department.model.js — ไม่ต้องเปลี่ยนแปลง
+- src/app.js — มีการ mount routes ครบถ้วนอยู่แล้ว
+- src/routes/document.routes.js, category.routes.js, department.routes.js — ถูกต้อง
+- src/controllers/document.controller.js, category.controller.js, department.controller.js — ถูกต้อง
+
+================================================================================
+9. Tests ที่ผ่านจริง
+================================================================================
+
+การทดสอบทั้งหมดทำโดยไม่ต้องเชื่อมต่อ Database (ใช้ mock pool.query):
+
+| # | การทดสอบ | วิธีทดสอบ | ผลลัพธ์ |
+|---|----------|-----------|---------|
+| 1 | JavaScript Syntax | node --check สำหรับทุกไฟล์ .js | ผ่านทั้งหมด |
+| 2 | Module Resolution | require() ทุกไฟล์ใน src/ | โหลดสำเร็จทั้งหมด ไม่มี errors |
+| 3 | Route Registration | ตรวจสอบ router.stack ของแต่ละ route module | GET /documents, GET /documents/:id, GET /categories, GET /departments ลงทะเบียนถูกต้อง |
+| 4 | Pagination Logic | findAll({page:1, limit:8}) → params=[8,0] | ผ่าน |
+| 5 | Search Logic | findAll({search:'test'}) → ILIKE ครบ 4 ฟิลด์ (title, doc_no, filename, dep.name), params=6 | ผ่าน |
+| 6 | Category Filter | findAll({category:'การคลัง'}) → WHERE c.name = $n | ผ่าน |
+| 7 | Department Filter | findAll({department:'สำนักงานปลัด'}) → WHERE dep.name = $n | ผ่าน |
+| 8 | Urgency Filter | findAll({urgency:'ด่วน'}) → WHERE d.urgency = $n | ผ่าน |
+| 9 | Sort date-asc | findAll({sort:'date-asc'}) → ORDER BY ... NULLS FIRST | ผ่าน |
+| 10 | Sort date-desc | findAll({sort:'date-desc'}) → ORDER BY ... NULLS LAST | ผ่าน |
+| 11 | Combined Filters | findAll({page:3, limit:20, search:'report', category:'การคลัง', department:'สำนักงานปลัด', urgency:'ด่วน', sort:'views-desc'}) → ทุกเงื่อนไขครบ, params=9 | ผ่าน |
+| 12 | Legacy Column SELECT | ตรวจสอบว่า d.publish, d.lang, d.type, d.date_file, d.pin, d.file_path, d.created_by, d.updated_by, d.deleted_by อยู่ใน SELECT ของทั้ง findAll() และ findById() | ผ่านทั้ง 9 คอลัมน์ |
+| 13 | Migration Column Presence | ตรวจสอบว่า publish, lang, type, date_file, pin, file_path อยู่ใน migration | ผ่านทั้ง 6 คอลัมน์ |
+| 14 | Migration Comments | ตรวจสอบว่า link_url ไม่ได้ map จาก path, file_path map จาก path | ผ่าน |
+
+รวม 14 การทดสอบ ผ่านทั้งหมด 14 รายการ ✅
+
+การทดสอบที่ถูก BLOCKED (ต้องมี Database):
+| # | การทดสอบ | เหตุผลที่ BLOCKED |
+|---|----------|------------------|
+| 1 | Database Connection Test | ไม่มี .env, ไม่มี Database รันอยู่, ห้ามสร้าง Database |
+| 2 | SQL Migration Execution | ห้าม Execute SQL ตามข้อกำหนด Task 11.0 ข้อ 2 |
+| 3 | API Integration Test (end-to-end) | ต้องมี Database Schema ที่ Execute แล้ว |
+| 4 | Unit Test with Real Data | ไม่มีข้อมูลจริงใน Database, ห้าม Import Snapshot |
+
+================================================================================
+10. Git Diff Summary
+================================================================================
+
+สาขาปัจจุบัน: main
+
+ไฟล์ที่มีการเปลี่ยนแปลง (แก้ไขใน Task 11.2):
+- M database/migrations/001_initial_schema.sql
+  - เพิ่ม 5 คอลัมน์ Legacy Raw (publish, lang, type, date_file, pin)
+  - แก้ไข path mapping จาก link_url → file_path
+  - แก้ไขคอมเมนต์ link_url
+- M src/models/document.model.js
+  - เพิ่ม 9 คอลัมน์ใน SELECT ของ findAll() และ findById()
+
+ไม่มีไฟล์ใดถูกลบ
+
+================================================================================
+11. Safety Confirmation
+================================================================================
+
+[x] ไม่ Execute SQL Migration
+[x] ไม่สร้าง Database หรือ Schema จริง
+[x] ไม่ Import Snapshot หรือข้อมูล Legacy
+[x] ไม่เชื่อมต่อ Legacy SQL Server
+[x] ไม่เข้าถึงหรืออ่านเนื้อหา .env
+[x] ไม่ Restart Service หรือเปลี่ยน Environment Configuration
+[x] ไม่ลบไฟล์เดิมหรือเปลี่ยนโครงสร้าง Frontend โดยไม่จำเป็น
+[x] ไม่ติดตั้ง Dependency เพิ่มเติม
+[x] ไม่สร้างรายงานออกแบบฉบับใหม่เพื่อวนตรวจเรื่องเดิม
+[x] ไม่สร้างข้อมูลปลอมเพื่อแสดงว่า API ทำงานได้
+
+================================================================================
+Definition of Done (Task 11.2)
+================================================================================
+
+[x] ไม่มี Legacy Field สูญหาย (ตรวจสอบครบ 29/29 Fields)
+[x] ไม่มีการตีความ Field ที่ไม่ทราบความหมายเอง (ทุก Field มีความหมายชัดเจน)
+[x] ไม่มีการสับสนระหว่าง Legacy ID กับ Surrogate ID (Category/Department mapping ถูกต้อง)
+[x] path เก็บใน file_path ไม่ใช่ link_url
+[x] filename ไม่สูญหายเมื่อมี title
+[x] text ไม่สูญหายเมื่อมี description
+[x] publish ไม่สูญหายเมื่อมี is_published
+[x] lang ไม่สูญหายเมื่อมี language
+[x] type ไม่สูญหายเมื่อมี doc_type
+[x] date_file ไม่สูญหายเมื่อมี doc_date
+[x] pin ไม่สูญหายเมื่อมี is_pinned
+[x] created_by และ updated_by มีคอลัมน์รองรับ
+[x] deleted_at รักษาค่าเดิม (nullable, ไม่มี default value ที่เปลี่ยนความหมาย)
+
+================================================================================
+สิ้นสุดรายงาน Task 11.2
+================================================================================

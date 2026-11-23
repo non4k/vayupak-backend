@@ -1,0 +1,254 @@
+Report 84B - Docker Build Context & Image Content Verification
+==============================================================
+Project: Vayupak Monorepo (C:\dev\ministry-monorepo)
+Branch: feature/vayupak-monorepo
+Task: Task 84B - Docker Build Context and Image Content Verification
+Date: 2026-11-21
+Status: Compiled from verification results (BuildContext, SourceInventory,
+        ImageInspection, GitIntegrity)
+
+1. Environment Verification
+---------------------------
+- Monorepo root: C:\dev\ministry-monorepo
+- Branch: feature/vayupak-monorepo (expected branch confirmed)
+- Git status unchanged since task start (statusUnchanged: true); only read-only
+  git commands were run (branch --show-current, status --short, diff --stat),
+  so no new modifications were introduced during this task.
+- Docker engine available via docker.exe
+  (C:/Users/USER/AppData/Local/Programs/DockerDesktop/resources/bin/docker.exe)
+- No container startup performed (no docker run / docker compose run).
+- Working tree matches expected Task 84B state.
+
+2. Build Context Verification
+-----------------------------
+- docker-compose.yml sets build context as "." (monorepo root,
+  C:\dev\ministry-monorepo) for both services.
+- Backend service: dockerfile "backend/Dockerfile".
+- Frontend service: dockerfile "frontend/Dockerfile".
+- db service: image postgres:18-alpine (no build step).
+
+Backend Dockerfile (backend/Dockerfile):
+  FROM: node:24-alpine
+  WORKDIR: /app
+  COPY commands:
+    1. COPY backend/package.json backend/package-lock.json ./
+    2. COPY backend/ .
+  EXPOSE: 3000
+  CMD: ["npm", "start"]
+
+Frontend Dockerfile (frontend/Dockerfile):
+  FROM: php:8.2-apache
+  COPY commands:
+    1. COPY frontend/docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
+    2. COPY frontend/ /var/www/html/
+  EXPOSE: 80
+  CMD: none declared (relies on php:8.2-apache default apache2-foreground)
+  WORKDIR: none declared
+
+Observations:
+  - Backend copies package.json/package-lock.json before the full tree, so any
+    change to backend/ invalidates the npm install layer (cache invalidation).
+  - Frontend declares no CMD and no WORKDIR; it relies on the base image's
+    apache2-foreground entrypoint.
+
+3. Effective Docker Ignore Files
+--------------------------------
+Docker resolves .dockerignore against the build context root ("." =
+C:\dev\ministry-monorepo), not against the Dockerfile's directory:
+
+  - For backend/Dockerfile: looks for backend/Dockerfile.dockerignore, then
+    falls back to ./.dockerignore.
+  - For frontend/Dockerfile: looks for frontend/Dockerfile.dockerignore, then
+    falls back to ./.dockerignore.
+
+Check results (glob verified, all four absent):
+  - backend/Dockerfile.dockerignore: absent (dockerfileDotDockerignore.backendExists: false)
+  - frontend/Dockerfile.dockerignore: absent (dockerfileDotDockerignore.frontendExists: false)
+  - ./.dockerignore (root): absent (rootDockerignore.exists: false)
+  - backend/.dockerignore: EXISTS but is NOT consulted — it lives next to the
+    Dockerfile, not at the context root, so Docker never reads it.
+    backend/.dockerignore patterns (10, all effectively dead/unused):
+      node_modules/, .env, .env.*, *.log, storage/, Report/, *.md, test/,
+      __pycache__/, *.pyc
+
+Conclusion: No .dockerignore is active for either build. Nothing is excluded
+from the build context by any ignore rule.
+
+4. Dockerfile COPY / ADD Analysis
+---------------------------------
+Backend:
+  - COPY backend/ . copies the entire backend tree into the image because no
+    .dockerignore prunes the context: node_modules, .env, .env.*, *.log,
+    storage/, test/, Report/, *.md, __pycache__/, *.pyc are all included.
+  - Risk: backend/.env credentials may be baked into the backend image.
+  - Layer caching: package.json/package-lock.json copied first, but the second
+    COPY backend/ . invalidates the npm install layer on any backend change.
+
+Frontend:
+  - COPY frontend/ /var/www/html/ copies the entire frontend tree, including
+    into.mp4 (~30 MB) and BACKEND_HANDOFF.txt, bloating the image.
+  - No ignore rule prunes the frontend build path.
+
+No ADD commands are used in either Dockerfile.
+
+5. Source Directory Inventory
+-----------------------------
+Scope: backend/ and frontend/ in C:\dev\ministry-monorepo.
+
+Backend inventory (36 items):
+  backend/; backend/database/; backend/database/migrations/;
+  backend/src/; backend/src/config/; backend/src/controllers/;
+  backend/src/middleware/; backend/src/models/; backend/src/routes/;
+  backend/src/services/; backend/test/; backend/test/integration/;
+  backend/.dockerignore; backend/.gitignore; backend/Dockerfile;
+  backend/import-snapshot.js; backend/package-lock.json; backend/package.json;
+  backend/server.js; backend/src/app.js;
+  backend/src/config/database.js;
+  backend/src/controllers/category.controller.js;
+  backend/src/controllers/department.controller.js;
+  backend/src/controllers/document.controller.js;
+  backend/src/controllers/health.controller.js;
+  backend/src/database/migrations/001_initial_schema.sql;
+  backend/src/models/category.model.js;
+  backend/src/models/department.model.js;
+  backend/src/models/document.model.js;
+  backend/src/routes/category.routes.js;
+  backend/src/routes/department.routes.js;
+  backend/src/routes/document.routes.js;
+  backend/src/routes/health.routes.js;
+  backend/test/integration/api-endpoints.test.js;
+  backend/test/integration/db-connection.test.js;
+  backend/test/integration/parameterized-query.test.js
+
+Frontend inventory (28 items):
+  frontend/; frontend/assets/; frontend/assets/css/; frontend/assets/data/;
+  frontend/assets/images/; frontend/assets/js/; frontend/docker/;
+  frontend/img/; frontend/BACKEND_HANDOFF.txt; frontend/BACKEND_HANDOFF_REVIEW.txt;
+  frontend/Dockerfile; frontend/README.md; frontend/admin.html; frontend/admin.php;
+  frontend/assets/css/custom.css; frontend/assets/data/documents.json;
+  frontend/assets/images/logo.png; frontend/assets/images/logo.svg;
+  frontend/assets/js/app.js; frontend/docker/apache-vhost.conf;
+  frontend/director.html; frontend/director.php; frontend/img/Ministry.webp;
+  frontend/index.html; frontend/index.php; frontend/superadmin.html;
+  frontend/superadmin.php
+
+Total: 64 items (36 backend, 28 frontend).
+
+Risky file screening (.env, .env.*, *.pem, *.key, *.p12, *.pfx, credentials*,
+secrets*, Report/, snapshot/, storage/, main/files/, .git/):
+  - No files or directories matched risky patterns.
+  - riskyFiles: [] (empty)
+  - No file contents were opened or read during inventory.
+
+6. Backend Image Content Verification
+-------------------------------------
+- Image ID: sha256:63df2feb8db880a01f0851a3431d0b67e7c12766717d0470d99abc7a1886125a
+- Matches Task 84A image ID: true (backendMatches84A: true)
+- Image size: 61.8 MB (docker image save archive)
+- Inspection method: docker image inspect via docker.exe for Id/RepoDigests;
+  docker image save -o %TEMP%\image.tar; Python tarfile (isolated mode,
+  stdin-delivered script, nothing written to disk) traversed every layer tar
+  in memory WITHOUT extracting to filesystem; all member paths listed and
+  screened against forbidden patterns.
+
+Forbidden-pattern matches in backend image (*.pem):
+  - etc/ssl/cert.pem (matched: *.pem)
+  - etc/ssl1.1/cert.pem (matched: *.pem)
+
+Assessment: Both matches are base-image CA certificate bundles from
+node:24-alpine (system trust store), NOT application secrets, .env files, or
+private keys. No backend application secrets, credentials, or .env content
+found in the image.
+
+7. Frontend Image Content Verification
+--------------------------------------
+- Image ID: sha256:c8da88705d8f80bc422fb36d8c823f4bbd64ba047308f97b2edc04e489bcb6d3
+- Matches Task 84A image ID: true (frontendMatches84A: true)
+- Image size: 168.2 MB (docker image save archive)
+- Inspection method: same as backend (docker image save + in-memory tarfile
+  traversal, no extraction to filesystem).
+
+Forbidden-pattern matches in frontend image (*.pem):
+  114 matches under etc/ssl/certs/ (e.g. ACCVRAIZ1.pem, DigiCert_*.pem,
+  GlobalSign_*.pem, ISRG_Root_X1.pem, etc.) plus usr/lib/ssl/cert.pem.
+
+Assessment: All matches are CA certificate bundles from the php:8.2-apache
+base image (system trust store), NOT application secrets, .env files, or
+private keys. No frontend application secrets or credentials found in the
+image. Image bloat noted: entire frontend tree copied including into.mp4
+(~30 MB) and BACKEND_HANDOFF.txt because no .dockerignore is active.
+
+8. Sensitive File Findings
+--------------------------
+- backend/.dockerignore exists but is dead/unused (not at build context root),
+  so its patterns (.env, .env.*, *.log, storage/, Report/, *.md, test/, ...)
+  enforce nothing. Backend/.env COULD be baked into the backend image via
+  "COPY backend/ ." — this is a credential-exposure risk to remediate by
+  placing an effective .dockerignore at the monorepo root (or
+  backend/Dockerfile.dockerignore) and/or moving .env out of backend/.
+- Frontend image bloat: into.mp4 (~30 MB) and BACKEND_HANDOFF.txt copied into
+  the frontend image; no .dockerignore prunes the frontend build path.
+- *.pem matches in both images are base-image CA certificates only — not
+  app secrets. No actionable sensitive-file finding in application content.
+- No .env, *.pem (app-level), *.key, credentials*, secrets*, Report/,
+  snapshot/, storage/, or .git/ content was found in either image's
+  application layers.
+
+9. Temporary Archive Cleanup Confirmation
+-----------------------------------------
+- Backend archive: %TEMP%\image.tar (61.8 MB)
+- Frontend archive: %TEMP%\image.tar (168.2 MB) (sequential, same temp path)
+- Both temp archives deleted with os.remove and verified absent after deletion.
+- Inspection ran in isolated Python mode with a stdin-delivered script;
+  nothing was written to disk except the temporary archives, which are now
+  removed.
+- No docker run / docker compose run / container startup performed.
+- Cleanup confirmation: PASS — temp archives deleted and verified absent.
+
+10. Git Integrity
+-----------------
+- Branch: feature/vayupak-monorepo (expected)
+- statusUnchanged: true
+- Modified files: .gitignore (pre-existing Task 78/80 scoped-rule change,
+  37 insertions per git diff --stat)
+- Untracked files: .env.example, DEPLOYMENT.md, backend/,
+  docker-compose.import.yml, docker-compose.yml, frontend/
+- All expected entries; no unexpected modifications.
+- Only read-only git commands ran during this task; no new modifications
+  introduced.
+- Working tree matches expected Task 84B state; no further action needed.
+- Git integrity: PASS.
+
+11. Final Verdict
+-----------------
+Verdict: PASS WITH ISSUES
+
+Summary:
+  - Build context and Dockerfiles verified; backend and frontend image IDs
+    match Task 84A exactly (reproducible builds confirmed).
+  - Git integrity verified on feature/vayupak-monorepo; working tree clean
+    apart from expected changes.
+  - No application secrets, credentials, or .env content found in either
+    image; *.pem matches are base-image CA certificates only.
+  - Temporary archives cleaned up and verified absent.
+
+  Issues to remediate:
+    1. backend/.dockerignore is dead/unused — Docker resolves .dockerignore
+       against the build context root (monorepo root), not the Dockerfile
+       directory, so none of its 10 patterns are enforced.
+    2. No effective .dockerignore exists for either build; "COPY backend/ ."
+       copies everything (including potential backend/.env credentials) into
+       the backend image — credential-bake risk.
+    3. Frontend image bloated (168.2 MB) by copying the entire frontend tree
+       including into.mp4 (~30 MB) and BACKEND_HANDOFF.txt.
+    4. Backend npm install layer invalidated on any backend change due to
+       "COPY backend/ ." after package.json copy.
+
+  Recommended actions:
+    - Add an effective .dockerignore at the monorepo root (or
+      backend/Dockerfile.dockerignore + frontend/Dockerfile.dockerignore)
+      excluding node_modules, .env*, storage/, test/, Report/, *.md, *.mp4,
+      and handoff docs from both build contexts.
+    - Keep .env out of backend/ (or out of the copy path) to prevent
+      credential baking.
+    - Rebuild images after .dockerignore changes and re-verify image IDs.

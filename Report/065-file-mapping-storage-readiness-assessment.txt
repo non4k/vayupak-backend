@@ -1,0 +1,311 @@
+================================================================================
+65 — Vayupak File Mapping and Storage Readiness Assessment
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Source files: Z:\db-vayupak\main\files
+Target storage: C:\dev\vayupak-storage (empty)
+Backend storage: C:\dev\vayupak-backend\storage (empty)
+Snapshot: C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+Source IDs: C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_source_ids_20261118.txt
+Report number: 65 (next after 64)
+Date: 2026-11-20
+Mode: READ-ONLY ASSESSMENT — no files modified, copied, or deleted
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+Status: PARTIAL — File mapping completed successfully. 16,077 of 16,104
+snapshot file_path records matched files on the Z: drive source. 27 files
+referenced by the snapshot are missing from the source. 115 files exist on
+the source but are not referenced by the snapshot (orphans). All matched
+files have identical sizes between snapshot metadata and actual files (zero
+size mismatches). No duplicate filenames on source, no invalid paths, no
+zero-byte files. Target storage C:\dev\vayupak-storage is confirmed empty.
+No WinSCP transfer logs found locally — filename collision evidence is
+limited. Copy operation NOT performed (read-only assessment).
+
+================================================================================
+2. ACTUAL SOURCE FILE INVENTORY
+================================================================================
+
+Source directory: Z:\db-vayupak\main\files
+
+| Metric | Value |
+|--------|-------|
+| Total files | 16,188 |
+| Total bytes | 13,603,448,893 (~12.67 GB) |
+| Zero-byte files | 0 |
+| Duplicate filename groups | 0 |
+| Subdirectories | 1 (all files in root of main/files) |
+| Inaccessible files/directories | None found |
+
+Extension distribution:
+
+| Extension | Count |
+|-----------|-------|
+| .pdf | 16,142 |
+| .doc | 26 |
+| .xls | 9 |
+| .docx | 5 |
+| .jpeg | 4 |
+| .zip | 1 |
+| .png | 1 |
+
+All 16,188 files reside directly in `Z:\db-vayupak\main\files\` (single flat
+directory, no nested subdirectories). Filenames are UUID-style hex strings
+(e.g., `NvbZMt9ROpubTEApxAwZTcR6ZPYXMXCfPWdqy7WE.pdf`).
+
+================================================================================
+3. SNAPSHOT VALIDATION
+================================================================================
+
+Snapshot file: `C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl`
+
+| Metric | Value |
+|--------|-------|
+| Total JSONL records | 16,247 |
+| Records with non-NULL file_path | 16,104 |
+| Records with NULL file_path | 143 |
+| Unique file_path values | 16,100 |
+| Duplicate file_path values | 4 (each appearing twice) |
+| JSONL parsing errors | 0 |
+
+Snapshot field names (verified from actual data):
+
+| Field | Description | Example |
+|-------|-------------|---------|
+| id | Primary/legacy document ID | 19 |
+| filename | Display filename | ให้ข้าราชการรักษาการในตำแหน่ง... |
+| old_filename | Original filename with extension | ให้ข้าราชการรักษาการในตำแหน่ง...pdf |
+| ext | File extension | pdf |
+| size | File size in bytes | 65962 |
+| path | Storage-relative file path | main/files/NvbZMt9ROpubTEApxAwZTcR6ZPYXMXCfPWdqy7WE.pdf |
+| type | Document type | file |
+| publish | Publish flag (1/0) | 1 |
+
+Duplicate file_path values in snapshot (4 paths, each appearing twice):
+- main/files/c3oE16ql1SWfzluEFZg0RCIMfz8aQMq6PbgzFWLY.pdf
+- main/files/gXD1y5FopdnE35I2K3cqpoBHxbURyIthoH1uHFF9.pdf
+- main/files/q8Q3rb8otwrgbjW9R1rj7QqW8J8zhWCXB5ez8Z44.pdf
+- main/files/ypLB4bv0ZV0sSPcxGs435jDE03rVsLpvRVLehVtZ.pdf
+
+Snapshot non-NULL file_path records by extension:
+
+| Extension | Count |
+|-----------|-------|
+| .pdf | 16,079 |
+| .doc | 17 |
+| .docx | 5 |
+| .xls | 1 |
+| .zip | 1 |
+| .jpeg | 1 |
+
+Source IDs file `tb_files_source_ids_20261118.txt`: 16,247 lines (one legacy
+document ID per line, matching total snapshot record count).
+
+================================================================================
+4. FILE MAPPING COUNTS
+================================================================================
+
+Comparison: snapshot non-NULL file_path → Z: drive source file (by filename,
+extracted from `main/files/{filename}` path pattern).
+
+| Category | Count |
+|----------|-------|
+| MATCHED (snapshot path → file exists on Z: drive) | 16,077 |
+| MISSING_FILE (snapshot path → file absent on Z: drive) | 27 |
+| NULL_PATH (snapshot file_path is NULL) | 143 |
+| INVALID_PATH (unsafe/unexpected path format) | 0 |
+| AMBIGUOUS (multiple possible matches) | 0 |
+
+Total snapshot records: 16,077 + 27 + 143 = 16,247 ✅
+
+Matched unique filenames on Z: drive: 16,073 (4 duplicate snapshot paths
+account for the 4-file difference between 16,077 matched occurrences and
+16,073 unique matched files).
+
+All 4 duplicate snapshot paths resolve to files that exist on Z: drive.
+
+================================================================================
+5. MISSING FILES
+================================================================================
+
+27 files referenced by snapshot file_path are absent from Z: drive source.
+All are .pdf files. Case-insensitive comparison confirms they do not exist
+under any casing variant.
+
+Missing files (all 27):
+
+1.  main/files/00BAlvTqoPL8QB71XOpLHBENXVsDwjkQJpBekjZd.pdf
+2.  main/files/qqk90Lz3th2ASe0fcFpDPgPoNp3giTMF8lFsgHfO.pdf
+3.  main/files/IpkDjVyQlDQ15iTnx8dNfAlUSR09aiifN5pqFqwa.pdf
+4.  main/files/8UIi66pR5UazCUjNN9S4t8dR4c52XQdshSwVwjns.pdf
+5.  main/files/T4AT2sQKfcPVFpfau7VoR3ixmufqoyIVnzk4dDyO.pdf
+6.  main/files/IO6ZkMwGBTWzXQq5XhfSQhgVGSbBsJD2xUDwSHVS.pdf
+7.  main/files/4nEHIca9SxP3PlLcAP9VEeG0NBwIYZg1v2jQUnkx.pdf
+8.  main/files/aJXDpFQR50LtWtV4eACJ6bf0JMj668Uzaafqdwyu.pdf
+9.  main/files/UwVukSSQADmulFN7KJjbdUgJ1XhukqlodUE9nV27.pdf
+10. main/files/WA8rTctkkXuU93S5L5TntURBPc4bOBqFURslgXE2.pdf
+11. main/files/ZrjOSXyn29VWBCPtvvlrpaAquqP4O3mGLePRLNnQ.pdf
+12. main/files/Dbs0obgDnHTBHx7Fxeec3wT7qZgQoOwB7XZcqNCO.pdf
+13. main/files/8rSwqMCPGx1znsEbiSXhEbSVpDTnpeCx0iE5lwP4.pdf
+14. main/files/fHFcyVf7HubD1wKWWBS1W7K0wecnLIjuHwt3yA2l.pdf
+15. main/files/WQd9H0gB20c6EXZrs9fc3HWv7XU7hdR4FZNbiMCF.pdf
+16. main/files/ITc3YrO8fEch8mf5k7vftReBsdNrzMplTS4Alccv.pdf
+17. main/files/m5kc20jru8mWjhtYC75UiPbWEMjYaT3fjxv9Sagt.pdf
+18. main/files/2f0JaIMTisWKBY2fvP4jEnPaJeRqLjCYHlr7fgDp.pdf
+19. main/files/koNsCGy9NFEi4MBI5xRJWjYlra2dmOenENp3Kb4r.pdf
+20. main/files/gY3Bhf7dYyz39QQAaI4L2lsiOVBu0p3p0410axjL.pdf
+21. main/files/HE3YR9TyQkOypbptiatxVfoPI2HTL6PvANwFP0jn.pdf
+22. main/files/LJB8gbWHXvsSCtq6OOgGtn76EWkUJiZV8EBq513t.pdf
+23. main/files/lSAA3alTqsCE50rRkVmXDkhnKoJ0MBWiJdGQBvKv.pdf
+24. main/files/rZoM2T3U7OgFQ613vZgpTsFX4OJJBmSv7kK0szjM.pdf
+25. main/files/LXt2DKFa0oGqIetAalzqK4qqutnhZoZ0dNpcvhD9.pdf
+26. main/files/YXc7lBm2kNGGZz7unGDuawOtSHBXzRFWTyNTMMdU.pdf
+27. main/files/OQySmPAjRwYEhk36NusMpxiUmHJ8Y1VqA7JKY4gI.pdf
+
+================================================================================
+6. ORPHAN FILES
+================================================================================
+
+115 files exist on Z: drive but are not referenced by any snapshot file_path.
+
+Orphan files by extension:
+
+| Extension | Count |
+|-----------|-------|
+| .pdf | 94 |
+| .doc | 9 |
+| .xls | 8 |
+| .jpeg | 3 |
+| .png | 1 |
+
+Note: Z: drive contains .docx (5), .zip (1), and .png (1) files that have
+no corresponding snapshot entries. The snapshot references .docx (5) and
+.zip (1) but only 1 .jpeg path, while Z: drive has 4 .jpeg files. These
+differences contribute to the orphan count.
+
+Orphaned file list saved to: C:\dev\vayupak-backend\orphaned_files.txt
+
+================================================================================
+7. FILENAME COLLISION FINDINGS
+================================================================================
+
+Duplicate filenames on Z: drive source: NONE (0 groups).
+All 16,188 filenames on Z: drive are unique.
+
+Duplicate file_path values in snapshot: 4 (listed in Section 3). These are
+4 paths that each appear twice in the snapshot, referencing 2 different
+document records. All 4 resolve to existing files on Z: drive.
+
+WinSCP collision log search: NO WinSCP transfer logs found at any checked
+location (Z:\db-vayupak\, C:\dev\, C:\Users\USER\). The task description
+notes that WinSCP displayed filename collision prompts during download and
+the user chose "No" for at least one collision. However, without log files,
+the specific files involved in collisions cannot be identified.
+
+Limitation: Cannot confirm which specific files (if any) were skipped during
+the WinSCP transfer due to filename collisions. Evidence is insufficient to
+reconstruct skipped files.
+
+================================================================================
+8. INTEGRITY FINDINGS
+================================================================================
+
+File size comparison (snapshot `size` field vs actual file size on Z: drive):
+
+| Metric | Value |
+|--------|-------|
+| Files compared | 16,078 |
+| Size matches | 16,078 |
+| Size mismatches | 0 |
+| Zero-byte files | 0 |
+
+All matched files have identical sizes between snapshot metadata and actual
+files. No corruption or truncation detected.
+
+SHA256 hashing: NOT performed. With 16,188 files totaling ~12.67 GB, full
+SHA256 hashing would be time-consuming and was deferred per the task
+guidance to "avoid unnecessary repeated hashing of large files." SHA256
+verification is recommended during the actual copy operation.
+
+================================================================================
+9. STORAGE READINESS
+================================================================================
+
+| Storage path | Status |
+|--------------|--------|
+| C:\dev\vayupak-storage | EMPTY (0 bytes) — confirmed ready |
+| C:\dev\vayupak-backend\storage | EMPTY (0 bytes) — confirmed ready |
+
+Target storage `C:\dev\vayupak-storage` is confirmed empty and ready to
+receive files.
+
+================================================================================
+10. LIMITATIONS AND UNRESOLVED ISSUES
+================================================================================
+
+1. **No WinSCP logs available**: Cannot identify which specific files were
+   skipped during transfer due to filename collisions. The user reported
+   choosing "No" for at least one collision prompt, but without logs the
+   affected files cannot be determined.
+
+2. **27 missing files**: Snapshot references 27 PDF files that do not exist
+   on Z: drive source. These may have been skipped during WinSCP transfer
+   (collision-related), or may never have been present on the source server.
+
+3. **115 orphan files**: Files on Z: drive not referenced by snapshot.
+   These may be files for documents that were deleted from the database,
+   or files from a different system/snapshot.
+
+4. **Extension mismatch between snapshot and source**: Z: drive has more
+   .doc (26 vs 17), .xls (9 vs 1), .jpeg (4 vs 1), and .png (1 vs 0)
+   files than the snapshot references. Snapshot references .docx (5) and
+   .zip (1) which exist on source.
+
+5. **SHA256 not computed**: Integrity verification via SHA256 was deferred
+   due to the large number of files (~16K) and total size (~12.67 GB).
+
+================================================================================
+11. RECOMMENDED NEXT ACTION
+================================================================================
+
+Safe copy strategy (DO NOT execute as part of this task):
+
+1. Copy only MATCHED files (16,073 unique files) from Z:\db-vayupak\main\files\
+   to C:\dev\vayupak-storage\main\files\, preserving the relative structure.
+
+2. Do NOT copy orphan files (115) or missing file targets (27 absent).
+   Separate unresolved files into a review folder if needed.
+
+3. Do not overwrite existing files silently — verify destination does not
+   already contain a file with the same name before copying.
+
+4. Verify SHA256 checksum after each file copy to ensure integrity.
+
+5. Keep the original Z:\ source untouched (read-only).
+
+6. Handle the 4 duplicate snapshot paths carefully — they reference the
+   same file but different document IDs; copy the file once.
+
+7. Document the 27 missing files and 115 orphans for stakeholder review
+   before proceeding with the copy.
+
+Recommended report filename:
+C:\dev\vayupak-backend\Report\65-file-mapping-storage-readiness-assessment.txt
+
+================================================================================
+FINAL STATUS: PARTIAL
+================================================================================
+
+Reason: Mapping complete and verified, but 27 snapshot-referenced files are
+missing from source, 115 orphan files exist on source, and no WinSCP
+collision logs are available to explain discrepancies. Copy operation was
+not performed (read-only assessment only). Storage target is confirmed empty
+and ready.
+
+================================================================================
+END OF REPORT 65
+================================================================================

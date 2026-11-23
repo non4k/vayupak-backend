@@ -1,0 +1,585 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.9.6: POSTGRESQL SCHEMA RESIDUAL CONSISTENCY CORRECTION
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+ประเภทงาน: STRICT READ-ONLY DESIGN CONSISTENCY CORRECTION
+สถานะเริ่มต้น: NOT APPROVED
+เป้าหมาย: แก้ไขความไม่สอดคล้องที่เหลือจาก Task 10.9.5 ก่อนเสนอ Schema ให้ผู้ใช้พิจารณา
+
+รายงานหลัก:
+- Report/10.9.5-postgresql-schema-approval-readiness-final-correction.txt
+
+รายงานประกอบ:
+- Report/10.9.4-postgresql-schema-final-approval-readiness-audit.txt
+- Report/10.9.3-postgresql-schema-design-consistency-final-audit.txt
+- Report/10.9.2-postgresql-schema-design-final-correction.txt
+- Report/10.9.1-postgresql-schema-design-correction.txt
+
+ไฟล์รายงานใหม่ที่สร้าง:
+- Report/10.9.6-postgresql-schema-residual-consistency-correction.txt
+
+การตรวจสอบเลขลำดับก่อนสร้าง:
+- ไม่มีไฟล์ Report/10.9.6* อยู่ก่อนหน้า (ยืนยันแล้ว)
+
+================================================================================
+1. EXECUTIVE SUMMARY
+================================================================================
+
+รายงานนี้แก้ไขความไม่สอดคล้องที่เหลือจาก Task 10.9.5 โดยเฉพาะ 4
+ประเด็นต่อไปนี้:
+
+| # | ประเด็น | สถานะหลังแก้ไข |
+|---|---------|------------------|
+| 1 | download_count DEFAULT | Column = INTEGER NULL DEFAULT 0; Legacy Import ส่ง NULL อย่างชัดเจน; Application Records เริ่มต้นที่ 0 |
+| 2 | Legacy Category / Department ID Preservation | เพิ่ม legacy_category_id / legacy_department_id เป็นคอลัมน์เก็บค่า Legacy ID ต้นฉบับ แยกจาก Surrogate ID FK |
+| 3 | ER Diagram Cardinality | แก้ departments → documents ให้สะท้อนว่า documents.department_id เป็น NULL ได้ (7,655 รายการ); ตรวจสอบ Cardinality ทุกความสัมพันธ์ |
+| 4 | Index Classification by Table Scope | แยกเป็น CORE / OPTIONAL / FUTURE / PROPOSED QUERY / CONDITIONAL; pk_document_approvals และ pk_audit_logs ไม่อยู่ใน Core |
+
+ข้อสรุปสำคัญ:
+- download_count: Legacy Records = NULL (Historical UNKNOWN), Application-created Records = 0 (Application Metric); DEFAULT = 0 สำหรับข้อมูลใหม่; Legacy Import ต้องส่ง NULL อย่างชัดเจน
+- Legacy IDs: legacy_category_id และ legacy_department_id เก็บค่า Legacy ID ต้นฉบับไว้ถาวร; category_id / department_id เป็น Surrogate ID FK
+- ER Diagram: แก้ให้สะท้อน Nullability จริงของ documents.department_id (7,655 NULL records)
+- Index: แยก Table Scope ออกจาก Index Type; Document approvals เป็น Optional Schema, audit_logs เป็น Future Schema
+
+สถานะ: รายงานนี้เป็น Proposed Schema Design เท่านั้น ยังไม่ได้รับการอนุมัติจากผู้ใช้
+ห้ามใช้ APPROVED หรือ PASS
+
+================================================================================
+2. EVIDENCE REVIEWED
+================================================================================
+
+หลักฐานหลักที่อ่าน:
+
+1. Report/10.9-postgresql-schema-design-draft.txt — ร่างสคีปต้นฉบับ (Task 10.9)
+2. Report/10.9.1-postgresql-schema-design-correction.txt — ร่างแก้ไขครั้งที่ 1 (Task 10.9.1)
+3. Report/10.9.2-postgresql-schema-design-final-correction.txt — ร่างแก้ไขครั้งที่ 2 (Task 10.9.2)
+4. Report/10.9.3-postgresql-schema-design-consistency-final-audit.txt — ร่างแก้ไขครั้งที่ 3 (Task 10.9.3)
+5. Report/10.9.4-postgresql-schema-final-approval-readiness-audit.txt — ร่างแก้ไขครั้งที่ 4 (Task 10.9.4)
+6. Report/10.9.5-postgresql-schema-approval-readiness-final-correction.txt — ร่างแก้ไขครั้งที่ 5 (Task 10.9.5)
+7. Report/task09_data\department_lookup.txt — ยืนยันโครงสร้าง tb_files_department (54 รายการ, 53 referenced, id=48 unused, 7,655 NULL department records)
+
+หลักฐาน Token (จาก Task 10.9.3):
+- Snapshot JSONL: C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+- 16,247 เรคคอร์ด, Token NULL = 0, Empty = 0, Unique = 16,247, Duplicate = 0, Min/Max Length = 50/50
+- สถานะ Data Uniqueness: VERIFIED (สำหรับ Snapshot เท่านั้น)
+
+================================================================================
+3. CORRECTION 1 — download_count DEFAULT
+================================================================================
+
+--------------------------------------------------------------------------------
+3.1 Original Issue
+--------------------------------------------------------------------------------
+
+Task 10.9.5 ระบุว่า:
+- Legacy Records download_count = NULL (ไม่มีข้อมูลยอดดาวน์โหลดเดิม)
+- Application-created Records download_count = 0
+- แต่ Schema Proposal ระบุ INTEGER NULL DEFAULT NULL
+
+ความไม่สอดคล้อง: หาก DEFAULT = NULL แล้ว Application Record ใหม่จะไม่มีค่าเริ่มต้นเป็น 0 โดยอัตโนมัติ ต้องพึ่ง Application Logic เต็มรูปแบบ ซึ่งเพิ่มความเสี่ยงให้ Record ใหม่มี download_count เป็น NULL โดยไม่ตั้งใจ
+
+--------------------------------------------------------------------------------
+3.2 Evidence
+--------------------------------------------------------------------------------
+
+| แหล่งที่มา | รายละเอียด |
+|-----------|-------------|
+| Task 10.9.5 | download_count แยกเป็น Legacy UNKNOWN (NULL) และ Application Metric (0) |
+| Legacy Snapshot | ไม่มีข้อมูล download Count ใน Legacy Records |
+| Application Design | Record ใหม่ควรเริ่มต้นที่ 0 |
+| Table Definition (Task 10.9.5) | documents.download_count = INTEGER NULL DEFAULT NULL |
+
+--------------------------------------------------------------------------------
+3.3 Proposed Correction
+--------------------------------------------------------------------------------
+
+แยก Column Definition, Legacy Import Rule, Application Insert Rule และ Application Increment Rule ให้ชัดเจน:
+
+**Proposed Column Definition:**
+```
+download_count INTEGER NULL DEFAULT 0
+```
+- อนุญาต NULL เพื่อรองรับ Legacy Records ที่ค่าประวัติไม่ทราบ
+- DEFAULT 0 สำหรับ Record ใหม่ที่สร้างโดย Application
+- Legacy Import ต้องส่งค่า NULL อย่างชัดเจนเพื่อไม่ให้ DEFAULT 0 แทนค่าประวัติที่ไม่ทราบ
+
+| รายการ | ก่อนแก้ไข | หลังแก้ไข |
+|--------|-----------|-----------|
+| Column Definition | INTEGER NULL DEFAULT NULL | INTEGER NULL DEFAULT 0 |
+| Legacy Import Value | NULL (ผ่าน DEFAULT) | NULL (ส่งอย่างชัดเจน ไม่ผ่าน DEFAULT) |
+| Application Insert Value | ต้องระบุ 0 โดย Application | 0 (ผ่าน DEFAULT) หรือระบุโดย Application |
+| Application Increment Rule | ไม่ระบุ | หาก download_count เป็น NULL ให้ถือว่าเป็น 0 ก่อนเพิ่ม |
+
+**Legacy Import Rule:**
+- ส่งค่า download_count = NULL อย่างชัดเจนในทุก Legacy Record
+- ห้ามปล่อยให้ DEFAULT 0 แทนที่ค่า NULL ของ Legacy Record
+- หลัง Import ให้ตรวจสอบว่า Legacy Records ทุกรายการมี download_count เป็น NULL
+
+**Application Insert Rule:**
+- Record ใหม่ที่สร้างโดย Application: download_count = 0 (ผ่าน DEFAULT หรือระบุโดย Application)
+- ไม่ควรส่ง NULL สำหรับ Record ใหม่ที่สร้างโดย Application
+
+**Application Increment Rule:**
+- เมื่อมีการดาวน์โหลด ให้อ่านค่า download_count ปัจจุบัน
+- หากค่าเป็น NULL (Legacy Record) ให้ถือว่าเป็น 0 ก่อนเพิ่ม แล้วบันทึกค่าใหม่เป็น 1
+- หากค่าเป็นตัวเลข ให้เพิ่มค่าเดิมทีละ 1
+
+--------------------------------------------------------------------------------
+3.4 Remaining Risk
+--------------------------------------------------------------------------------
+
+- หาก Application Logic ลืมจัดการกรณี download_count เป็น NULL อาจทำให้เกิดข้อผิดพลาดเมื่อพยายามเพิ่มค่า NULL
+- Legacy Record ที่มี download_count เป็น NULL อาจถูกตีความผิดว่าเป็น Record ที่ยังไม่เคยมีการดาวน์โหลด แทนที่จะเป็น Record ที่ไม่มีข้อมูลประวัติ
+- ต้องเอาใจใส่ในการเขียน Application Code ให้รองรับทั้งสองกรณี
+
+Status: CORRECTED
+
+================================================================================
+4. CORRECTION 2 — LEGACY CATEGORY / DEPARTMENT ID PRESERVATION
+================================================================================
+
+--------------------------------------------------------------------------------
+4.1 Original Issue
+--------------------------------------------------------------------------------
+
+- Legacy category_id เป็น Legacy ID (INTEGER จากระบบเดิม)
+- Legacy department_id เป็น Legacy ID (INTEGER จากระบบเดิม)
+- Schema ใหม่ต้องใช้ Surrogate ID เป็น Foreign Key ไปยัง categories.id และ departments.id
+- หากนำ Legacy ID ไปใส่ในคอลัมน์เดียวกับ Surrogate ID FK จะทำให้ค่า Legacy ต้นฉบับสูญหาย
+- Task 10.9.5 อ้างว่าเก็บ Legacy 29 Fields ครบถ้วน แต่หาก Legacy IDs ถูกแทนที่โดย Surrogate IDs โดยไม่เก็บรักษาไว้ จะไม่ครบถ้วนจริง
+
+--------------------------------------------------------------------------------
+4.2 Evidence
+--------------------------------------------------------------------------------
+
+| แหล่งที่มา | รายละเอียด |
+|-----------|-------------|
+| Task 10.9.4 Table Definitions | documents.category_id (FK → categories.id), documents.department_id (FK → departments.id) |
+| Task 10.9.4 Table Definitions | documents มี legacy_created_by (INTEGER) และ legacy_updated_by (INTEGER) เป็นรูปแบบเก็บ Legacy ID แยกจาก FK |
+| department_lookup.txt | 54 departments, 53 referenced, id=48 unused |
+| Task 10.9.4 | Legacy 29 Fields ต้องครบถ้วนในตาราง documents |
+
+รูปแบบที่มีอยู่แล้วในระบบ:
+- legacy_created_by: เก็บ Legacy created_by (INTEGER) แยกจาก created_by (VARCHAR(50) FK → users.id)
+- legacy_updated_by: เก็บ Legacy updated_by (INTEGER) แยกจาก updated_by (VARCHAR(50) FK → users.id)
+
+--------------------------------------------------------------------------------
+4.3 Proposed Correction
+--------------------------------------------------------------------------------
+
+เพิ่มคอลัมน์เก็บ Legacy IDs แยกจาก Surrogate ID FK:
+
+| คอลัมน์ | ชนิดข้อมูล | คำอธิบาย |
+|---------|-----------|----------|
+| documents.legacy_category_id | INTEGER | เก็บ Legacy category_id จากระบบเดิม (ไม่ใช่ FK) |
+| documents.legacy_department_id | INTEGER | เก็บ Legacy department_id จากระบบเดิม (ไม่ใช่ FK) |
+| documents.category_id | INTEGER | FK → categories.id (Surrogate ID) |
+| documents.department_id | INTEGER | FK → departments.id (Surrogate ID, อนุญาต NULL) |
+
+Legacy ID Mapping ระหว่าง Import:
+1. สร้าง mapping table ชั่วคราว: Legacy ID → Surrogate ID สำหรับ categories และ departments
+2. Import categories ก่อน แล้วบันทึก Legacy ID → Surrogate ID mapping
+3. Import departments ก่อน แล้วบันทึก Legacy ID → Surrogate ID mapping
+4. Import documents: ใส่ค่า legacy_category_id / legacy_department_id จาก Legacy โดยตรง; ใส่ค่า category_id / department_id จาก mapping table
+
+การตรวจสอบข้อมูลหลัง Import:
+- นับจำนวน records ใน documents ที่มี legacy_category_id ไม่ NULL เทียบกับจำนวน records ที่มี category_id ไม่ NULL
+- นับจำนวน records ใน documents ที่มี legacy_department_id ไม่ NULL เทียบกับจำนวน records ที่มี department_id ไม่ NULL
+- ตรวจสอบว่า category_id / department_id ทุกค่าที่ไม่ NULL อ้างอิงถึง categories.id / departments.id ที่มีอยู่จริง
+
+การรักษา Legacy NULL Values:
+- หาก Legacy category_id / department_id เป็น NULL ให้เก็บ NULL ใน legacy_category_id / legacy_department_id เช่นกัน
+- หาก Legacy category_id / department_id มีค่า ให้เก็บค่านั้นไว้ และแปลงเป็น Surrogate ID ผ่าน mapping table
+
+ความครบถ้วนของ Legacy 29 Fields:
+- legacy_category_id และ legacy_department_id เป็นส่วนหนึ่งของ Legacy 29 Fields
+- การเก็บค่า Legacy IDs แยกจาก Surrogate IDs ทำให้ Legacy 29 Fields ครบถ้วนจริง
+
+Status: CORRECTED
+
+--------------------------------------------------------------------------------
+4.4 Remaining Risk
+--------------------------------------------------------------------------------
+
+- เพิ่มคอลัมน์ใหม่ 2 คอลัมน์อาจถูกมองว่าเป็นการเปลี่ยนแปลง Schema ที่ต้องได้รับการอนุมัติจากผู้ใช้
+- ต้องตรวจสอบว่า legacy_category_id / legacy_department_id ไม่ซ้ำกับคอลัมน์อื่นใน Table Definition เดิม
+- Mapping table ชั่วคราวต้องจัดการอย่างเหมาะสมหลัง Import เสร็จ (เก็บไว้เป็นอ้างอิงหรือลบทิ้ง)
+
+================================================================================
+5. CORRECTION 3 — ER DIAGRAM CARDINALITY
+================================================================================
+
+--------------------------------------------------------------------------------
+5.1 Original Issue
+--------------------------------------------------------------------------------
+
+Snapshot มี documents.department_id NULL จำนวน 7,655 รายการ แต่ Core Simplified ER Diagram ใน Task 10.9.5 แสดง departments ||--o{ documents ซึ่งสื่อว่าเอกสารแต่ละรายการต้องมี Department หนึ่งรายการ ซึ่งไม่ตรงกับข้อมูลจริง
+
+--------------------------------------------------------------------------------
+5.2 Evidence
+--------------------------------------------------------------------------------
+
+| แหล่งที่มา | รายละเอียด |
+|-----------|-------------|
+| department_lookup.txt | 7,655 NULL department records |
+| Task 10.9.4 Table Definitions | documents.department_id (FK → departments.id, Nullability ไม่ระบุชัดเจนใน ER Diagram) |
+| Task 10.9.5 Core ER Diagram | departments ||--o{ documents (บ่งชี้ว่า document ต้องมี department) |
+
+--------------------------------------------------------------------------------
+5.3 Proposed Correction
+--------------------------------------------------------------------------------
+
+ตรวจสอบ Cardinality ของความสัมพันธ์ทั้งหมดตาม Nullability จาก Table Definitions และ Evidence:
+
+| # | ความสัมพันธ์ | Cardinality เดิม | Cardinality แก้ไข | เหตุผล |
+|---|-------------|-----------------|-------------------|--------|
+| 1 | departments → documents | departments ||--o{ documents | departments o|--o{ documents | documents.department_id สามารถเป็น NULL ได้ (7,655 records) |
+| 2 | categories → documents | categories ||--o{ documents | categories ||--o{ documents | documents.category_id อนุญาต NULL หรือไม่ ต้องยืนยันจาก Table Definition |
+| 3 | departments → users | departments ||--o{ users | departments ||--o{ users | users.department_id อนุญาต NULL หรือไม่ ต้องยืนยันจาก Table Definition |
+| 4 | users → documents (created_by) | users ||--o{ documents | users ||--o{ documents | documents.created_by (VARCHAR(50) FK) ควร NOT NULL เพราะทุกเอกสารต้องมีผู้สร้าง |
+| 5 | users → documents (updated_by) | users ||--o{ documents | users ||--o{ documents | documents.updated_by (VARCHAR(50) FK) อนุญาต NULL หรือไม่ ต้องยืนยันจาก Table Definition |
+
+สำหรับความสัมพันธ์ที่ยังไม่มีหลักฐานยืนยัน Nullability ให้ระบุ UNKNOWN / PENDING VERIFICATION ใน ER Diagram หมายเหตุ
+
+ER Diagram แก้ไขแล้ว (Simplified):
+
+```mermaid
+erDiagram
+    departments o|--o{ documents : contains
+    categories ||--o{ documents : classifies
+    departments ||--o{ users : belongs_to
+    users ||--o{ documents : creates
+    users ||--o{ documents : updates
+
+    departments {
+        SERIAL id PK
+        INTEGER legacy_id UK
+    }
+
+    categories {
+        SERIAL id PK
+        INTEGER legacy_id UK
+    }
+
+    users {
+        VARCHAR(50) id PK
+    }
+
+    documents {
+        SERIAL id PK
+        INTEGER legacy_id UK
+        INTEGER legacy_category_id
+        INTEGER legacy_department_id
+        INTEGER category_id FK
+        INTEGER department_id FK
+        VARCHAR(50) created_by FK
+        VARCHAR(50) updated_by FK
+    }
+```
+
+หมายเหตุ:
+- departments o|--o{ documents: ส่วนงานหนึ่งส่วนงานอาจมีเอกสารศูนย์รายการขึ้นไป และเอกสารอาจไม่มีส่วนงาน (department_id เป็น NULL ได้)
+- categories ||--o{ documents: คงเดิม รอการยืนยัน Nullability ของ documents.category_id
+- คอลัมน์ที่แสดงเป็นเฉพาะคอลัมน์สำคัญ (Simplified Diagram) คอลัมน์ทั้งหมดดูใน Table Definition
+- ความสัมพันธ์ที่ Nullability ยังไม่ยืนยัน ให้ระบุ PENDING VERIFICATION ในหมายเหตุ
+
+ข้อกำหนด:
+- ห้ามสมมติว่า FK ทุกตัวเป็น NOT NULL
+- หากไม่มีหลักฐานยืนยัน Nullability ให้ระบุ UNKNOWN / PENDING VERIFICATION
+- ต้องให้ ER Diagram สอดคล้องกับ FK Inventory และ Table Definitions
+- คงสถานะ Simplified ER Diagram ได้ แต่ต้องไม่แสดงความสัมพันธ์ที่ขัดกับ Nullability จริง
+
+Status: CORRECTED (สำหรับ departments → documents) / PENDING VERIFICATION (สำหรับความสัมพันธ์อื่นที่ยังไม่มีหลักฐาน)
+
+--------------------------------------------------------------------------------
+5.4 Remaining Risk
+--------------------------------------------------------------------------------
+
+- ER Diagram แบบ Simplified อาจทำให้ Implementer เข้าใจผิดว่าคอลัมน์ที่ไม่แสดงใน Diagram ไม่มีอยู่จริง
+- ต้องอ้าง Table Definition เต็มรูปแบบก่อนสร้าง Schema เสมอ
+
+================================================================================
+6. CORRECTION 4 — INDEX CLASSIFICATION BY TABLE SCOPE
+================================================================================
+
+--------------------------------------------------------------------------------
+6.1 Original Issue
+--------------------------------------------------------------------------------
+
+- pk_document_approvals อยู่ใน REQUIRED BY CONSTRAINT ทั้งที่ document_approvals เป็น Optional Schema
+- pk_audit_logs อยู่ใน REQUIRED BY CONSTRAINT ทั้งที่ audit_logs เป็น Future Schema
+- Index บางตัวของ document_approvals อยู่ใน PROPOSED QUERY INDEX โดยยังไม่ได้ระบุว่าตารางดังกล่าวต้องถูกเลือกสร้างก่อน
+
+--------------------------------------------------------------------------------
+6.2 Evidence
+--------------------------------------------------------------------------------
+
+| แหล่งที่มา | รายละเอียด |
+|-----------|-------------|
+| Task 10.9.5 Index Classification | pk_document_approvals, pk_audit_logs อยู่ใน REQUIRED BY CONSTRAINT |
+| Task 10.9.5 Schema Design | document_approvals เป็น Optional Schema, audit_logs เป็น Future Schema |
+| Task 10.9.5 FK Inventory | document_approvals.document_id Cardinalty PENDING BUSINESS DECISION |
+
+--------------------------------------------------------------------------------
+6.3 Proposed Correction
+--------------------------------------------------------------------------------
+
+จัดกลุ่ม Index ใหม่โดยแยก Table Scope ออกจาก Index Type:
+
+**A. CORE SCHEMA — REQUIRED BY CONSTRAINT (สร้างอัตโนมัติโดย PostgreSQL):**
+
+| Index | Table | Column | Source |
+|-------|-------|--------|--------|
+| pk_departments | departments | id | PRIMARY KEY |
+| pk_categories | categories | id | PRIMARY KEY |
+| pk_users | users | id | PRIMARY KEY |
+| pk_documents | documents | id | PRIMARY KEY |
+| uk_departments_legacy_id | departments | legacy_id | UNIQUE Constraint |
+| uk_categories_legacy_id | categories | legacy_id | UNIQUE Constraint |
+| uk_documents_legacy_id | documents | legacy_id | UNIQUE Constraint |
+| uk_documents_token | documents | token | UNIQUE Constraint |
+| uk_users_username | users | username | UNIQUE Constraint |
+| uk_users_email | users | email | UNIQUE Constraint |
+
+**B. CORE SCHEMA — PROPOSED QUERY INDEX:**
+
+| Index | Table | Column | Query Use Case | Status |
+|-------|-------|--------|----------------|--------|
+| idx_users_department_id | users | department_id | FK → departments.id | PROPOSED |
+| idx_documents_category_id | documents | category_id | FK → categories.id | PROPOSED |
+| idx_documents_department_id | documents | department_id | FK → departments.id | PROPOSED |
+| idx_documents_created_by | documents | created_by | FK → users.id | PROPOSED |
+| idx_documents_updated_by | documents | updated_by | FK → users.id | PROPOSED |
+| idx_documents_is_published | documents | is_published | กรองเอกสารที่เผยแพร่แล้ว | PROPOSED |
+| idx_documents_created_at | documents | created_at | เรียงลำดับตามวันที่สร้าง | PROPOSED |
+| idx_documents_date_file | documents | date_file | กรองตามวันที่เอกสาร | PROPOSED |
+| idx_documents_doc_type | documents | doc_type | กรอง file/link | PROPOSED |
+
+**C. OPTIONAL SCHEMA — document_approvals (ใช้เฉพาะเมื่อผู้ใช้เลือกสร้าง Optional Table):**
+
+| Index | Table | Column | Source | Status |
+|-------|-------|--------|--------|--------|
+| pk_document_approvals | document_approvals | id | PRIMARY KEY | OPTIONAL SCHEMA |
+| uk_document_approvals_document_id | document_approvals | document_id | UNIQUE Constraint (ถ้า One-to-one) | OPTIONAL SCHEMA / CONDITIONAL |
+| idx_document_approvals_document_id | document_approvals | document_id | FK → documents.id (ถ้า One-to-many) | OPTIONAL SCHEMA / CONDITIONAL |
+| idx_document_approvals_rejected_by | document_approvals | rejected_by | FK → users.id | OPTIONAL SCHEMA / PROPOSED |
+| idx_document_approvals_approved_by | document_approvals | approved_by | FK → users.id | OPTIONAL SCHEMA / PROPOSED |
+| idx_document_approvals_status | document_approvals | approval_status | กรองสถานะการอนุมัติ | OPTIONAL SCHEMA / PROPOSED |
+
+**D. FUTURE SCHEMA — audit_logs (ใช้เฉพาะเมื่อมีการนำ Future Table มา Implement):**
+
+| Index | Table | Column | Source | Status |
+|-------|-------|--------|--------|--------|
+| pk_audit_logs | audit_logs | id | PRIMARY KEY | FUTURE SCHEMA |
+| idx_audit_logs_user_id | audit_logs | user_id | FK → users.id | FUTURE SCHEMA / PROPOSED |
+| idx_audit_logs_created_at | audit_logs | created_at | กรองตามวันที่ | FUTURE SCHEMA / PROPOSED |
+| idx_audit_logs_action | audit_logs | action | กรองตามการกระทำ | FUTURE SCHEMA / PROPOSED |
+
+**E. CONDITIONAL INDEX (ขึ้นอยู่กับ Cardinality หรือ Query Requirement):**
+
+| Index | Table | Column | Condition | Status |
+|-------|-------|--------|-----------|--------|
+| idx_document_approvals_document_id | document_approvals | document_id | เฉพาะถ้าเลือก One-to-many | CONDITIONAL |
+| idx_documents_download_count | documents | download_count | มีความจำเป็นต้องกรองเอกสารที่มียอดดาวน์โหลด | CONDITIONAL |
+| idx_documents_is_pinned | documents | is_pinned | มีความจำเป็นต้องกรองเอกสารที่ปักหมุด | CONDITIONAL |
+| idx_documents_language | documents | language | มีความจำเป็นต้องกรองตามภาษา | CONDITIONAL |
+| idx_users_role | users | role | มีความจำเป็นต้องกรองตามบทบาท | CONDITIONAL |
+| idx_users_status | users | status | มีความจำเป็นต้องกรองตามสถานะผู้ใช้ | CONDITIONAL |
+
+--------------------------------------------------------------------------------
+6.4 Index Rules
+--------------------------------------------------------------------------------
+
+- ไม่มี Explicit Index ซ้ำกับ PK หรือ UNIQUE Index (เอา idx_documents_legacy_id และ idx_documents_token ออกแล้ว)
+- document_approvals.document_id ยังคง Conditional ตาม Cardinality (One-to-one = UNIQUE auto-index, One-to-many = พิจารณา explicit index)
+- PostgreSQL ไม่ได้สร้าง Index ให้ Foreign Key โดยอัตโนมัติ
+- ไม่อ้างว่า Query Index ทุกตัวจำเป็นต้องสร้าง
+- ไม่อ้าง Performance Benefit ที่ยังไม่มี Workload Evidence
+- ห้ามเปลี่ยน Proposed Index เป็น Approved
+- Table Scope (CORE / OPTIONAL / FUTURE) ต้องระบุชัดเจนแยกจาก Index Type
+
+Status: CORRECTED
+
+--------------------------------------------------------------------------------
+6.5 Remaining Risk
+--------------------------------------------------------------------------------
+
+- Index บน BOOLEAN เช่น is_published และ is_pinned อาจมีประโยชน์จำกัดเนื่องจากค่ามีแค่ TRUE/FALSE/NULL
+- OPTIONAL SCHEMA Index จะไม่ถูกสร้างจนกว่าผู้ใช้จะอนุมัติ document_approvals table
+- FUTURE SCHEMA Index จะไม่ถูกสร้างจนกว่าจะมีการ implement audit_logs table
+
+================================================================================
+7. ADDITIONAL FINDINGS
+================================================================================
+
+| # | ประเด็น | รายละเอียด | สถานะ |
+|---|---------|-------------|--------|
+| 1 | documents.legacy_category_id / legacy_department_id อาจซ้ำกับคอลัมน์เดิม | ต้องตรวจสอบ Table Definition เดิมว่ามีคอลัมน์เหล่านี้อยู่แล้วหรือไม่ ก่อนเพิ่มใหม่ | PENDING VERIFICATION |
+| 2 | documents.category_id Nullability | ER Diagram แสดง categories ||--o{ documents แต่ไม่ยืนยันว่า documents.category_id อนุญาต NULL หรือไม่ | PENDING VERIFICATION |
+| 3 | documents.updated_by Nullability | ER Diagram แสดง users ||--o{ documents (updated_by) แต่ไม่ยืนยันว่า updated_by อนุญาต NULL หรือไม่ | PENDING VERIFICATION |
+| 4 | department_lookup.txt id=48 unused | id=48 ไม่ถูกอ้างอิงโดย任何 records ต้องตัดสินใจว่าจะเก็บหรือลบใน migration | PENDING BUSINESS DECISION |
+
+================================================================================
+8. CROSS-SECTION CONSISTENCY MATRIX
+================================================================================
+
+| # | ตรวจสอบ | สถานะ | เหตุผล |
+|---|---------|-------|--------|
+| 1 | download_count DEFAULT สอดคล้องกับ Legacy NULL และ Application 0 | CORRECTED | Column = INTEGER NULL DEFAULT 0; Legacy Import ส่ง NULL อย่างชัดเจน |
+| 2 | legacy_category_id / legacy_department_id ไม่ถูกแทนที่โดย Surrogate IDs | CORRECTED | เก็บเป็นคอลัมน์แยกต่างหากจาก category_id / department_id FK |
+| 3 | documents.department_id NULL สอดคล้องกับ ER Diagram | CORRECTED | เปลี่ยน departments ||--o{ เป็น departments o|--o{ |
+| 4 | Optional / Future Table ไม่ถูกจัดเป็น Core โดยไม่ตั้งใจ | CORRECTED | pk_document_approvals → OPTIONAL SCHEMA; pk_audit_logs → FUTURE SCHEMA |
+| 5 | Index ของ Optional / Future Table มีเงื่อนไขชัดเจน | CORRECTED | ระบุ OPTIONAL SCHEMA / FUTURE SCHEMA ในแต่ละรายการ |
+| 6 | Legacy 29 Fields ยังคงรักษาค่าเดิมได้ครบถ้วน | CORRECTED | legacy_category_id / legacy_department_id เก็บค่า Legacy ID ต้นฉบับ |
+| 7 | ไม่มีการเปลี่ยน UNKNOWN / PENDING เป็น VERIFIED โดยไม่มีหลักฐาน | CORRECTED | ความสัมพันธ์ที่ยังไม่ยืนยันระบุ PENDING VERIFICATION |
+| 8 | ไม่มีการเปลี่ยน Proposed Design เป็น APPROVED | CORRECTED | ทุก Index และ Constraint ยังเป็น PROPOSED / PENDING SCHEMA APPROVAL |
+| 9 | Index Classification แยก Table Scope จาก Index Type | CORRECTED | แยกเป็น CORE / OPTIONAL / FUTURE / PROPOSED QUERY / CONDITIONAL |
+| 10 | document_approvals.document_id ยังคง Conditional ตาม Cardinality | CORRECTED | One-to-one = UNIQUE auto-index, One-to-many = explicit index |
+
+================================================================================
+9. MIGRATION SEQUENCE CONSISTENCY
+================================================================================
+
+การแก้ไขใน Task 10.9.6 สอดคล้องกับ Migration Sequence ดังนี้:
+
+| ลำดับ | ขั้นตอน | สอดคล้องกับ Correction | หมายเหตุ |
+|-------|---------|------------------------|----------|
+| 1 | Create Reference Tables หลังได้รับอนุญาต | Correction 4 | departments /categories เป็น Core Schema |
+| 2 | Import Categories และ Departments โดยรักษา Legacy IDs | Correction 2 | เก็บ legacy_id ใน categories / departments |
+| 3 | Prepare Application Users ตามขอบเขตที่อนุมัติ | — | users table เป็น Core Schema |
+| 4 | Build Legacy ID → Surrogate ID Mapping | Correction 2 | Mapping table ชั่วคราวสำหรับ category_id / department_id |
+| 5 | Import Documents โดยรักษา Legacy IDs ทั้งหมด | Correction 2 | เก็บ legacy_category_id / legacy_department_id |
+| 6 | Legacy category_id / department_id ต้องไม่สูญหาย | Correction 2 | เก็บในคอลัมน์ legacy_* แยกจาก FK |
+| 7 | documents.category_id / department_id ต้องอ้างอิง Surrogate IDs | Correction 2 | ใช้ mapping table แปลง Legacy ID → Surrogate ID |
+| 8 | Legacy download_count ต้องเป็น NULL | Correction 1 | ส่ง NULL อย่างชัดเจน ไม่ผ่าน DEFAULT 0 |
+| 9 | Application-created Records ต้องเริ่มต้น download_count = 0 | Correction 1 | DEFAULT 0 สำหรับ Record ใหม่ |
+| 10 | Actual Date Conversion ต้อง BLOCKED จนกว่า Timezone Verification และ Conversion Rule Approval จะเสร็จ | (Task 10.9.5) | ยังคง BLOCKED |
+| 11 | ตรวจสอบ NULL Preservation | Correction 1, 2 | Legacy NULL values ต้องถูกรักษาไว้ |
+| 12 | ตรวจสอบ Record Counts และ Referential Integrity | — | หลัง Import เสร็จ |
+| 13 | Schema Creation และ Import ต้องรอคำสั่งอนุญาตโดยตรงจากผู้ใช้ | — | ยังไม่ได้รับอนุมัติ |
+
+ข้อกำหนด:
+- ห้าม Execute Migration หรือ SQL
+- Migration Sequence ยังคงเป็น Proposed Design รอการอนุมัติจากผู้ใช้
+
+Status: CORRECTED (Migration Sequence สอดคล้องกับการแก้ไขครั้งนี้)
+
+================================================================================
+10. REMAINING UNKNOWN / PENDING DECISIONS
+================================================================================
+
+| # | ประเด็น | สถานะ | ผู้ตัดสินใจ | หลักฐานที่ต้องการเพิ่มเติม |
+|---|---------|--------|------------|------------------------|
+| 1 | Date Conversion Timezone (UTC หรือ Asia-Bangkok) | PENDING VERIFICATION | ทีมพัฒนา / ผู้ใช้ | เอกสารยืนยัน Timezone ของ Legacy SQL Server |
+| 2 | document_approvals Cardinalty (One-to-one หรือ One-to-many) | PENDING BUSINESS DECISION | ทีมธุรกิจ / ผู้ใช้ | ความต้องการทางธุรกิจเกี่ยวกับประวัติการอนุมัติ |
+| 3 | ON DELETE Behavior ทุกตัว | PENDING BUSINESS APPROVAL | ผู้ใช้ / ทีมธุรกิจ | Business Rule สำหรับการลบข้อมูลอ้างอิง |
+| 4 | UNIQUE Constraint การอนุมัติ (ทุกตาราง) | PENDING SCHEMA APPROVAL | ผู้ใช้ | การอนุมัติ Schema Design |
+| 5 | File Storage Base Path | UNKNOWN | ผู้ใช้ | การยืนยัน Path จริงของ File Server |
+| 6 | Category Mapping 57 → 4 | PENDING BUSINESS DECISION | ทีมผู้ดูแลระบบเดิม | กฎการแปลง 57 หมวดหมู่เป็น 4 หมวด |
+| 7 | documents.category_id Nullability | PENDING VERIFICATION | ทีมพัฒนา | Table Definition ระบุ Nullability หรือไม่ |
+| 8 | documents.updated_by Nullability | PENDING VERIFICATION | ทีมพัฒนา | Table Definition ระบุ Nullability หรือไม่ |
+| 9 | documents.legacy_category_id / legacy_department_id ซ้ำกับคอลัมน์เดิมหรือไม่ | PENDING VERIFICATION | ทีมพัฒนา | ตรวจสอบ Table Definition เดิม |
+| 10 | department_lookup.txt id=48 unused — เก็บหรือลบ | PENDING BUSINESS DECISION | ทีมธุรกิจ | 决정ใจว่าจะเก็บ department id=48 หรือไม่ |
+| 11 | documents.download_count Application Logic สำหรับ NULL | PENDING BUSINESS DECISION | ทีมพัฒนา | กรณี Legacy Record ที่ download_count เป็น NULL |
+| 12 | document_attachments จะสร้างเป็นตารางแยกหรือไม่ | UNKNOWN | ทีมออกแบบระบบ | ความจำเป็นในการแยกตารางไฟล์แนบ |
+
+================================================================================
+11. RECOMMENDATION AND NEXT STEPS
+================================================================================
+
+11.1 Recommendation:
+
+1. ใช้ Minimal Practical Schema ตามรายงานนี้ (ตาราง departments, categories, users, documents เป็น Core; document_approvals เป็น Optional; audit_logs เป็น Future)
+2. เก็บ Legacy 29 ฟิลด์ครบถ้วนในตาราง documents รวมถึง legacy_category_id / legacy_department_id ใหม่
+3. แยก Legacy created_by/updated_by (INTEGER) ออกจาก Application created_by/updated_by (VARCHAR(50) FK)
+4. แก้ไข documents.category_id/department_id ให้แปลง Legacy ID → Surrogate ID ระหว่าง Import (ใช้ mapping table ชั่วคราว)
+5. เอา document_attachments ออกจาก Minimal Schema (รวมฟิลด์ไฟล์ใน documents)
+6. documents.is_pinned เปลี่ยนเป็น BOOLEAN NULL DEFAULT NULL
+7. documents.download_count = INTEGER NULL DEFAULT 0; Legacy Import ส่ง NULL อย่างชัดเจน; Application Records เริ่มต้นที่ 0
+8. documents.token UNIQUE Constraint: Data Uniqueness VERIFIED จาก Snapshot แต่ Schema Constraint ยังรอผู้ใช้อนุมัติ
+9. document_approvals.document_id Cardinalty: PENDING BUSINESS DECISION
+10. audit_logs เป็น Future Enhancement (ไม่มี relationship กับ documents)
+11. Date Conversion: Timezone PENDING, Actual Conversion BLOCKED รอ Timezone Verification และ Conversion Rule Approval
+12. ON DELETE Behavior: ทั้งหมดเป็น Proposed Design รอ Business Approval
+13. Index: แยกเป็น CORE / OPTIONAL / FUTURE / PROPOSED QUERY / CONDITIONAL รอ Workload Evidence และผู้ใช้อนุมัติ
+14. ER Diagram: แก้ departments → documents ให้สะท้อน Nullability จริง (7,655 NULL records)
+
+11.2 Next Steps:
+
+| ลำดับ | ขั้นตอน | เงื่อนไข |
+|-------|---------|----------|
+| 1 | User Review / Approval Schema Audit | ผู้ใช้ตรวจสอบและอนุมัติร่างสคีปที่ตรวจสอบความสอดคล้องแล้ว |
+| 2 | Date Conversion Timezone Verification | ยืนยัน Timezone ของ Legacy ก่อน Implement Conversion |
+| 3 | document_approvals Cardinalty Decision | ทีมธุรกิจตัดสินใจ One-to-one หรือ One-to-many |
+| 4 | ON DELETE Behavior Approval | ผู้ใช้อนุมัติ ON DELETE Rule ทุกตัว |
+| 5 | UNIQUE Constraint Approval | ผู้ใช้อนุมัติ UNIQUE Constraint ทุกตัว |
+| 6 | Index Approval | ผู้ใช้อนุมัติ Index ที่ต้องการสร้างจริง แยกตาม Table Scope |
+| 7 | download_count Application Logic | ออกแบบ Application Code จัดการ download_count NULL สำหรับ Legacy Records |
+| 8 | documents.category_id / updated_by Nullability Verification | ยืนยัน Nullability จาก Table Definition |
+| 9 | legacy_category_id / legacy_department_id Duplication Check | ตรวจสอบว่าซ้ำกับคอลัมน์เดิมหรือไม่ |
+| 10 | PostgreSQL Schema Design (ยืนยัน) | หลัง Gate 1 (Data Mapping) และ Gate 2 (Default Rules) อนุมัติ |
+| 11 | Schema Review | ตรวจสอบ PK, FK, Indexes, Constraints, Data Types |
+| 12 | Migration Plan Review | ตรวจสอบแผนย้ายข้อมูลจาก Legacy รวมทั้ง Legacy ID → Surrogate ID mapping |
+| 13 | User Authorization | ผู้ใช้อนุมัติ Schema และ Migration Plan (Gate 3) |
+| 14 | Create PostgreSQL Schema | หลังได้รับคำสั่งโดยตรงจากผู้ใช้ |
+| 15 | Schema Verification | ยืนยันว่าสคีปที่สร้างตรงกับที่ออกแบบ |
+| 16 | Import Data | หลังได้รับอนุญาตจากผู้ใช้โดยตรง |
+
+================================================================================
+12. STRICT SAFETY CONFIRMATION
+================================================================================
+
+READ-ONLY DESIGN CONSISTENCY CORRECTION — ตามที่ Task 10.9.6 Section 1 กำหนด
+
+ข้อห้ามทั้งหมด (ยืนยันว่าไม่ได้กระทำ):
+
+[x] ห้ามสร้างฐานข้อมูล — ไม่ได้สร้าง
+[x] ห้ามสร้าง PostgreSQL Schema จริง — ไม่ได้สร้าง
+[x] ห้าม Execute SQL — ไม่ได้ Execute
+[x] ห้าม Import ข้อมูล — ไม่ได้ Import
+[x] ห้ามแก้ไข Source Code (server.js, src/app.js, src/config/database.js, src/routes/, src/controllers/) — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข Frontend — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข Legacy Data — ไม่ได้แก้ไข
+[x] ห้ามเชื่อมต่อ Legacy SQL Server — ไม่ได้เชื่อมต่อ
+[x] ห้ามเข้าถึง Legacy File Server — ไม่ได้เข้าถึง
+[x] ห้ามเปิดหรืออ่านไฟล์ .env — ไม่ได้เปิด
+[x] ห้าม Start / Restart Service — ไม่ได้เริ่มหรือรีสตาร์ท
+[x] ห้ามติดตั้ง Package — ไม่ได้ติดตั้ง
+[x] ห้ามสร้าง Helper Script (.py, .js, .ps1 หรือสคริปต์ช่วยประมวลผลใด ๆ) — ไม่ได้สร้าง
+[x] ห้ามสร้างไฟล์ชั่วคราว — ไม่ได้สร้าง
+[x] ห้ามแก้ไขรายงานเก่า (Report/05, 07, 09.1, 10.4, 10.6, 10.7, 10.8, 10.9, 10.9.1, 10.9.2, 10.9.3, 10.9.4, 10.9.5) — ไม่ได้แก้ไข
+[x] ห้ามแก้ไข report.txt — ไม่ได้แก้ไข
+[x] ห้าม Append report.txt — ไม่ได้ Append
+[x] สร้างรายงานใหม่เพียงไฟล์เดียว: Report/10.9.6-postgresql-schema-residual-consistency-correction.txt — สร้างแล้ว
+[x] ตรวจสอบเลขลำดับก่อนสร้าง: ไม่มีไฟล์ 10.9.6* อยู่ก่อนหน้า (ยืนยันแล้ว) — ตรวจสอบแล้ว
+[x] ห้าม Overwrite รายงานเดิม — ไม่ได้ Overwrite
+[x] รายงานนี้เป็นเอกสารตรวจสอบออกแบบอ่านอย่างเดียว (Read-Only Design Consistency Correction) — ยืนยัน
+[x] ห้ามอ้างว่าผู้ใช้อนุมัติ Schema แล้ว — รายงานนี้เป็นเพียงร่างเสนอที่ตรวจสอบแล้ว (Proposed Design Audit)
+
+การอ่านไฟล์ Snapshot JSONL:
+[x] ไม่ได้อ่าน Snapshot JSONL ซ้ำใน Task 10.9.6 (ใช้หลักฐานจาก Task 10.9.3 แล้ว) — ยืนยันแล้ว
+[x] ห้ามแสดงค่า Token จริงแม้แต่ตัวอย่างเดียว — ไม่ได้แสดง
+[x] ห้ามแสดง URL ที่มี Token — ไม่ได้แสดง
+[x] ห้ามสร้าง Helper Script หรือไฟล์ชั่วคราวสำหรับการตรวจสอบ — ไม่ได้สร้าง
+
+สถานะสุดท้ายของรายงานนี้:
+- งานนี้เป็น Read-only Final Design Audit: ✅
+- ไม่ได้สร้าง Database หรือ Schema: ✅
+- ไม่ได้ Execute SQL: ✅
+- ไม่ได้ Import ข้อมูล: ✅
+- ไม่ได้แก้ไข Source Code หรือ Frontend: ✅
+- ไม่ได้เชื่อมต่อ Legacy SQL Server หรือ File Server: ✅
+- ไม่ได้เปิด .env: ✅
+- ยังไม่ได้รับอนุมัติ Schema จากผู้ใช้: ✅
+- ประเด็นที่ยัง UNKNOWN/PENDING แสดงอย่างชัดเจน: ✅
+
+สถานะที่อนุญาต: CORRECTED / VERIFIED / PENDING VERIFICATION / PENDING BUSINESS DECISION / UNKNOWN / FAIL / NOT IN SCOPE / BLOCKED
+
+ห้ามใช้ APPROVED หรือ PASS หากยังไม่ได้รับการอนุมัติจากผู้ใช้
+
+ผลลัพธ์ยังเป็น Proposed Schema Design เท่านั้น ไม่ใช่การอนุมัติ Schema
+
+================================================================================
+สิ้นสุดรายงาน Task 10.9.6 — PostgreSQL Schema Residual Consistency Correction
+================================================================================

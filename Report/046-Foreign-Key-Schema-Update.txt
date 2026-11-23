@@ -1,0 +1,196 @@
+================================================================================
+TASK 12.0-E — Add Foreign Key Constraints to Initial Migration
+================================================================================
+วันที่: 2026-11-19
+โครงการ: Vayupak Backend (Express 5.x + PostgreSQL)
+เครื่อง: NON4K
+ไฟล์ที่แก้ไข: database/migrations/001_initial_schema.sql
+สถานะ: เสร็จสมบูรณ์ตามเงื่อนไขการจบงานทุกประการ
+
+================================================================================
+1. สรุปผู้บริหาร
+================================================================================
+
+เพิ่ม Foreign Key Constraints 2 จุดในตาราง documents ของไฟล์マイเกรชชัน
+เริ่มต้น (001_initial_schema.sql) เพื่อสร้าง Referential Integrity
+ระหว่าง Documents, Categories และ Departments
+
+การเปลี่ยนแปลงทั้งหมดอยู่ในไฟล์マイเกรชชัน SQL เท่านั้น ไม่มีการสร้าง
+Database, ไม่ Execute Migration, ไม่แก้ไข Source Code ส่วนอื่น, ไม่แก้ไข .env
+
+เงื่อนไขการจบงานทั้งหมดเป็น PASS:
+- Foreign Key documents.category_id → categories(id) เพิ่มแล้ว ✓
+- Foreign Key documents.department_id → departments(id) เพิ่มแล้ว ✓
+- Index idx_documents_category_id มีอยู่แล้ว (ไม่ต้องสร้างซ้ำ) ✓
+- Index idx_documents_department_id มีอยู่แล้ว (ไม่ต้องสร้างซ้ำ) ✓
+- Referential Action ใช้ค่าเริ่มต้นของ PostgreSQL (NO ACTION) ✓
+- ชนิดข้อมูล FK และ PK ตรงกัน (INTEGER ↔ SERIAL/INTEGER) ✓
+- NULL / NOT NULL ไม่เปลี่ยนแปลง ✓
+- Legacy Mapping ไม่เปลี่ยนแปลง ✓
+- ไม่มี DROP / TRUNCATE หรือคำสั่งทำลายข้อมูล ✓
+
+================================================================================
+2. รายการ SQL ที่เปลี่ยนแปลง
+================================================================================
+
+ไฟล์: database/migrations/001_initial_schema.sql
+
+2.1 แก้ไขคอลัมน์ category_id ในตาราง documents (บรรทัด 108)
+
+ก่อน:
+    category_id INTEGER,                 -- category_id (Surrogate FK → categories.id, PENDING SCHEMA APPROVAL)
+
+หลัง:
+    category_id INTEGER REFERENCES categories(id),                 -- category_id (Surrogate FK → categories.id)
+
+2.2 แก้ไขคอลัมน์ department_id ในตาราง documents (บรรทัด 109)
+
+ก่อน:
+    department_id INTEGER,               -- department_id (nullable, Surrogate FK → departments.id, PENDING SCHEMA APPROVAL)
+
+หลัง:
+    department_id INTEGER REFERENCES departments(id),              -- department_id (nullable, Surrogate FK → departments.id)
+
+2.3 ปรับปรุงคอมเมนต์ในส่วนหมายเหตุสำคัญ (IMPORTANT NOTES)
+
+- บรรทัด 172-174: เปลี่ยนจาก "Foreign Key Constraints ยังไม่ถูกสร้าง (รอการยืนยัน)" เป็น "Foreign Key Constraints ที่สร้างแล้ว"
+- บรรทัด 186: เพิ่มข้อความยืนยันว่า Foreign Key Constraint บังคับแล้วสำหรับทั้งสองจุด
+- บรรทัด 153: ปรับคำอธิบาย Index จาก "Proposed — pending schema approval" เป็น "มี Index สำหรับ FK ทั้งสองคอลัมน์แล้ว"
+
+================================================================================
+3. Foreign Key ที่เพิ่ม
+================================================================================
+
+| # | Foreign Key | ตารางอ้างอิง | คอลัมน์อ้างอิง | Referential Action | NULLable |
+|---|---|---|---|---|---|
+| 1 | documents.category_id | categories | id | NO ACTION (ค่าเริ่มต้น) | ใช่ (ไม่มี NOT NULL) |
+| 2 | documents.department_id | departments | id | NO ACTION (ค่าเริ่มต้น) | ใช่ (ไม่มี NOT NULL) |
+
+คำอธิบาย:
+- NO ACTION คือค่าเริ่มต้นของ PostgreSQL เมื่อไม่ระบุ ON DELETE / ON UPDATE
+- หากพยายามลบแถวใน categories หรือ departments ที่ถูกอ้างอิงโดย documents PostgreSQL จะปฏิเสธการลบ
+- category_id และ department_id ใน documents ยังคงรับค่า NULL ได้ตามเดิม (รองรับกรณี Legacy department_id เป็น NULL)
+
+================================================================================
+4. Index ที่เพิ่ม
+================================================================================
+
+Index ทั้งสองมีอยู่แล้วในไฟล์マイเกรชชันเดิม จึงไม่ต้องสร้างซ้ำ:
+
+| Index Name | ตาราง | คอลัมน์ | สถานะ |
+|---|---|---|---|
+| idx_documents_category_id | documents | category_id | มีอยู่แล้ว (บรรทัด 158) |
+| idx_documents_department_id | documents | department_id | มีอยู่แล้ว (บรรทัด 159) |
+
+ยืนยัน: ไม่มี Index ซ้ำกับ Index เดิมที่มีอยู่
+
+================================================================================
+5. Referential Action
+================================================================================
+
+ใช้ค่าเริ่มต้นของ PostgreSQL คือ **NO ACTION** สำหรับทั้ง ON DELETE และ ON UPDATE
+- ไม่กำหนด CASCADE ตามข้อกำหนดในงาน
+- หากลบหรืออัปเดต Primary Key ใน categories หรือ departments ที่ถูกอ้างอิงอยู่ PostgreSQL จะยกเลิกการดำเนินการและคืนค่าข้อผิดพลาด
+
+================================================================================
+6. ผลตรวจสอบชนิดข้อมูลและ NULL
+================================================================================
+
+| คอลัมน์ | ตาราง | ชนิดข้อมูล | ชนิดของคอลัมน์อ้างอิง | ตรงกันหรือไม่ | NULL / NOT NULL |
+|---|---|---|---|---|---|
+| category_id | documents | INTEGER | categories.id = SERIAL (INTEGER NOT NULL) | ✓ ตรงกัน | NULL (รักษาเดิม) |
+| department_id | documents | INTEGER | departments.id = SERIAL (INTEGER NOT NULL) | ✓ ตรงกัน | NULL (รักษาเดิม) |
+
+หมายเหตุ:
+- SERIAL ใน PostgreSQL คือชนิดข้อมูล INTEGER ที่มีการสร้าง sequence อัตโนมัติ ชนิดพื้นฐานคือ INTEGER ตรงกับ documents.category_id และ documents.department_id
+- ไม่มีการเปลี่ยน NOT NULL เป็น NULL หรือในทางกลับกัน
+
+================================================================================
+7. ผลกระทบต่อ Import Mapping
+================================================================================
+
+ลำดับการ Import ที่ถูกต้อง (ตาม dependency ของ Foreign Key):
+
+1. **departments** — ไม่มี Foreign Key ขาเข้า สร้างก่อน
+2. **categories** — ไม่มี Foreign Key ขาเข้า สร้างก่อน
+3. **documents** — มี Foreign Key อ้างอิง departments(id) และ categories(id) สร้างหลัง departments และ categories
+
+Mapping ระหว่าง Legacy ID และ Surrogate ID:
+
+| เอกสาร (documents) | หมวดหมู่ (categories) | หน่วยงาน (departments) |
+|---|---|---|
+| documents.category_id | = categories.id (Surrogate PK) | = departments.id (Surrogate PK) |
+| documents.legacy_category_id | = categories.legacy_id (Legacy ID) | — |
+| documents.legacy_department_id | — | = departments.legacy_id (Legacy ID) |
+
+ข้อสังเกตสำคัญ:
+- ค่า `documents.category_id` ต้องเป็น `categories.id` (Surrogate PK) **ห้ามใช้** `categories.legacy_id` ใส่ลงใน Foreign Key โดยตรง
+- ค่า `documents.department_id` ต้องเป็น `departments.id` (Surrogate PK) **ห้ามใช้** `departments.legacy_id` ใส่ลงใน Foreign Key โดยตรง
+- ค่า `documents.legacy_category_id` เก็บ Legacy category_id ก่อนแปลงเป็น Surrogate (ใช้สำหรับ JOIN แปลงค่าเท่านั้น)
+- ค่า `documents.legacy_department_id` เก็บ Legacy department_id ก่อนแปลงเป็น Surrogate (ใช้สำหรับ JOIN แปลงค่าเท่านั้น)
+- การแปลง Legacy ID → Surrogate ID ต้องทำผ่านการ JOIN กับ categories/departments โดยใช้ legacy_id
+- กรณี Legacy department_id เป็น NULL: documents.department_id จะเก็บค่า NULL ตามเดิม รักษาค่าตามข้อมูลต้นทาง
+
+================================================================================
+8. Static Validation (การตรวจสอบแบบ Static — ห้าม Execute SQL)
+================================================================================
+
+| การตรวจสอบ | ผลลัพธ์ | รายละเอียด |
+|---|---|---|
+| Foreign Key อ้างอิงตารางและคอลัมน์ถูกต้อง | PASS | category_id → categories(id), department_id → departments(id) |
+| ชนิดข้อมูลตรงกัน | PASS | INTEGER ↔ SERIAL (INTEGER) |
+| NULL / NOT NULL ไม่เปลี่ยน | PASS | category_id และ department_id ยังคง nullable |
+| Index ไม่ซ้ำ | PASS | idx_documents_category_id และ idx_documents_department_id มีอยู่แล้ว |
+| ไม่มี DROP / TRUNCATE | PASS | ไม่มีคำสั่งทำลายข้อมูลในไฟล์ |
+| ตารางและ Constraint เดิมยังอยู่ครบ | PASS | departments, categories, documents, users, audit_logs ยังคงอยู่ |
+| Legacy Mapping ไม่เปลี่ยนแปลง | PASS | legacy_category_id, legacy_department_id, legacy_id ยังคงอยู่เหมือนเดิม |
+| ไม่แก้ไข Primary Key หรือ Unique Constraint เดิม | PASS | documents.id SERIAL PRIMARY KEY, categories.id SERIAL PRIMARY KEY, departments.id SERIAL PRIMARY KEY |
+| ไม่เปลี่ยนชื่อคอลัมน์หรือ API Contract | PASS | ชื่อคอลัมน์ทั้งหมดยังคงเดิม |
+
+================================================================================
+9. การยืนยันข้อห้าม
+================================================================================
+
+| ข้อห้าม | สถานะ |
+|---|---|
+| ห้ามสร้าง Database | ปฏิบัติตาม — ไม่มีการสร้าง Database |
+| ห้าม Execute Migration | ปฏิบัติตาม — ไม่มีการ Execute SQL กับ PostgreSQL |
+| ห้าม Import Snapshot | ปฏิบัติตาม — ไม่มีการ Import ข้อมูล |
+| ห้ามเชื่อมต่อ Legacy SQL Server หรือ File Server | ปฏิบัติตาม — ไม่มีการเชื่อมต่อระบบภายนอก |
+| ห้ามแก้ไข .env หรืออ่านเนื้อหา .env | ปฏิบัติตาม — ไม่แตะไฟล์ .env |
+| ห้ามเปลี่ยน Credential | ปฏิบัติตาม — ไม่แตะ Credential |
+| ห้าม Stop / Start / Restart PostgreSQL | ปฏิบัติตาม — ไม่แตะบริการ PostgreSQL |
+| ห้ามแตะ PostgreSQL Port 5432 หรือ 5433 | ปฏิบัติตาม — ไม่แตะ Port ของฐานข้อมูล |
+| ห้ามแก้ไข Frontend | ปฏิบัติตาม — ไม่แตะไฟล์ Frontend |
+| ห้ามแก้ไข Source Code ส่วนอื่นนอกขอบเขตนี้ | ปฏิบัติตาม — แก้ไขเฉพาะ database/migrations/001_initial_schema.sql |
+
+================================================================================
+10. เงื่อนไขการจบงาน (COMPLETION CRITERIA)
+================================================================================
+
+| เงื่อนไข | สถานะ | หลักฐาน |
+|---|---|---|
+| Migration SQL มี Foreign Key documents.category_id → categories(id) | PASS | บรรทัด 108 ของ 001_initial_schema.sql |
+| Migration SQL มี Foreign Key documents.department_id → departments(id) | PASS | บรรทัด 109 ของ 001_initial_schema.sql |
+| มี Index idx_documents_category_id ที่เหมาะสม | PASS | บรรทัด 158 (มีอยู่แล้ว) |
+| มี Index idx_documents_department_id ที่เหมาะสม | PASS | บรรทัด 159 (มีอยู่แล้ว) |
+| ไม่กระทบ Legacy Mapping | PASS | legacy_category_id, legacy_department_id, legacy_id คงเดิม |
+| ข้อมูลต้นทางไม่เปลี่ยนแปลง | PASS | ไม่มีคำสั่ง DROP / TRUNCATE / INSERT / UPDATE |
+| สถานะ Database และ Migration ยังเป็น NOT CREATED / NOT EXECUTED | PASS | ไม่มีการสร้าง Database หรือ Execute Migration |
+
+================================================================================
+11. คำสั่งสำหรับรัน (สำหรับขั้นตอนถัดไป หลังได้รับการอนุมัติ)
+================================================================================
+
+หมายเหตุ: ขั้นตอนต่อไปนี้ยังไม่ได้ดำเนินการ รอการอนุมัติจากเจ้าของโครงการ
+
+```sql
+-- ตัวอย่างคำสั่งสำหรับสร้างตารางตามลำดับที่ถูกต้อง (ยังไม่ได้ Execute)
+-- 1. สร้าง departments ก่อน (ไม่มี FK ขาเข้า)
+-- 2. สร้าง categories ต่อ (ไม่มี FK ขาเข้า)
+-- 3. สร้าง documents (มี FK อ้างอิง departments และ categories)
+```
+
+================================================================================
+END OF REPORT
+================================================================================

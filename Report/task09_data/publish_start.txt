@@ -1,0 +1,7 @@
+Non-null publish_start count: 15722
+First 5 values:
+  /Date(1576651368177)/
+  /Date(1576651267073)/
+  /Date(1576663923807)/
+  /Date(1576663786610)/
+  /Date(1576663388153)/

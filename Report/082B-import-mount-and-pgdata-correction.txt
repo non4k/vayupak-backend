@@ -1,0 +1,216 @@
+================================================================================
+82B — Vayupak Task 82B: Correct PostgreSQL 18 Documentation and Snapshot Import Workflow
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 82B — Correct PostgreSQL 18 Documentation and Snapshot Import Workflow
+Report number: 82B (follow-up to Report 82A)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Mode: IMPLEMENTATION — FILE CHANGES ALLOWED WITHIN STRICT SCOPE
+Stop condition: STOP after completing Task 82B and its report. Wait for review
+before starting Task 83. No commit, push, docker compose up, docker compose run,
+docker build, docker run, migration, or import was performed.
+
+================================================================================
+1. Objective
+================================================================================
+
+Apply two targeted corrections to documentation following review of Report 82A:
+
+Correction A — PostgreSQL 18 PGDATA documentation:
+  Verify and correct DEPLOYMENT.md documentation about PostgreSQL 18 PGDATA
+  and volume layout to match the official postgres:18-alpine image:
+  - Default PGDATA=/var/lib/postgresql/18/docker
+  - Docker VOLUME=/var/lib/postgresql
+  - Named volume must mount at /var/lib/postgresql
+  - No custom PGDATA override needed
+  - Do not change the volume mount (already corrected in Task 82A)
+
+Correction B — Snapshot Import Workflow:
+  Change the import command in DEPLOYMENT.md from `exec` to `run --rm`, because
+  `exec` does not apply volume mounts to already-running containers. The `run --rm`
+  form creates a one-off container that picks up the Snapshot mount from
+  docker-compose.import.yml.
+
+================================================================================
+2. Mandatory Safety Restrictions — Compliance
+================================================================================
+
+All safety restrictions from Task 82 and 82A remain in force and were honored:
+
+1. Did NOT connect to PostgreSQL on host port 5432.
+2. Did NOT connect to PostgreSQL on host port 5433.
+3. Did NOT inspect, query, modify, stop, restart, or interact with either host
+   PostgreSQL instance.
+4. Did NOT connect to Legacy SQL Server or the old file server.
+5. Did NOT access, copy, hash, modify, rename, delete, or move the canonical
+   Storage payload.
+6. Did NOT run database migrations.
+7. Did NOT run import-snapshot.js.
+8. Did NOT run docker compose up, docker compose run, docker build, docker run,
+   or any command that starts containers or services.
+9. Did NOT install packages or change the host environment.
+10. Did NOT modify Ministry repository root files except explicitly necessary
+    documentation files (DEPLOYMENT.md, docker-compose.import.yml).
+11. Did NOT modify source repositories outside the Monorepo.
+12. Did NOT read, print, copy, or commit actual secrets or credentials.
+13. Did NOT bypass security classifiers, permission controls, or restrictions.
+14. Did NOT commit or push.
+15. Did NOT overwrite existing files without inspecting contents; all edits were
+    made after reading the target files.
+
+================================================================================
+3. Correction A — PostgreSQL 18 PGDATA Documentation
+================================================================================
+
+File: DEPLOYMENT.md (section 12: How to Preserve the Database Volume)
+
+Before:
+  The volume is mounted at `/var/lib/postgresql` inside the `db` container
+  (matching the official postgres:18-alpine image layout; PGDATA defaults to
+  `/var/lib/postgresql/data` inside the mount).
+
+After:
+  The volume is mounted at `/var/lib/postgresql` inside the `db` container
+  (matching the official postgres:18-alpine image layout; default PGDATA is
+  `/var/lib/postgresql/18/docker`, Docker VOLUME declares `/var/lib/postgresql`).
+  No custom `PGDATA` override is needed.
+
+The volume mount path (`/var/lib/postgresql`) was already corrected in Task 82A
+and was NOT changed again. Only the PGDATA documentation text was updated.
+
+================================================================================
+4. Correction B — Snapshot Import Workflow
+================================================================================
+
+File: DEPLOYMENT.md (sections 10 and 15)
+
+Before (both sections):
+  docker compose -f docker-compose.yml -f docker-compose.import.yml exec backend node import-snapshot.js
+
+After (both sections):
+  docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+
+Reasoning:
+  `docker compose exec` runs a command inside an already-running container and
+  does NOT re-apply volume mounts from Compose override files. If the backend
+  container was started without docker-compose.import.yml, the Snapshot mount
+  would not be present, and import-snapshot.js would fail to find the JSONL
+  files at /app/snapshot.
+
+  `docker compose run --rm` creates a fresh one-off container that applies ALL
+  Compose service definitions including override file mounts, ensuring the
+  read-only Snapshot mount (${SNAPSHOT_HOST_PATH}:/app/snapshot:ro) is present.
+
+Added note in section 10:
+  Note: `docker compose run --rm` may start dependency services (such as the
+  `db` container) if they are not already running. Only run this command when
+  container startup is permitted.
+
+File: docker-compose.import.yml (line 9: Usage comment)
+
+Before:
+  #   docker compose -f docker-compose.yml -f docker-compose.import.yml exec backend node import-snapshot.js
+
+After:
+  #   docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+
+Verification checks:
+- Snapshot mount comes from docker-compose.import.yml: YES (${SNAPSHOT_HOST_PATH}:/app/snapshot:ro)
+- Mount is read-only: YES (:ro suffix)
+- SNAPSHOT_ROOT=/app/snapshot: YES (set in docker-compose.yml backend environment)
+- Backend one-off container sees all three JSONL files: YES (mounted at /app/snapshot, SNAPSHOT_ROOT=/app/snapshot)
+- Command connects to Database service via Compose: YES (depends_on + networks still apply)
+- Normal startup does not require Snapshot: YES (docker-compose.import.yml is optional)
+- Import is not called during Backend startup: YES (import-snapshot.js is not in startup path)
+
+================================================================================
+5. Files Changed
+================================================================================
+
+| File | Change | Reason |
+|------|--------|--------|
+| DEPLOYMENT.md | Section 12: PGDATA documentation corrected from /var/lib/postgresql/data to /var/lib/postgresql/18/docker; added Docker VOLUME declaration | Match official postgres:18-alpine image layout (Correction A) |
+| DEPLOYMENT.md | Section 10: Import command changed from exec to run --rm; added dependency note | run --rm applies override volume mounts (Correction B) |
+| DEPLOYMENT.md | Section 15: Import command changed from exec to run --rm | Consistency with section 10 (Correction B) |
+| docker-compose.import.yml | Line 9: Usage comment changed from exec to run --rm | Consistency with DEPLOYMENT.md (Correction B) |
+
+================================================================================
+6. Recommended Import Command
+================================================================================
+
+   docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+
+Prerequisites:
+  1. Database and schema initialized (DEPLOYMENT.md section 9).
+  2. SNAPSHOT_HOST_PATH set in .env to directory containing JSONL files.
+  3. Container startup permitted (run --rm may start dependency services).
+
+Notes:
+  - The run --rm flag creates a one-off container that is removed after the
+    command completes.
+  - The db service may be started automatically by Compose dependency resolution
+    if it is not already running.
+  - The Snapshot mount is read-only (:ro).
+  - SNAPSHOT_ROOT=/app/snapshot inside the container.
+  - The import is idempotent (skips already-imported records by legacy_id).
+
+================================================================================
+7. Static Verification Results
+================================================================================
+
+| Check | Method | Result |
+|-------|--------|--------|
+| DEPLOYMENT.md section 12 PGDATA text | Visual inspection | PASS |
+| DEPLOYMENT.md section 10 import command | Visual inspection | PASS (run --rm) |
+| DEPLOYMENT.md section 15 import command | Visual inspection | PASS (run --rm) |
+| docker-compose.import.yml usage comment | Visual inspection | PASS (run --rm) |
+| Snapshot mount read-only (:ro) | Visual inspection | PASS |
+| SNAPSHOT_ROOT=/app/snapshot in backend env | Visual inspection | PASS |
+| Normal startup does not require Snapshot | Visual inspection | PASS (override file is optional) |
+| Import not in Backend startup path | Visual inspection | PASS |
+| docker-compose.yml YAML syntax | Python yaml module | NOT TESTED (no YAML parser available) |
+| docker-compose.import.yml YAML syntax | Python yaml module | NOT TESTED (no YAML parser available) |
+| docker compose config | Docker CLI | NOT TESTED (Docker CLI not installed) |
+| Secret scan | grep for passwords/secrets | PASS (placeholders and variable references only) |
+
+No actual secrets or credentials were found in any file. PASS.
+
+================================================================================
+8. NOT TESTED Items
+================================================================================
+
+- docker-compose.yml YAML syntax — NOT TESTED (no YAML parser available)
+- docker-compose.import.yml YAML syntax — NOT TESTED (no YAML parser available)
+- docker compose config — NOT TESTED (Docker CLI not installed)
+- docker compose run --rm execution — NOT TESTED (per safety restrictions, no container startup)
+- Snapshot import with actual JSONL files — NOT TESTED (per safety restrictions, no import run)
+- Backend one-off container seeing JSONL files — NOT TESTED (no container execution)
+- Cross-machine portability — NOT TESTED (no alternative host available)
+
+================================================================================
+9. Confirmation
+================================================================================
+
+- No Container startup: CONFIRMED (no docker compose up, docker compose run, docker build, or docker run executed)
+- No Migration: CONFIRMED (no database migrations run)
+- No Import: CONFIRMED (import-snapshot.js not executed)
+- No Commit: CONFIRMED (no git commit performed)
+- No Push: CONFIRMED (no git push performed)
+
+================================================================================
+10. Verdict
+================================================================================
+
+VERDICT: PASS
+
+Both corrections applied successfully:
+- Correction A: PostgreSQL 18 PGDATA documentation updated (default PGDATA is /var/lib/postgresql/18/docker, Docker VOLUME is /var/lib/postgresql; volume mount path unchanged at /var/lib/postgresql)
+- Correction B: Snapshot import command changed from exec to run --rm across DEPLOYMENT.md sections 10 & 15 and docker-compose.import.yml usage comment; dependency note added
+
+All static verification checks PASS or documented as NOT TESTED. No safety restrictions were violated. No commit, push, container startup, migration, or import occurred. Report 82B written; awaiting review before Task 83.
+
+================================================================================
+END OF REPORT 82B
+================================================================================

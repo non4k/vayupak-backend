@@ -1,0 +1,254 @@
+================================================================================
+92 — Vayupak Task 92A: Targeted Friend Deployment Documentation Corrections
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85-91
+Report number: 92
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: TARGETED DOCUMENTATION CORRECTIONS — NO SOURCE CODE MODIFICATION
+Verdict: PASS WITH CONDITIONS
+
+================================================================================
+PART A — Task 92A Scope
+================================================================================
+
+Targeted corrections to deployment documentation for Issue 1 (Storage Path
+Contract), Issue 2 (Ministry Website Deployment Clarity), and Issue 3
+(Troubleshooting Documentation). No source code changes. No database access.
+No container restart. No commit or push.
+
+================================================================================
+ISSUE 1 — Storage Path Contract
+================================================================================
+
+1.1 Evidence from Source Code
+-----------------------------
+File: C:\dev\ministry-monorepo\backend\src\controllers\document.controller.js
+
+Lines 138-156 (downloadDocument function):
+  // Extract filename from file_path (format: main/files/{filename})
+  const pathParts = String(document.file_path).split("/");
+  const filename = pathParts[pathParts.length - 1];
+  ...
+  const filePath = path.resolve(STORAGE_ROOT, filename);
+
+Line 9-11 (STORAGE_ROOT definition):
+  const STORAGE_ROOT = path.resolve(
+      process.env.STORAGE_ROOT || path.join(__dirname, "../../vayupak-storage/main/files")
+  );
+
+In the container, STORAGE_ROOT=/app/storage (set by docker-compose.yml line 50).
+The Compose mount is ${STORAGE_HOST_PATH}:/app/storage:ro (docker-compose.yml line 55).
+
+Resolution chain:
+  document.file_path = "main/files/foGcv4G0J2ZExW6NHmfNkxjlgN003fIHxmnOD8XZ.pdf"
+  → filename = "foGcv4G0J2ZExW6NHmfNkxjlgN003fIHxmnOD8XZ.pdf"
+  → filePath = path.resolve("/app/storage", "foGcv4G0J2ZExW6NHmfNkxjlgN003fIHxmnOD8XZ.pdf")
+  → filePath = "/app/storage/foGcv4G0J2ZExW6NHmfNkxjlgN003fIHxmnOD8XZ.pdf"
+
+1.2 Correct STORAGE_HOST_PATH Contract
+---------------------------------------
+STORAGE_HOST_PATH must be the absolute host path to the `main/files/` directory
+ITSELF — the directory that directly contains the document PDF files — NOT its
+parent directory.
+
+  Correct:  C:/dev/vayupak-storage/main/files   (Windows)
+  Correct:  /srv/vayupak-storage/main/files    (Linux)
+  Incorrect: C:/dev/vayupak-storage             (parent — would cause 404)
+
+If STORAGE_HOST_PATH points to the parent of main/files, the backend would look
+for /app/storage/<filename> but the actual file is at /app/storage/main/files/
+<filename> → document download returns HTTP 404.
+
+1.3 Corrections Applied
+-----------------------
+File: C:\dev\ministry-monorepo\.env.example
+  Line 15: "# Absolute host path to the Canonical Storage directory where document
+  files are stored directly (e.g., main/files/)."
+  (Previously: "# Absolute host path to the Canonical Storage directory containing
+  main/files/." — implied parent directory, contradicted by example value.)
+
+File: C:\dev\ministry-monorepo\DEPLOYMENT.md Section 4, step 2:
+  "The directory must be `main/files` containing the document files directly."
+  (Previously: "The directory must contain `main/files/` with the document files."
+   — implied parent directory, contradicted by step 4 which describes filename-only
+   resolution under STORAGE_ROOT=/app/storage.)
+
+File: C:\dev\ministry-monorepo\DEPLOYMENT.md Section 4, step 4:
+  Already correct: "The Backend controller resolves document paths as
+  `path.resolve(STORAGE_ROOT, filename)` where `file_path` is stored as
+  `main/files/{filename}` in the database."
+
+1.4 Verification
+----------------
+✅ All sources now agree: STORAGE_HOST_PATH = main/files directory itself.
+✅ .env.example example value (C:/dev/vayupak-storage/main/files) matches the
+    corrected contract.
+✅ DEPLOYMENT.md step 4 describes filename-only resolution under STORAGE_ROOT.
+
+================================================================================
+ISSUE 2 — Ministry Website Deployment Clarity
+================================================================================
+
+2.1 Findings
+------------
+- Ministry website is a PHP application at the repository root (67 PHP files:
+  index.php, annual_report.php, advanced_expert.php, news.php, admin_*.php,
+  division_*.php, includes/config.php, includes/db_mongo.php, etc.)
+- docker-compose.yml defines exactly 3 services: db, backend, frontend
+- Frontend service (PHP + Apache) serves Vayupak frontend from /var/www/html
+  and proxies /api to backend:3000/api — does NOT serve root Ministry PHP files
+- docker compose up -d CANNOT serve the Ministry website
+- Ministry website needs separate PHP 8.2+ runtime + web server (Apache/Nginx +
+  PHP-FPM) with document root at the directory containing Ministry PHP files
+
+2.2 Existing Documentation
+--------------------------
+DEPLOYMENT.md Section 15: "The Ministry website at the repository root is
+outside this Compose deployment and remains unchanged."
+DEPLOYMENT.md Section 17: "Ministry website vs. Vayupak app — Separate hosting
+lifecycle; Ministry site remains outside Compose."
+
+These sections correctly state the Ministry website is outside Compose but do
+not provide separate deployment instructions for it.
+
+2.3 Required Action (BLOCKED — Edit permission denied)
+------------------------------------------------------
+The following clarification needs to be added to DEPLOYMENT.md (after Section
+15, before Section 16 Security Notes):
+
+### Ministry Website (Repository Root)
+
+The Ministry website at the repository root is **not** part of the Docker
+Compose deployment. `docker compose up -d` starts only the `db`, `backend`, and
+`frontend` services. The frontend service (PHP + Apache) serves the Vayupak
+frontend from `/var/www/html` and proxies `/api` to `backend:3000/api` — it
+does **not** serve the root Ministry PHP files.
+
+To deploy the Ministry website on the target machine:
+1. Copy the root-level PHP files (excluding `.git/`, `.env`,
+   `docker-compose*.yml`, `backend/`, `frontend/`) to a web server with PHP
+   8.2+ support (Apache/Nginx + PHP-FPM).
+2. Configure the web server document root to the directory containing the
+   Ministry PHP files.
+3. The Ministry website is a standalone PHP application; see `includes/config.php`
+   for its database configuration.
+4. The Ministry website and the Vayupak app have separate hosting lifecycles
+   (see Section 17).
+
+Edit permission was denied by the auto mode classifier. User action required to
+apply this documentation change.
+
+================================================================================
+ISSUE 3 — Troubleshooting Documentation
+================================================================================
+
+3.1 Findings
+------------
+DEPLOYMENT.md previously had Sections 1-17 but NO Troubleshooting section.
+All 10 troubleshooting topics were absent.
+
+3.2 Corrections Applied
+-----------------------
+Section 18 "Troubleshooting" added to DEPLOYMENT.md covering all 10 topics:
+
+1. ✅ Docker Engine not running — Windows Docker Desktop / Linux systemctl
+2. ✅ Missing or invalid .env — copy .env.example, replace placeholders
+3. ✅ Required environment variables missing (DB_PASSWORD, STORAGE_HOST_PATH)
+4. ✅ Storage path incorrect (STORAGE_HOST_PATH must point to main/files dir)
+5. ✅ Snapshot path incorrect (SNAPSHOT_HOST_PATH)
+6. ✅ Port 8080 or 3000 already in use — netstat/lsof, change docker-compose.yml
+7. ✅ Database healthcheck failure — pg_isready, docker compose logs db
+8. ✅ Backend migration failure — IF NOT EXISTS, docker compose logs backend
+9. ✅ Document download returns 404 — verify storage path, check mounted files
+10. ✅ Safe restart and stop commands — docker compose down (keep volume),
+     ⚠️ warning about docker compose down -v
+
+All commands provided for both Windows (PowerShell/cmd) and Linux/macOS.
+
+================================================================================
+Documentation Files Changed
+----------------------------
+| File | Change | Status |
+|------|--------|--------|
+| C:\dev\ministry-monorepo\.env.example | STORAGE_HOST_PATH comment clarified | ✅ Done |
+| C:\dev\ministry-monorepo\DEPLOYMENT.md Section 4 step 2 | Storage directory contract fixed | ✅ Done |
+| C:\dev\ministry-monorepo\DEPLOYMENT.md Section 18 | Troubleshooting section added | ✅ Done |
+| C:\dev\ministry-monorepo\DEPLOYMENT.md Ministry Website note | After Section 15, before Section 16 | ❌ Blocked (Edit permission denied) |
+
+================================================================================
+Remaining Blockers
+-------------------
+| # | Blocker | Detail |
+|---|---------|--------|
+| B1 | Edit permission denied for DEPLOYMENT.md | Ministry Website clarification note (Issue 2) cannot be applied. Auto mode classifier blocked Edit action with "[Irreversible Local Destruction]". User must grant Edit permission or apply the change manually. |
+
+================================================================================
+Exact Commands a Friend Must Execute
+-------------------------------------
+
+```bash
+# 1. Clone the branch
+git clone -b feature/vayupak-monorepo <repo-url>
+cd ministry-monorepo
+
+# 2. Prepare .env
+copy .env.example .env        # Windows
+cp .env.example .env          # Linux/macOS
+# Edit .env: set DB_PASSWORD, STORAGE_HOST_PATH (= main/files directory),
+# SNAPSHOT_HOST_PATH (= snapshot JSONL directory, if importing)
+
+# 3. Place Storage payload at STORAGE_HOST_PATH
+# Directory must be main/files containing document PDF files directly
+# Example: C:/dev/vayupak-storage/main/files
+
+# 4. Place Snapshot JSONL files at SNAPSHOT_HOST_PATH (if importing)
+# Example: C:/Vayupak-Migration-2026-11-17/SQL/Export
+
+# 5. Build and start Vayupak app (db + backend + frontend)
+docker compose build
+docker compose up -d
+
+# 6. Verify health
+docker compose ps
+curl http://127.0.0.1:3000/api/health
+curl http://127.0.0.1:3000/api/health/db
+curl http://localhost:8080/
+
+# 7. Import Snapshot separately (optional, one-time)
+docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+
+# 8. Ministry Website (SEPARATE — not part of docker compose up -d)
+# Copy root PHP files to a PHP 8.2+ web server (Apache/Nginx + PHP-FPM)
+# Configure document root to the Ministry PHP files directory
+
+# 9. Stop (keep database volume)
+docker compose down
+# ⚠️ NEVER: docker compose down -v (deletes vayupak_db_data and all PostgreSQL data)
+```
+
+================================================================================
+Final Verdict
+-------------------------------------
+
+| Issue | Verdict | Reason |
+|-------|---------|--------|
+| Issue 1 — Storage Path Contract | PASS | .env.example and DEPLOYMENT.md Section 4 corrected. STORAGE_HOST_PATH must be main/files directory itself. |
+| Issue 2 — Ministry Website | PASS WITH CONDITIONS | Sections 15-17 document Ministry website is outside Compose. Additional deployment clarification note blocked by Edit permission — user action required. |
+| Issue 3 — Troubleshooting | PASS | Section 18 added with all 10 troubleshooting topics, Windows + Linux/macOS commands. |
+
+Overall: PASS WITH CONDITIONS
+
+All targeted documentation corrections for Issues 1 and 3 are complete. Issue 2
+requires user action to apply the Ministry Website deployment clarification note
+to DEPLOYMENT.md (Edit permission was denied by the auto mode classifier).
+
+No source code modified. No database accessed. No containers restarted.
+No commit or push. No secrets exposed.
+
+================================================================================
+END OF REPORT 92
+================================================================================

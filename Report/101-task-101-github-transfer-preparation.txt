@@ -1,0 +1,225 @@
+================================================================================
+TASK 101 — GitHub Transfer Preparation (READ-ONLY)
+Vayupak e-Circular Portal / Ministry Monorepo
+================================================================================
+
+Target repository : https://github.com/giftget5436-dot/ministry.git
+Target branch     : feature/vayupak-monorepo
+Workspace         : C:\dev\ministry-monorepo
+Report location   : C:\dev\vayupak-backend\Report\101-task-101-github-transfer-preparation.txt
+Mode              : READ-ONLY (no add/commit/push/reset/clean/checkout performed)
+Date              : 2026-11-23
+
+--------------------------------------------------------------------------------
+EXECUTIVE SUMMARY
+--------------------------------------------------------------------------------
+The ministry monorepo on branch feature/vayupak-monorepo is ready in structure
+for transfer to GitHub, subject to the following conditions:
+
+  * The branch feature/vayupak-monorepo is LOCAL-ONLY. It has never been pushed.
+    There is no origin/feature/vayupak-monorepo remote-tracking branch and no
+    upstream configured. origin/main is the only remote branch and equals local
+    HEAD d902f6b (ahead/behind = 0/0).
+
+  * Working tree is unclean: 3 modified files, 6 untracked paths (directories
+    backend/ and frontend/ counted as untracked), 0 staged changes. These must
+    be committed before transfer, but ONLY with explicit user authorization.
+
+  * Git history contains hardcoded credentials in commit 456046d ("Update
+    ministry website"). Files involved: includes/db_mongo.php (hardcoded
+    MongoDB Atlas connection URI with embedded credentials) and admin_login.php
+    (hardcoded admin username/password comparison). Current working tree has
+    been remediated to use getenv() (Reports 94-95), but the values remain
+    exposed in git history at commit 456046d. Real values are NOT disclosed
+    anywhere in this report, per security constraint.
+
+  * Deployment artifacts are present: docker-compose.yml,
+    docker-compose.import.yml, .env.example, DEPLOYMENT.md, backend/Dockerfile,
+    frontend/Dockerfile, backend/database/migrations/001_initial_schema.sql,
+    backend/import-snapshot.js. DEPLOYMENT.md Section 15.5 documents the
+    Ministry website (repository root PHP files) as OUTSIDE Docker Compose.
+
+  * .env is NOT tracked; node_modules/ is NOT tracked; storage/snapshot/export
+    directories are NOT tracked and are covered by .gitignore. No real secrets
+    or report/snapshot data would be published.
+
+RECOMMENDATION: Do NOT commit or push without explicit user authorization.
+Pending user decisions: (1) credential rotation (MongoDB Atlas + admin
+passwords), (2) git history cleanup of commit 456046d, (3) commit the working
+tree, (4) push feature/vayupak-monorepo to origin.
+
+--------------------------------------------------------------------------------
+CHECK A — REPOSITORY AND BRANCH
+--------------------------------------------------------------------------------
+A.1 Local repository: C:\dev\ministry-monorepo (git repository, on branch
+    feature/vayupak-monorepo)
+
+A.2 Local HEAD: d902f6b (commit "Initial commit: Vayupak Backend Express
+    server with PostgreSQL" — note: this is the monorepo's initial commit on
+    the feature branch; the ministry website history lives in the same repo)
+
+A.3 Remote: origin = https://github.com/giftget5436-dot/ministry.git
+    Remote branches: origin/main ONLY (= d902f6b, equals local HEAD)
+    ahead/behind origin/main: 0/0
+
+A.4 Branch feature/vayupak-monorepo:
+    - LOCAL-ONLY. No upstream configured.
+    - No origin/feature/vayupak-monorepo remote-tracking branch exists.
+    - Never pushed to GitHub.
+    - `git rev-parse @{u}` -> fatal: no upstream configured
+    - `git rev-parse origin/feature/vayupak-monorepo` -> fatal: unknown revision
+
+A.5 Working tree (uncommitted):
+    - Modified (3): .gitignore, admin_login.php, includes/db_mongo.php
+    - Untracked (6 paths incl. directories): .env.example, DEPLOYMENT.md,
+      backend/, docker-compose.import.yml, docker-compose.yml, frontend/
+    - Staged: 0
+
+A.6 Note: per memory reports 78-80, backend/ (22 files) and frontend/ (17
+    files) were copied byte-identically into the monorepo on this branch;
+    .gitignore was updated (append-only, scoped rules). Source repos and
+    ministry root were unmodified at import time. No commit/push performed.
+
+--------------------------------------------------------------------------------
+CHECK B — FILE SCOPE (what would be published)
+--------------------------------------------------------------------------------
+B.1 Tracked files (git ls-files): ~250 files, including ministry website PHP
+    pages, Certificate/ images, img/ assets, includes/, assets/, functions/,
+    package.json, package-lock.json, vercel.json, firebase.json, etc.
+
+B.2 Untracked non-ignored files that WOULD be added on commit:
+    .env.example
+    DEPLOYMENT.md
+    backend/.dockerignore, backend/.gitignore, backend/Dockerfile,
+    backend/Dockerfile.dockerignore,
+    backend/database/migrations/001_initial_schema.sql,
+    backend/import-snapshot.js, backend/package-lock.json, backend/package.json,
+    backend/server.js,
+    backend/src/app.js, backend/src/config/database.js,
+    backend/src/controllers/{category,department,document,health}.controller.js,
+    backend/src/models/{category,department,document}.model.js,
+    backend/src/routes/{category,department,document,health}.routes.js,
+    backend/test/integration/{api-endpoints,db-connection,parameterized-query}.test.js
+    docker-compose.import.yml
+    docker-compose.yml
+    frontend/BACKEND_HANDOFF.txt, frontend/BACKEND_HANDOFF_REVIEW.txt,
+    frontend/Dockerfile, frontend/Dockerfile.dockerignore, frontend/README.md,
+    frontend/admin.html, frontend/admin.php,
+    frontend/assets/css/custom.css, frontend/assets/data/documents.json,
+    frontend/assets/images/logo.png, frontend/assets/images/logo.svg,
+    frontend/assets/js/app.js, frontend/director.html, frontend/director.php,
+    frontend/docker/apache-vhost.conf, frontend/img/Ministry.webp,
+    frontend/index.html, frontend/index.php,
+    frontend/superadmin.html, frontend/superadmin.php
+
+B.3 Exclusion verification (security):
+    - .env            : NOT tracked. Covered by .gitignore rule ".env".        PASS
+    - node_modules/   : NOT tracked. Covered by .gitignore rule "node_modules/". PASS
+    - /storage/       : NOT tracked. Covered by .gitignore (/storage/,
+      /backend/storage/, /frontend/storage/).                                   PASS
+    - /snapshot/      : NOT tracked. Covered by .gitignore (/snapshot/,
+      /backend/snapshot/).                                                      PASS
+    - /export/        : NOT tracked. Covered by .gitignore (/export/,
+      /backend/export/).                                                        PASS
+    - Report/         : NOT in monorepo (Report/ lives in c:\dev\vayupak-backend,
+      a separate repo). Not published.                                          PASS
+    - *.tmp/*.temp    : Covered by .gitignore.                                  PASS
+
+B.4 Hygiene note (not a blocker): .DS_Store is TRACKED (present in git ls-files)
+    despite a .gitignore rule. Consider removing from index before transfer if
+    desired. No credential files are tracked.
+
+--------------------------------------------------------------------------------
+CHECK C — SECRET / GIT HISTORY RISK
+--------------------------------------------------------------------------------
+C.1 Hardcoded credentials exist in git history at commit 456046d
+    ("Update ministry website"). This is the ONLY commit in all history
+    containing a hardcoded MongoDB connection string
+    (`git log --all -S 'mongodb+srv://'` returns only 456046d).
+
+C.2 Files involved (commit position + filename, values NOT disclosed):
+    - 456046d : includes/db_mongo.php
+        Line: $mongo_uri = "mongodb+srv://<user>:<pass>@<cluster>.mongodb.net/";
+        (Hardcoded MongoDB Atlas URI with embedded username + password.)
+    - 456046d : admin_login.php
+        Line: if ($username === '<admin>' && $password === '<pass>')
+        (Hardcoded admin username/password comparison.)
+
+C.3 Current working-tree state (remediated, Reports 94-95):
+    - admin_login.php : uses getenv('ADMIN_USERNAME') / getenv('ADMIN_PASSWORD')
+    - includes/db_mongo.php : uses $mongo_uri = getenv('MONGO_URI')
+    Real secrets are NOT in the working tree; .env is untracked.
+
+C.4 Git history risk: commit 456046d remains in origin/main history (d902f6b).
+    Any clone/fetch of origin/main will expose the hardcoded credentials.
+    Rotation of the MongoDB Atlas credentials and admin passwords, plus a
+    git history cleanup decision (e.g. filter-branch / BFG / rebase), are
+    REQUIRED before public transfer IF the history must not contain secrets.
+    These actions await explicit user authorization. No history rewrite was
+    performed (read-only task).
+
+C.5 .env file: does NOT exist in commit 456046d; not tracked anywhere. No .env
+    would be published.
+
+--------------------------------------------------------------------------------
+CHECK D — DEPLOYMENT READINESS
+--------------------------------------------------------------------------------
+D.1 Deployment artifacts present:
+    - docker-compose.yml              : EXISTS (services: db, backend)
+    - docker-compose.import.yml       : EXISTS
+    - .env.example                    : EXISTS (placeholders only, no real secrets)
+    - DEPLOYMENT.md                   : EXISTS
+    - backend/Dockerfile              : EXISTS
+    - frontend/Dockerfile             : EXISTS
+    - backend/database/migrations/001_initial_schema.sql : EXISTS (13.3K)
+    - backend/import-snapshot.js      : EXISTS
+
+D.2 docker-compose.yml services:
+    - db      : postgres:18-alpine (POSTGRES_DB=vayupak_db, POSTGRES_USER=vayupak_app,
+      POSTGRES_PASSWORD from ${DB_PASSWORD:?})
+    - backend : Node.js 24 / Express, builds from backend/Dockerfile,
+      depends_on db (healthy), mounts backend/ read-only
+    (storage is an external bind mount, read-only)
+
+D.3 Ministry website scope:
+    DEPLOYMENT.md line 15 / Section 15.5: "The Ministry website at the
+    repository root is outside this Compose deployment and remains unchanged."
+    Confirmed: Ministry website (root PHP files) is documented as OUTSIDE
+    Docker Compose.
+
+D.4 First-time DB init: Compose creates vayupak_db and vayupak_app automatically
+    on first `docker compose up`. Snapshot import via import-snapshot.js using
+    docker-compose.import.yml. DEPLOYMENT.md contains runbook (build, up, ps,
+    logs, down, backup).
+
+D.5 .env.example contains placeholder values only (no real credentials).
+
+--------------------------------------------------------------------------------
+CHECK E — REPORT DELIVERY
+--------------------------------------------------------------------------------
+This report (101-task-101-github-transfer-preparation.txt) is written to
+C:\dev\vayupak-backend\Report/ in 3-digit format (previous report = 100).
+No source code, git history, or working-tree files were modified.
+
+--------------------------------------------------------------------------------
+OVERALL READINESS ASSESSMENT
+--------------------------------------------------------------------------------
+STATUS: READY FOR TRANSFER STRUCTUREALLY; BLOCKED ON USER AUTHORIZATION
+                                                               for commit/push
+
+Blockers (require explicit user action):
+  [1] Working tree uncommitted (3 modified + 6 untracked paths). Must be
+      committed on feature/vayupak-monorepo before push.
+  [2] Commit 456046d exposes hardcoded credentials in git history
+      (includes/db_mongo.php, admin_login.php). Credential rotation +
+      git-history-cleanup decision required before public transfer if secrets
+      must not appear in history.
+  [3] No upstream / remote-tracking branch for feature/vayupak-monorepo;
+      branch must be pushed to origin as feature/vayupak-monorepo.
+
+No commit/push performed in this task. All findings are read-only.
+Real secret values are disclosed nowhere in this report.
+
+================================================================================
+END OF REPORT 101
+================================================================================

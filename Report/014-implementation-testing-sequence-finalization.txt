@@ -1,0 +1,319 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.5: IMPLEMENTATION & TESTING SEQUENCE FINALIZATION
+================================================================================
+
+ประเภทงาน: READ-ONLY TARGETED REPORT CORRECTION (ไม่มีการ Implement)
+วันที่: 2026-11-18
+
+ไฟล์อ้างอิง (อ่านอย่างเดียว ห้ามแก้ไข):
+  - Report/10.4-task10.3-final-inventory-sequence-correction.txt
+  - Report/10.3-final-data-mapping-api-inventory-validation.txt
+
+ไฟล์รายงานใหม่: Report/10.5-implementation-testing-sequence-finalization.txt
+สถานะ: รายงานตรวจสอบและแก้ไขช่องว่างที่เหลือจาก Task 10.4
+================================================================================
+
+--------------------------------------------------------------------------------
+สารบัญ (TABLE OF CONTENTS)
+--------------------------------------------------------------------------------
+1. PostgreSQL Schema Implementation Sequence
+2. API Implementation and Testing Sequence (Design → Approval → Implement → Test → Enable → Deploy)
+3. Required Testing Checklist by API Type
+4. Approval Gate Consistency Audit
+5. Final Project Workflow
+6. Preserve Existing Correct Findings from Task 10.3 and Task 10.4
+7. Strict Safety & Scope
+================================================================================
+
+--------------------------------------------------------------------------------
+1. POSTGRESQL SCHEMA IMPLEMENTATION SEQUENCE
+--------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------
+1.1 ลำดับการดำเนินการหลังได้รับอนุมัติ Gate 1–3
+--------------------------------------------------------------------------------
+
+| ขั้นตอน | รายละเอียด | หมายเหตุ |
+|---------|-------------|---------|
+| 1 | Design PostgreSQL Schema | ออกแบบตาราง departments, categories, users, attachments, documents, audit_logs รวมทั้ง Indexes และ Constraints | การออกแบบยังไม่ใช่การสร้างฐานข้อมูลจริง |
+| 2 | Review Schema และ Constraints | ตรวจสอบ Primary Keys, Foreign Keys, Indexes, Constraints, Data Types | ตรวจสอบเฉพาะในเอกสาร設計 ไม่เชื่อมต่อฐานข้อมูลจริง |
+| 3 | อนุมัติ Schema และ Migration Plan (Gate 3) | ผู้ใช้อนุมัติสคีปและแผนマイกรレーション | Gate 3 ผ่านแล้วไม่ได้หมายถึง Agent สร้าง Schema ได้เอง |
+| 4 | รอคำสั่งอนุญาตให้ Implement โดยตรงจากผู้ใช้ | ผู้ใช้สั่งให้สร้าง Schema ใน Environment ที่ได้รับอนุญาต | ต้องมีคำสั่งโดยตรงจากผู้ใช้ ไม่ใช่ Agent ตัดสินใจเอง |
+| 5 | สร้าง PostgreSQL Schema ใน Environment ที่ได้รับอนุญาต | สร้างตาราง ตรวจสอบ Tables, Columns, Primary Keys, Foreign Keys, Indexes และ Constraints | ห้ามสร้าง Schema ใน Task นี้ (Read-Only) |
+| 6 | ตรวจสอบ Tables, Columns, Primary Keys, Foreign Keys, Indexes และ Constraints | ยืนยันว่าสคีปที่สร้างขึ้นตรงกับที่ออกแบบและได้รับอนุมัติ | ยังไม่ดำเนินการใน Task นี้ |
+| 7 | เตรียม Seed Data ตาม Mapping และ Default Rules ที่ได้รับอนุมัติ | เตรียมข้อมูลตัวอย่างสำหรับแต่ละตาราง | ต้องอยู่ภายใต้ Mapping และ Default Rules ที่ผ่าน Gate 1–2 |
+| 8 | ตรวจสอบ Seed Data ก่อนนำเข้า | ยืนยันความถูกต้องของ Seed Data | ยังไม่ดำเนินการใน Task นี้ |
+| 9 | แยกการ Import ข้อมูลจริงออกเป็นขั้นตอนเฉพาะ ซึ่งต้องได้รับอนุญาตก่อน | การ Import Legacy Data แยกจาก Seed Data ต้องได้รับอนุญาตโดยตรงจากผู้ใช้ | ห้าม Import Snapshot หรือข้อมูล Legacy ใน Task นี้ |
+
+--------------------------------------------------------------------------------
+1.2 ข้อจำกัดสำคัญ
+--------------------------------------------------------------------------------
+
+- การอนุมัติแบบ Design (Gate 3) **ไม่ได้หมายถึง** อนุญาตให้สร้างฐานข้อมูลจริง
+- Gate 3 ผ่านแล้ว **ไม่ได้หมายความว่า** Agent สามารถสร้าง Schema ได้เอง
+- ห้ามสร้าง Schema หรือเชื่อมต่อ PostgreSQL ใน Task นี้
+- ห้าม Import Snapshot หรือข้อมูล Legacy
+- ห้ามสมมติว่า Seed Data ทั้งหมดพร้อมใช้งาน
+- หากพบความขัดแย้งเกี่ยวกับการอนุมัติ ให้บันทึกใน Section 4 และเสนอข้อความแก้ไข โดยไม่ตัดสินใจอนุมัติแทนผู้ใช้
+
+--------------------------------------------------------------------------------
+2. API IMPLEMENTATION AND TESTING SEQUENCE
+--------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------
+2.1 ลำดับหกขั้นตอน (Design → Approval → Implement → Test → Enable → Deploy)
+--------------------------------------------------------------------------------
+
+| ขั้น | ชื่อขั้น | รายละเอียด | API ที่เกี่ยวข้อง | เงื่อนไขก่อนดำเนินการ |
+|------|---------|-------------|-------------------|------------------------|
+| A | Design | ออกแบบ API Contract, กำหนด Request / Response, Validation และ Error Handling, กำหนด Authentication / Authorization ตามประเภท API | ทุก API | Gate 1 (Data Mapping) และ Gate 2 (Default Rules) |
+| B | Approval | ตรวจ Mapping และ Default Rules, ตรวจ Schema และ Migration Plan, ตรวจ Authentication / Authorization สำหรับ API ที่ต้องใช้สิทธิ์, ขออนุมัติจากผู้ใช้ก่อนเริ่ม Implement | ทุก API | Gate 1–3 สำหรับ Public Read, Gate 4 สำหรับ API ต้อง Auth |
+| C | Implement | เขียน Endpoint ตาม Contract ที่ได้รับอนุมัติ, เขียน Validation และ Authorization Middleware, **ยังไม่เปิด API** ให้ผู้ใช้เรียกใช้งานจริง | ทุก API | ผ่าน Gate ที่เกี่ยวข้อง และได้รับอนุญาตจากผู้ใช้ |
+| D | Test | ทดสอบ Endpoint ใน Environment ที่ได้รับอนุญาต, ทดสอบ Success / Failure / Invalid Input, ทดสอบ Authentication และ Authorization, ตรวจสอบ Response และข้อมูลที่ถูกบันทึก, แก้ไขข้อผิดพลาดก่อน Enable | ทุก API | Implement เสร็จสมบูรณ์ |
+| E | Enable | เปิด API เฉพาะ Endpoint ที่ผ่านการทดสอบ, ตรวจสอบการเข้าถึงตามสิทธิ์, ตรวจสอบ Logging และ Error Handling | ทุก API | ผ่าน Test และได้รับอนุญาตจากผู้ใช้ |
+| F | Deploy | นำระบบขึ้น Environment เป้าหมายหลังได้รับอนุมัติ, ตรวจสอบความพร้อมก่อนเปิดให้ใช้งานจริง | ทุก API | Enable เสร็จสมบูรณ์ และได้รับอนุมัติจากผู้ใช้ |
+
+--------------------------------------------------------------------------------
+2.2 การแยก Implement และ Enable อย่างชัดเจน
+--------------------------------------------------------------------------------
+
+- Implement = เขียนโค้ดและสร้าง Endpoint (ยังไม่เปิดให้ใช้งาน)
+- Enable = เปิดให้ Endpoint รับคำขอจริง
+- สองขั้นตอนนี้ **ต้องแยกจากกัน** ไม่สามารถรวมอยู่ในขั้นเดียวกัน
+- GET /api/v1/documents/public: Implement หลัง Gate 1–3, Enable หลัง Gate 4
+- GET /api/v1/documents/{id}: Design ได้ล่วงหน้า, Implement หลัง Gate 4, Enable หลังผ่าน Test
+- POST /api/v1/documents/{id}/metrics (Write Endpoint): Implement และ Enable หลัง Gate 4 เท่านั้น
+
+--------------------------------------------------------------------------------
+3. REQUIRED TESTING CHECKLIST BY API TYPE
+--------------------------------------------------------------------------------
+
+หมายเหตุ: รายการข้างต้นเป็นเกณฑ์สำหรับออกแบบ Test Plan เท่านั้น ห้ามเขียน Test Code หรือเรียก API จริงใน Task นี้
+
+--------------------------------------------------------------------------------
+3.1 Public Read API — GET /api/v1/documents/public
+--------------------------------------------------------------------------------
+
+| # | รายการทดสอบ | เกณฑ์ผ่าน |
+|---|-------------|-----------|
+| 1 | เอกสารที่เผยแพร่แล้ว (is_published = true) และไม่ถูกลบ (deleted_at IS NULL) สามารถเรียกดูได้ | คืนข้อมูลเอกสารที่ตรงเงื่อนไข |
+| 2 | เอกสารที่ยังไม่เผยแพร่ (is_published = false) ไม่ปรากฏใน Public Read | ไม่รวมเอกสารที่ยังไม่เผยแพร่ใน Response |
+| 3 | เอกสารที่ถูกลบ (deleted_at ไม่เป็น NULL) ไม่ปรากฏใน Public Read | ไม่รวมเอกสารที่ถูกลบใน Response |
+| 4 | การจัดการ NULL และข้อมูลที่ขาดหายเป็นไปตาม Mapping Rules ที่ได้รับอนุมัติ | フィールドที่ขาดส่งค่า null หรือค่าเริ่มต้นตามกฎ |
+| 5 | Response ตรงกับ API Contract ที่ได้รับอนุมัติ | โครงสร้าง JSON ตรงตาม specification |
+
+--------------------------------------------------------------------------------
+3.2 Authenticated Read API — GET /api/v1/documents/{id}
+--------------------------------------------------------------------------------
+
+| # | รายการทดสอบ | เกณฑ์ผ่าน |
+|---|-------------|-----------|
+| 1 | ไม่สามารถเข้าถึงโดยไม่มี Authentication | ส่งคืน HTTP 401 Unauthorized |
+| 2 | ตรวจสอบสิทธิ์ตาม Role/Permission | ผู้ใช้ที่ไม่มีสิทธิ์ได้รับ HTTP 403 Forbidden |
+| 3 | ไม่เปิดเผยเอกสารที่ผู้ใช้ไม่มีสิทธิ์เข้าถึง | ไม่คืนข้อมูลเอกสารที่เกินขอบเขตสิทธิ์ |
+| 4 | ตรวจสอบเอกสารที่ยังไม่เผยแพร่และเอกสารที่ถูกลบตามสิทธิ์ | เฉพาะผู้มีสิทธิ์เท่านั้นที่เห็นเอกสารเหล่านี้ |
+| 5 | ปฏิเสธ Token หรือ Session ที่ไม่ถูกต้องตามกลไกที่อนุมัติ | ส่งคืน HTTP 401 Unauthorized |
+
+--------------------------------------------------------------------------------
+3.3 Write API — POST/PUT/PATCH /api/v1/documents
+--------------------------------------------------------------------------------
+
+| # | รายการทดสอบ | เกณฑ์ผ่าน |
+|---|-------------|-----------|
+| 1 | ตรวจสอบ Authentication และ Authorization | ต้องมี Token ที่ถูกต้องและมีสิทธิ์ที่เหมาะสม |
+| 2 | ตรวจสอบ Required Fields และ Data Types | ปฏิเสธคำขอที่ขาดฟิลด์บังคับหรือชนิดข้อมูลไม่ถูกต้อง |
+| 3 | ปฏิเสธ Invalid Input | คืน HTTP 400 พร้อมข้อความแจ้งข้อผิดพลาด |
+| 4 | ป้องกันการแก้ไขข้อมูลที่ไม่มีสิทธิ์ | ผู้ใช้แก้ไขได้เฉพาะข้อมูลในขอบเขตสิทธิ์ของตน |
+| 5 | ตรวจสอบผลลัพธ์หลังบันทึกข้อมูล | ข้อมูลถูกบันทึกถูกต้องในฐานข้อมูล |
+| 6 | ตรวจสอบ Error Handling เมื่อเกิดความผิดพลาด | ระบบจัดการข้อผิดพลาดอย่างเหมาะสม ไม่เปิดเผยข้อมูลภายใน |
+
+--------------------------------------------------------------------------------
+3.4 Metrics API — POST /api/v1/documents/{id}/metrics
+--------------------------------------------------------------------------------
+
+| # | รายการทดสอบ | เกณฑ์ผ่าน |
+|---|-------------|-----------|
+| 1 | ตรวจสอบสิทธิ์หรือกลไกป้องกันการส่งคำขอซ้ำตาม Contract ที่อนุมัติ | ผ่านกลไกที่ออกแบบไว้ (เช่น deduplication, idempotency) |
+| 2 | ทดสอบ View และ Download แยกวัตถุประสงค์ | type=view และ type=download นับแยกกันอย่างถูกต้อง |
+| 3 | ตรวจสอบ Idempotency / Deduplication ตามแบบที่ออกแบบ | คำขอซ้ำไม่ทำให้ยอดนับเพิ่มขึ้นผิดปกติ |
+| 4 | ตรวจสอบว่าไม่เพิ่มยอดจากคำขอที่ไม่ผ่านเงื่อนไข | คำขอที่ไม่ถูกต้องไม่ส่งผลต่อจำนวน views/downloads |
+| 5 | ไม่ถือว่า Frontend in-memory counter เป็นยอด Legacy | ยอดใน Frontend ไม่ถูกใช้เป็นข้อมูล Legacy |
+
+--------------------------------------------------------------------------------
+4. APPROVAL GATE CONSISTENCY AUDIT
+--------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------
+4.1 ตารางตรวจสอบความสอดคล้องระหว่าง Approval Gates
+--------------------------------------------------------------------------------
+
+| Activity | Required Approval | Additional User Authorization | Status |
+|----------|-------------------|-------------------------------|--------|
+| Design Schema | Gate 1 (Data Mapping), Gate 2 (Default Rules) | ไม่เริ่ม Implement | UNKNOWN (ยังไม่มีการ Design จริง) |
+| Create PostgreSQL Schema | Gate 3 (Schema & Migration Plan) | ต้องได้รับอนุญาตโดยตรงจากผู้ใช้ | UNKNOWN (ยังไม่ได้สร้าง Schema) |
+| Prepare Seed Data | Gate 1 (Data Mapping), Gate 2 (Default Rules) | ต้องได้รับอนุญาตหากมีการแก้ไขไฟล์หรือข้อมูลจริง | UNKNOWN (ยังไม่ได้เตรียม Seed Data) |
+| Import Legacy Data | Gate 1–3 และ Gate ที่เกี่ยวข้องทั้งหมด | ต้องได้รับอนุญาตโดยตรงจากผู้ใช้ | UNKNOWN (ห้าม Import ใน Task นี้) |
+| Implement Public Read | Gate 1–3 | ต้องได้รับอนุญาตจากผู้ใช้ | UNKNOWN (ยังไม่ได้ Implement) |
+| Implement Authenticated Read | Gate 4 และ Gate 1–3 | ต้องได้รับอนุญาตจากผู้ใช้ | UNKNOWN (ยังไม่ได้ Implement) |
+| Implement Write API | Gate 4 และ Gate 1–3 | ต้องได้รับอนุญาตจากผู้ใช้ | UNKNOWN (ยังไม่ได้ Implement) |
+| Enable / Deploy | Gate ที่เกี่ยวข้องทั้งหมด และผ่าน Test แล้ว | ต้องได้รับอนุญาตจากผู้ใช้ | UNKNOWN (ยังไม่ได้ Enable หรือ Deploy) |
+
+--------------------------------------------------------------------------------
+4.2 ความขัดแย้งที่พบ (CONFLICT)
+--------------------------------------------------------------------------------
+
+พบความขัดแย้งดังต่อไปนี้ระหว่าง Task 10.2, Task 10.3 และ Task 10.4:
+
+**CONFLICT 1: Gate ที่ต้องผ่านก่อน Implement Public Read API**
+
+| เอกสาร | เงื่อนไขที่ระบุ |
+|---------|----------------|
+| Task 10.2 Section 3.3 | "ผ่าน Gate 1–5 จึงดำเนินการ Implement ได้" (ต้องผ่านทุก Gate รวม Gate 4 Auth และ Gate 5 Schema) |
+| Task 10.3 Section 4.2 ขั้นที่ 4 | "(ผ่าน Gate 1–3 จึงเริ่ม Implement Public Read API ได้)" (ผ่าน Gate 1–3 ก็ Implement ได้แล้ว) |
+| Task 10.3 Section 4.3 ข้อห้าม | "ห้ามเริ่ม Implement หรือ Import ข้อมูลจนกว่าจะผ่าน Gate ทั้งหมด" (ขัดกับการให้ Implement Public Read หลัง Gate 1–3) |
+
+**คำอธิบาย:** Task 10.2 กำหนดให้ต้องผ่าน Gate 1–5 ทั้งหมดก่อน Implement แต่ Task 10.3 อนุญาตให้ Implement Public Read หลัง Gate 1–3 เท่านั้น และยังมีข้อความห้าม Implement จนกว่าจะผ่าน Gate ทั้งหมด ซึ่งขัดแย้งกันเองภายใน Task 10.3
+
+**ข้อเสนอแนะ:** ผู้ใช้ต้องตัดสินใจว่า Implement Public Read API ต้องผ่าน Gate 1–3 เท่านั้น หรือต้องผ่าน Gate 1–5 ทั้งหมด และควรแก้ไขข้อความข้อห้ามให้สอดคล้องกัน
+
+**CONFLICT 2: Implement vs Enable สำหรับ Public Read**
+
+| ขั้นตอน | Gate ที่ต้องผ่าน |
+|---------|----------------|
+| Implement GET /api/v1/documents/public | Gate 1–3 (ตาม Task 10.3 ขั้นที่ 4) |
+| Enable GET /api/v1/documents/public | Gate 1–3 + Gate 4 (ตาม Task 10.3 ขั้นที่ 6) |
+
+**คำอธิบาย:** การแยก Implement และ Enable สำหรับ Public Read นั้นถูกต้องตามหลักการ แต่ Task 10.3 ไม่ได้ระบุชัดเจนว่า Implement สามารถทำก่อน Gate 4 ได้จริงหรือไม่ เนื่องจากข้อความข้อห้ามระบุว่า "ห้ามเริ่ม Implement ... จนกว่าจะผ่าน Gate ทั้งหมด"
+
+**ข้อเสนอแนะ:** ผู้ใช้ต้องชี้แจงว่า Implement Public Read สามารถทำได้หลัง Gate 1–3 หรือต้องรอ Gate 4 ด้วย
+
+**CONFLICT 3: Gate 3 vs Gate 5 (Task 10.2 vs Task 10.3/10.4)**
+
+| เอกสาร | Gate 3 | Gate 4 | Gate 5 |
+|---------|--------|--------|--------|
+| Task 10.2 | File Storage Design | Authentication / Authorization | Schema & Migration Plan |
+| Task 10.3 / 10.4 | Schema & Migration Plan | Authentication / Authorization | (ไม่มี) |
+
+**คำอธิบาย:** Task 10.2 แยก Gate 3 (File Storage Design) และ Gate 5 (Schema & Migration Plan) แต่ Task 10.3 / 10.4 รวมเป็น Gate 3 เดียว (Schema & Migration Plan) โดยไม่มี Gate แยกสำหรับ File Storage Design
+
+**ข้อเสนอแนะ:** ผู้ใช้ต้องตัดสินใจว่า File Storage Design ควรเป็น Gate แยกต่างหากหรือไม่ หรือรวมอยู่ใน Gate 3 (Schema & Migration Plan)
+
+--------------------------------------------------------------------------------
+4.3 สถานะความขัดแย้ง
+--------------------------------------------------------------------------------
+
+| ประเด็น | สถานะ | ผู้รับผิดชอบตัดสินใจ |
+|---------|--------|----------------------|
+| Gate ที่ต้องผ่านก่อน Implement Public Read | CONFLICT | ผู้ใช้ |
+| Implement vs Enable สำหรับ Public Read | CONFLICT | ผู้ใช้ |
+| Gate 3 vs Gate 5 (File Storage Design vs Schema) | CONFLICT | ผู้ใช้ |
+
+ห้ามตัดสินใจอนุมัติแทนผู้ใช้ ผู้ใช้ต้องระบุข้อความที่ถูกต้องและแก้ไขรายงานเดิมให้สอดคล้องกัน
+
+--------------------------------------------------------------------------------
+5. FINAL PROJECT WORKFLOW
+--------------------------------------------------------------------------------
+
+--------------------------------------------------------------------------------
+5.1 Workflow ตั้งแต่ต้นจนถึง Demo
+--------------------------------------------------------------------------------
+
+| ขั้น | Objective | Required Input | Expected Output | Approval / Authorization Required | Current Status |
+|------|-----------|----------------|-----------------|-----------------------------------|----------------|
+| 1 | Legacy System Audit | ระบบ Legacy ที่มีอยู่ | รายงานผลตรวจสอบระบบ Legacy | ไม่ต้องการอนุมัติพิเศษ | ไม่เริ่มดำเนินการ |
+| 2 | Snapshot & Data Quality Verification | Snapshot ของ Legacy | รายงานคุณภาพข้อมูลและความสมบูรณ์ | ไม่ต้องการอนุมัติพิเศษ (อ่านอย่างเดียว) | ไม่เริ่มดำเนินการ |
+| 3 | Frontend Requirement Audit | Source Code ของ Frontend | รายงานความต้องการของ Frontend | ไม่ต้องการอนุมัติพิเศษ | ไม่เริ่มดำเนินการ |
+| 4 | Data Mapping Approval | ผลการตรวจสอบ Legacy และ Frontend | เอกสาร Data Mapping ที่ได้รับอนุมัติ | Gate 1 — ต้องอนุมัติโดยผู้ใช้ | ยังไม่ได้อนุมัติ |
+| 5 | Default Rules Approval | Data Mapping ที่อนุมัติแล้ว | กฎค่าเริ่มต้นสำหรับฟิลด์ที่ขาดหาย | Gate 2 — ต้องอนุมัติโดยผู้ใช้ | ยังไม่ได้อนุมัติ |
+| 6 | API Contract Approval | Data Mapping และ Default Rules | API Contract ที่กำหนด Request/Response | Gate 1–2 (ผ่านแล้วจึงออกแบบ Contract) | ยังไม่ได้อนุมัติ |
+| 7 | PostgreSQL Schema & Migration Plan Approval | API Contract และ Data Model | สคีปฐานข้อมูลและแผนマイกรレーション | Gate 3 — ต้องอนุมัติโดยผู้ใช้ | ยังไม่ได้อนุมัติ |
+| 8 | Authentication / Authorization Approval | API Contract, Role และ Permission | กลไก Auth (JWT/SSO) และบทบาทผู้ใช้ | Gate 4 — ต้องอนุมัติโดยผู้ใช้ | ยังไม่ได้อนุมัติ |
+| 9 | PostgreSQL Schema Implementation | สคีปที่ได้รับอนุมัติ (Gate 3) | โครงสร้างฐานข้อมูลใน Environment ที่ได้รับอนุญาต | ต้องได้รับคำสั่งโดยตรงจากผู้ใช้ | ยังไม่ได้ดำเนินการ (ห้ามใน Task นี้) |
+| 10 | Seed Data Preparation and Verification | Mapping และ Default Rules ที่อนุมัติ | Seed Data ที่พร้อมสำหรับ Import | ต้องได้รับอนุญาตหากแก้ไขข้อมูลจริง | ยังไม่ได้ดำเนินการ |
+| 11 | Legacy Data Import | Seed Data และ Legacy Data | ข้อมูล Legacy นำเข้าในฐานข้อมูล | ต้องได้รับอนุญาตโดยตรงจากผู้ใช้ | ยังไม่ได้ดำเนินการ (ห้ามใน Task นี้) |
+| 12 | Backend API Implementation | API Contract ที่อนุมัติ, Auth Mechanism | Endpoint ทั้งหมดที่ Implement แล้ว | ต้องได้รับอนุญาตจากผู้ใช้ | ยังไม่ได้ดำเนินการ |
+| 13 | API Testing | Endpoint ที่ Implement แล้ว | ผลการทดสอบตาม Checklist ใน Section 3 | ต้องทดสอบใน Environment ที่ได้รับอนุญาต | ยังไม่ได้ดำเนินการ |
+| 14 | Frontend Integration | API ที่ผ่านการทดสอบ | Frontend เชื่อมต่อกับ Backend API | ต้องได้รับอนุญาตจากผู้ใช้ | ยังไม่ได้ดำเนินการ |
+| 15 | End-to-End Testing | Frontend ที่เชื่อมต่อกับ Backend | ผลการทดสอบแบบ End-to-End | ต้องได้รับอนุญาตจากผู้ใช้ | ยังไม่ได้ดำเนินการ |
+| 16 | Demo Preparation | ระบบที่ผ่านการทดสอบทั้งหมด | การสาธิตระบบแก่ผู้มีส่วนได้ส่วนเสีย | ต้องได้รับอนุมัติจากผู้ใช้ก่อน Demo | ยังไม่ได้ดำเนินการ |
+
+--------------------------------------------------------------------------------
+5.2 หมายเหตุสำคัญ
+--------------------------------------------------------------------------------
+
+- ห้ามระบุขั้นตอนที่ยังไม่ทำว่าเสร็จแล้ว (ทุกขั้นมีสถานะ "ยังไม่ได้ดำเนินการ" หรือ "ยังไม่ได้อนุมัติ")
+- การผ่าน Gate แต่ละขั้นไม่ได้หมายถึงการเริ่มขั้นถัดไปโดยอัตโนมัติ ต้องรอคำสั่งจากผู้ใช้
+- ขั้นตอน 9–11 เกี่ยวข้องกับการสร้างฐานข้อมูลและ Import ข้อมูล ซึ่งห้ามดำเนินการใน Task นี้ (Read-Only)
+- ความขัดแย้งใน Section 4.2 ต้องได้รับการแก้ไขโดยผู้ใช้ก่อนดำเนินการขั้น 9–12
+
+--------------------------------------------------------------------------------
+6. PRESERVE EXISTING CORRECT FINDINGS FROM TASK 10.3 AND TASK 10.4
+--------------------------------------------------------------------------------
+
+ข้อสรุปต่อไปนี้จาก Task 10.3 และ Task 10.4 ยังคงถูกต้อง ตามคำสั่ง Task 10.5 Section 6
+ห้ามเปลี่ยนแปลง เว้นแต่พบหลักฐานใหม่จากไฟล์อ้างอิงที่อนุญาต:
+
+| # | ข้อสรุป | รายละเอียด |
+|---|---------|-------------|
+| 1 | Legacy tb_files มีข้อมูล 16,247 รายการตาม Snapshot ที่ตรวจสอบแล้ว | อ้างอิงจาก Snapshot ที่ตรวจสอบแล้วในเซสชันก่อนหน้า |
+| 2 | Frontend มี 39 ฟิลด์ที่ต้องพิจารณา Mapping | กับ Legacy Snapshot 29 ฟิลด์ |
+| 3 | created_by / updated_by เป็น Legacy Integer IDs | มีอยู่ใน Legacy Snapshot จัดเป็น DIRECT (เก็บค่า ID) หรือ TRANSFORM (แปลงเป็นชื่อผู้ใช้ แต่ User Lookup ยัง UNKNOWN) |
+| 4 | User Lookup Table ยัง UNKNOWN | ไม่มีหลักฐานยืนยันตารางผู้ใช้ต้นทาง |
+| 5 | downloads เป็น NO_SOURCE สำหรับ Legacy Mapping | ไม่มี Legacy field ยืนยันยอดดาวน์โหลดเดิม Frontend เพิ่มยอดในหน่วยความจำ ไม่ใช่ DERIVED จาก Legacy |
+| 6 | doc_no ใช้ number_file และไม่มี ID fallback | ห้ามใช้ Legacy id แทนเลขที่เอกสารโดยอัตโนมัติ |
+| 7 | department ใช้ department_id ผ่าน Department Lookup | แปลง department_id เป็นชื่อหน่วยงานผ่าน Department Lookup Table |
+| 8 | NULL department_id ต้องไม่ถูกแทนด้วยหน่วยงานที่ไม่มีหลักฐาน | แสดง "ไม่ระบุ" หรือใช้กฎที่ได้รับอนุมัติเท่านั้น |
+| 9 | file_url ยัง BLOCKED | รอการยืนยัน File Server base path |
+| 10 | file_data_url ยัง NOT_AVAILABLE | ไม่มีใน Legacy Snapshot |
+| 11 | File Server base path ยัง UNKNOWN | ยังไม่ได้รับการยืนยัน |
+| 12 | Authentication Mechanism ยัง UNKNOWN | JWT เสนอไว้แต่ยังไม่ตัดสินใจ; SSO ของกระทรวงการคลังยังรอประสานงาน |
+| 13 | API Contract / Data Mapping / Schema / Migration ยัง NOT APPROVED | ทุก Gate ยังไม่ได้อนุมัติ |
+| 14 | ห้ามเริ่ม Implement หรือ Import โดยไม่ได้รับอนุมัติ | ทุก Gate ต้องผ่านการอนุมัติจากผู้ใช้โดยตรงก่อน |
+
+ห้ามอ่าน Snapshot JSONL ซ้ำเพื่อยืนยันข้อมูลเหล่านี้
+
+--------------------------------------------------------------------------------
+7. STRICT SAFETY & SCOPE
+--------------------------------------------------------------------------------
+
+งานนี้เป็นงานอ่านอย่างเดียว (Read-Only) ตามคำสั่ง Task 10.5:
+
+อนุญาตให้อ่านเฉพาะ:
+  - Report/10.4-task10.3-final-inventory-sequence-correction.txt
+  - Report/10.3-final-data-mapping-api-inventory-validation.txt
+
+ข้อห้าม:
+
+  - ห้ามอ่าน Snapshot JSONL
+  - ห้ามอ่าน .env
+  - ห้ามเชื่อมต่อ Database
+  - ห้ามแก้ไข Source Code
+  - ห้ามสร้างหรือแก้ไข API
+  - ห้ามสร้างหรือแก้ไข PostgreSQL Schema
+  - ห้าม Import ข้อมูล
+  - ห้ามติดตั้ง Package
+  - ห้ามสร้างไฟล์ .py, .js, .ps1
+  - ห้ามสร้างไฟล์ชั่วคราว
+  - ห้ามแก้ไขรายงาน Task 10.3 (Report/10.3-final-data-mapping-api-inventory-validation.txt)
+  - ห้ามแก้ไขรายงาน Task 10.4 (Report/10.4-task10.3-final-inventory-sequence-correction.txt)
+  - ห้ามแก้ไข report.txt
+  - ห้ามทำงานนอกเหนือจาก Scope นี้
+  - ห้ามเริ่มพัฒนาระบบจริง
+
+ก่อนสร้างรายงาน:
+  - ตรวจสอบเลขลำดับไฟล์ใน Report
+  - ห้าม Overwrite ไฟล์เดิม
+
+สร้างรายงานใหม่เพียงไฟล์เดียว:
+  Report/10.5-implementation-testing-sequence-finalization.txt
+
+หากหลักฐานไม่เพียงพอ ให้ระบุ UNKNOWN
+หากพบข้อกำหนดขัดแย้งกัน ให้ระบุ CONFLICT
+ห้ามตัดสินใจอนุมัติแทนผู้ใช้
+
+ยืนยันว่าไม่มีการเปลี่ยนแปลง Source Code, Database, Configuration หรือ
+ไฟล์อื่นนอกเหนือจากรายงาน Task 10.5 นี้
+
+================================================================================
+                            END OF VALIDATION REPORT (TASK 10.5)
+================================================================================

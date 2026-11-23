@@ -1,0 +1,572 @@
+================================================================================
+VAYUPAK BACKEND — TASK 04: DATA MAPPING & API CONTRACT REVIEW
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+สถานะ: รอการตรวจสอบ (Read-Only Analysis)
+โหมด: อ่านอย่างเดียว — ไม่มีการแก้ไขโค้ด ฐานข้อมูล หรือการตั้งค่าใด ๆ
+================================================================================
+
+================================================================================
+1. บทสรุปผู้บริหาร (Executive Summary)
+================================================================================
+
+เอกสารนี้เป็นรายงานการทบทวนสัญญาการเชื่อมต่อข้อมูล (Data Mapping & API
+Contract Review) ของโครงการ Vayupak Backend โดยเปรียบเทียบความต้องการ
+ของฝั่ง Frontend (Vanilla JS + LocalStorage) กับข้อเสนอการออกแบบ Backend
+(Node.js/Express + PostgreSQL) ที่มีอยู่ในรายงานก่อนหน้า (02-backend-database-
+api-design-proposal.txt)
+
+ข้อค้นพบสำคัญ:
+
+1) ฟิลด์เอกสารของ Frontend (document object) มีครบถ้วนและชัดเจนในไฟล์
+   assets/js/app.js, assets/data/documents.json, index.html, admin.html,
+   director.html และ superadmin.html รวมถึงเมตาดาต้าสำหรับระบบอนุมัติ
+   (approved_by, approved_at, director_note) และระบบผู้ใช้/สิทธิ์
+   (created_by, updated_by, users, audit_logs)
+
+2) ไดเรกทอรีข้อมูลดั้งเดิม (Legacy Data Snapshot) ที่ระบุไว้คือ
+   C:\Vayupak-Migration-2026-11-17\SQL\Export\ พบว่าไม่มีอยู่จริงบนระบบ
+   (ค้นหาแล้วพบว่าไม่มีไดเรกทอรีนี้) ดังนั้นการแมปฟิลด์ไปยังตารางเก่า
+   จึงยังไม่สามารถยืนยันได้ ต้องจำแนกเป็น NEEDS CLARIFICATION
+
+3) ข้อเสนอการออกแบบ Backend (ตาราง 6 ตาราง, 35 Endpoint, 14 กลุ่ม)
+   ครอบคลุมฟิลด์ของ Frontend ส่วนใหญ่ แต่มีฟิลด์บางส่วนที่ต้องเพิ่ม
+   เช่น period_mode, period_start, period_end, link_url, doc_number,
+   rejected_by, rejected_at
+
+4) การย้ายไฟล์แนบ (File Migration) ยังไม่สามารถยืนยันได้เนื่องจาก
+   ไฟล์สแนปช็อตดั้งเดิมไม่พบ และยังไม่มีการระบุตำแหน่ง File Server
+   ที่ชัดเจน
+
+สรุปสถานะโดยรวม: NOT VERIFIED (สำหรับส่วนที่อ้างอิง Legacy Data)
+                         PASS (สำหรับส่วน Frontend และ Backend Design)
+
+================================================================================
+2. ข้อกำหนดข้อมูลของ Frontend (Frontend Data Requirements)
+================================================================================
+
+แหล่งข้อมูลที่ตรวจสอบ:
+- c:\dev\vayupak-frontend\assets\js\app.js (เต็ม 1,217 บรรทัด)
+- c:\dev\vayupak-frontend\assets\data\documents.json (เอกสารตัวอย่าง 14 รายการ)
+- c:\dev\vayupak-frontend\index.html (หน้าหลัก 549 บรรทัด)
+- c:\dev\vayupak-frontend\admin.html (หน้าจัดการเอกสาร)
+- c:\dev\vayupak-frontend\director.html (หน้าอนุมัติของผู้อำนวยการ)
+- c:\dev\vayupak-frontend\superadmin.html (หน้าจัดการส่วนกลาง)
+
+2.1 สโครงสร้างวัตถุเอกสาร (Document Object)
+
+| ฟิลด์ | ชนิดข้อมูล | ค่าตัวอย่าง | คำอธิบาย | แหล่งที่มา |
+|------|-----------|------------|----------|----------|
+| id | number | 1 | รหัสเอกสารหลัก | app.js, documents.json |
+| doc_no | string | "กค 0201.2/ว 1150" | เลขที่หนังสือ | app.js, director.html, superadmin.html |
+| doc_number | string | 同上 | อAlias ของ doc_no (superadmin) | superadmin.html |
+| title | string | "ขอความอนุเคราะห์..." | ชื่อเอกสาร | app.js, documents.json, all pages |
+| category | string | "ประกาศ/คำสั่ง" | หมวดหมู่เอกสาร (ค่า fixed) | app.js, documents.json, all pages |
+| date | string | "2026-11-08" | วันที่เอกสาร (รูปแบบ ISO) | app.js, documents.json |
+| date_th | string | "8 พ.ย. 2569" | วันที่เอกสาร (รูปแบบไทย) | app.js, director.html, superadmin.html |
+| department | string | "สำนักบริหารทรัพยากรบุคคล" | สังกัดส่วนงาน | app.js, documents.json, all pages |
+| urgency | string | "ด่วนที่สุด" | ระดับความเร่งด่วน | app.js, documents.json, all pages |
+| is_pinned | boolean | true | ปักหมุดเอกสารเด่นหรือไม่ | app.js, superadmin.html |
+| doc_type | string | "file" | ประเภท: file / link / both | app.js, documents.json, all pages |
+| link_url | string | "https://..." | URL ลิงก์ภายนอก (ถ้า doc_type=link/both) | app.js, superadmin.html |
+| period | string | "20 พ.ย. 2569 - 22 พ.ย. 2569" | ระยะเวลาที่เกี่ยวข้อง | app.js, director.html, superadmin.html |
+| period_start | string | "2026-11-20" | วันที่เริ่มต้นระยะเวลา | app.js |
+| period_end | string | "2026-11-22" | วันที่สิ้นสุดระยะเวลา | app.js |
+| period_mode | string | "range" | โหมดระยะเวลา: range / single / none | app.js |
+| file_name | string | "ว1150_อบรม...pdf" | ชื่อไฟล์แนบ | app.js, documents.json, all pages |
+| file_size | string | "3.2 MB" | ขนาดไฟล์ | app.js, documents.json, all pages |
+| views | number | 142 | จำนวนครั้งที่เปิดดู | app.js |
+| downloads | number | 56 | จำนวนครั้งที่ดาวน์โหลด | app.js |
+| description | string | "สำนักบริหาร..." | คำอธิบายรายละเอียด | app.js, documents.json, all pages |
+| is_published | boolean | true | สถานะการเผยแพร่ (false = ฉบับร่าง) | admin.html, director.html, superadmin.html |
+| created_by | string | "Wiwanthanee (เจ้าหน้าที่สารบรรณ)" | ผู้สร้างเอกสาร | admin.html |
+| updated_by | string | "Wiwanthanee" | ผู้แก้ไขล่าสุด | admin.html |
+| created_at | string | "9 พ.ย. 2569" | วันที่สร้าง | admin.html |
+| updated_at | string | "9 พ.ย. 2569" | วันที่แก้ไขล่าสุด | admin.html |
+| director_note | string | "อนุมัติประกาศใช้..." | หมายเหตุจากผู้อำนวยการ | director.html |
+| approved_by | string | "นายปริญญา ศิริวัฒน์ (ผอ.สำนัก)" | ผู้อนุมัติ | director.html |
+| approved_at | string | "5 พ.ย. 2569 11:20 น." | วันที่อนุมัติ | director.html |
+| rejected_by | string | — | ผู้ไม่อนุมัติ (ยังไม่พบตัวอย่าง) | director.html (ฟิลด์อ้างอิง) |
+| rejected_at | string | — | วันที่ไม่อนุมัติ (ยังไม่พบตัวอย่าง) | director.html (ฟิลด์อ้างอิง) |
+| deleted_at | string | — | วันที่ลบ (soft delete) | admin.html (อ้างอิง) |
+| deleted_by | string | — | ผู้ลบ (soft delete) | admin.html (อ้างอิง) |
+
+2.2 ค่าคงที่ (Fixed Values) ที่ใช้ใน Frontend
+
+หมวดหมู่ (category) — 4 ค่า:
+  1. ประกาศ/คำสั่ง
+  2. แต่งตั้งคณะกรรมการ
+  3. ฝึกอบรม/สัมมนา
+  4. หนังสือเวียนทั่วไป
+
+ระดับความเร่งด่วน (urgency) — 4 ค่า:
+  1. ด่วนที่สุด
+  2. ด่วนมาก
+  3. ด่วน
+  4. ปกติ
+
+ประเภทเอกสาร (doc_type) — 3 ค่า:
+  1. file (มีไฟล์แนบ)
+  2. link (ลิงก์ภายนอกเท่านั้น)
+  3. both (มีทั้งไฟล์และลิงก์)
+
+โหมดระยะเวลา (period_mode) — 3 ค่า:
+  1. range (ระบุวันที่เริ่ม-สิ้นสุด)
+  2. single (ระบุวันที่เดียว)
+  3. none (ไม่ระบุ)
+
+2.3 ฟังก์ชันการค้นหา กรอง และเรียงลำดับ (จาก app.js)
+
+ค้นหา (Search): ค้นหาจาก title, doc_no, department, description
+กรอง (Filter):
+  - category (ค่าที่แน่นอน)
+  - department (ข้อความบางส่วน)
+  - urgency (ค่าที่แน่นอน)
+  - is_published (กรองเอาเฉพาะ true, ไม่แสดงฉบับร็ดให้ผู้ใช้ทั่วไป)
+  - display_scope (category_only / all)
+เรียงลำดับ (Sort):
+  - date-desc (ล่าสุดก่อน)
+  - date-asc (เก่าสุดก่อน)
+  - views (นิยมมากก่อน)
+  - downloads (โหลดมากก่อน)
+แบ่งหน้า (Pagination): 8 รายการต่อหน้า
+
+================================================================================
+3. โครงสร้างข้อมูลเดิม (Legacy Data Structure)
+================================================================================
+
+สถานะ: NOT FOUND / NOT VERIFIED
+
+ไดเรกทอรีข้อมูลดั้งเดิมที่ระบุไว้:
+  C:\Vayupak-Migration-2026-11-17\SQL\Export\
+  คาดว่าจะมีไฟล์: tb_files_snapshot_20261118.jsonl,
+  tb_files_category.jsonl, tb_files_department.jsonl
+
+ผลการตรวจสอบ:
+  - ค้นหาใน C:\ แล้ว (maxdepth 5) ไม่พบไดเรกทอรี Vayupak-Migration-2026-11-17
+  - ค้นหาใน /c แล้ว (maxdepth 5) ไม่พบไฟล์หรือไดเรกทอรีดังกล่าว
+  - ไม่สามารถยืนยันโครงสร้างตารางเดิม ชนิดข้อมูล หรือชื่อคอลัมน์เดิมได้
+
+ผลกระทบ:
+  การแมปฟิลด์ Frontend ไปยังฟิลด์ Legacy (ตารางที่ 4) ทำได้เฉพาะในส่วน
+  ที่สันนิษฐานจากชื่อตารางในข้อเสนอการออกแบบ Backend เท่านั้น ต้องมี
+  การยืนยันจากทีมที่ดูแลระบบเดิมก่อนดำเนินการย้ายข้อมูลจริง
+
+================================================================================
+4. ตารางแมปข้อมูล (Data Mapping Table)
+================================================================================
+
+คำอธิบายระดับความมั่นใจ (Confidence):
+  HIGH    = พบฟิลด์นี้ในโค้ด Frontend ชัดเจน และมีในข้อเสนอ Backend แล้ว
+  MEDIUM  = พบใน Frontend ชัดเจน แต่ยังไม่ยืนยันใน Legacy หรือ Backend
+  LOW     = พบใน Frontend แต่ไม่ชัดเจนว่าต้องแปลงอย่างไร
+  NONE    = ไม่พบหลักฐานใน Legacy (ไฟล์สแนปช็อตไม่มีอยู่)
+
+หมายเหตุ: เนื่องจากไฟล์สแนปช็อต Legacy ไม่พบ จึงระบุตารางเดิมและ
+          ฟิลด์เดิมเป็น "NOT FOUND" ทั้งหมด
+
+| # | Frontend Field | Legacy Table | Legacy Field | Transformation | Confidence | Evidence |
+|---|----------------|--------------|--------------|----------------|------------|----------|
+| 1 | id | NOT FOUND | NOT FOUND | สร้างเป็น auto-increment primary key | NONE | app.js, documents.json |
+| 2 | doc_no | NOT FOUND | NOT FOUND | ใช้ค่าเดิม ไม่แปลง | NONE | director.html, superadmin.html |
+| 3 | doc_number | NOT FOUND | NOT FOUND | Alias ของ doc_no | NONE | superadmin.html |
+| 4 | title | NOT FOUND | NOT FOUND | ใช้ค่าเดิม ไม่แปลง | NONE | app.js, documents.json |
+| 5 | category | NOT FOUND | NOT FOUND | แปลงเป็น category_id (FK) ต้องมี lookup table | MEDIUM | app.js (ค่า fixed 4 ค่า) |
+| 6 | date | NOT FOUND | NOT FOUND | แปลงจาก Thai format เป็น ISO date (YYYY-MM-DD) | LOW | app.js, documents.json |
+| 7 | date_th | NOT FOUND | NOT FOUND | เก็บเป็น string รูปแบบไทย หรือแยกเป็น date_th column | MEDIUM | app.js, director.html |
+| 8 | department | NOT FOUND | NOT FOUND | แปลงเป็น department_id (FK) ต้องมี lookup table | MEDIUM | app.js, documents.json |
+| 9 | urgency | NOT FOUND | NOT FOUND | แปลงเป็น urgency_id (FK) หรือเก็บเป็น enum | MEDIUM | app.js (ค่า fixed 4 ค่า) |
+| 10 | is_pinned | NOT FOUND | NOT FOUND | Boolean, default false | NONE | app.js, superadmin.html |
+| 11 | doc_type | NOT FOUND | NOT FOUND | Enum: file/link/both | NONE | app.js, documents.json |
+| 12 | link_url | NOT FOUND | NOT FOUND | nullable, ต้องมีเมื่อ doc_type=link/both | NONE | app.js, superadmin.html |
+| 13 | period | NOT FOUND | NOT FOUND | แยกเป็น period_start + period_end + period_mode | LOW | app.js, director.html |
+| 14 | period_start | NOT FOUND | NOT FOUND | แยกจาก period string | LOW | app.js |
+| 15 | period_end | NOT FOUND | NOT FOUND | แยกจาก period string | LOW | app.js |
+| 16 | period_mode | NOT FOUND | NOT FOUND | Enum: range/single/none | LOW | app.js |
+| 17 | file_name | NOT FOUND | NOT FOUND | nullable, ต้องมีเมื่อ doc_type=file/both | NONE | app.js, documents.json |
+| 18 | file_size | NOT FOUND | NOT FOUND | เก็บเป็น string หรือ bytes | NONE | app.js, documents.json |
+| 19 | views | NOT FOUND | NOT FOUND | Integer, default 0 | NONE | app.js |
+| 20 | downloads | NOT FOUND | NOT FOUND | Integer, default 0 | NONE | app.js |
+| 21 | description | NOT FOUND | NOT FOUND | Text, nullable | NONE | app.js, documents.json |
+| 22 | is_published | NOT FOUND | NOT FOUND | Boolean, default true | NONE | admin.html, director.html |
+| 23 | created_by | NOT FOUND | NOT FOUND | String, อ้างอิง users table | MEDIUM | admin.html |
+| 24 | updated_by | NOT FOUND | NOT FOUND | String, อ้างอิง users table | MEDIUM | admin.html |
+| 25 | created_at | NOT FOUND | NOT FOUND | Timestamp, auto-set on insert | MEDIUM | admin.html |
+| 26 | updated_at | NOT FOUND | NOT FOUND | Timestamp, auto-update on update | MEDIUM | admin.html |
+| 27 | director_note | NOT FOUND | NOT FOUND | Text, nullable (สำหรับหน้าผู้อำนวยการ) | NONE | director.html |
+| 28 | approved_by | NOT FOUND | NOT FOUND | String, อ้างอิง users table | NONE | director.html |
+| 29 | approved_at | NOT FOUND | NOT FOUND | Timestamp, nullable | NONE | director.html |
+| 30 | rejected_by | NOT FOUND | NOT FOUND | String, nullable | NONE | director.html (อ้างอิงเท่านั้น) |
+| 31 | rejected_at | NOT FOUND | NOT FOUND | Timestamp, nullable | NONE | director.html (อ้างอิงเท่านั้น) |
+| 32 | deleted_at | NOT FOUND | NOT FOUND | Timestamp, soft delete | NONE | admin.html (อ้างอิงเท่านั้น) |
+| 33 | deleted_by | NOT FOUND | NOT FOUND | String, soft delete | NONE | admin.html (อ้างอิงเท่านั้น) |
+
+หมายเหตุเพิ่มเติม:
+- category, department, urgency ควรออกแบบเป็นตารางอ้างอิง (lookup tables)
+  แยกต่างหาก แล้วเอกสารอ้างอิงผ่าน foreign key เพื่อความถูกต้องของข้อมูล
+- date และ date_th ซ้ำซ้อนทางตรรกะ (เดียวกันคนละรูปแบบ) ควรเก็บเฉพาะ
+  date (ISO) แล้วจัดรูปแบบไทยที่ฝั่ง frontend หรือสร้าง view แยก
+- period, period_start, period_end, period_mode ควรแยกเป็นคอลัมน์ย่อย
+  เพื่อให้สามารถกรองและเรียงลำดับทาง database ได้
+
+================================================================================
+5. ข้อเสนอสัญญา API (API Contract Proposal)
+================================================================================
+
+อ้างอิงจาก: c:\dev\vayupak-backend\Report\02-backend-database-api-design-proposal.txt
+(1,041 บรรทัด, อ่านครบถ้วน)
+
+5.1 ตารางฐานข้อมูลที่เสนอ (6 ตาราง)
+
+| ตาราง | คำอธิบาย | คอลัมน์สำคัญ |
+|-------|----------|--------------|
+| departments | ส่วนงาน | id, name, code, created_at, updated_at |
+| categories | หมวดหมู่เอกสาร | id, name, description, created_at |
+| users | ผู้ใช้งานระบบ | id, username, email, password_hash, role, department_id, is_active, created_at |
+| attachments | ไฟล์แนบเอกสาร | id, document_id, file_name, file_path, file_size, mime_type, uploaded_at |
+| documents | เอกสารหลัก | id, doc_no, title, category_id, department_id, urgency_id, date, date_th, period, period_start, period_end, period_mode, doc_type, link_url, file_name, file_size, views, downloads, description, is_pinned, is_published, created_by, updated_by, created_at, updated_at, approved_by, approved_at, director_note, deleted_at, deleted_by |
+| audit_logs | บันทึกการกระทำ | id, user_id, action, entity_type, entity_id, old_values, new_values, created_at |
+
+5.2 กลุ่ม Endpoint ทั้งหมด (35 Endpoint, 14 กลุ่ม)
+
+กลุ่มที่ 1: Health & Status (2 Endpoint)
+  GET  /api/health — ตรวจสอบสถานะเซิร์ฟเวอร์
+  GET  /api/health/db — ตรวจสอบการเชื่อมต่อฐานข้อมูล
+
+กลุ่มที่ 2: Authentication (4 Endpoint)
+  POST /api/auth/login — เข้าสู่ระบบ (คืน JWT token)
+  POST /api/auth/logout — ออกจากระบบ
+  POST /api/auth/refresh — ต่ออายุ token
+  GET  /api/auth/me — ข้อมูลผู้ใช้ปัจจุบัน
+
+กลุ่มที่ 3: Users (5 Endpoint)
+  GET    /api/users — รายการผู้ใช้ (แบ่งหน้า)
+  GET    /api/users/:id — รายละเอียดผู้ใช้
+  POST   /api/users — สร้างผู้ใช้ใหม่
+  PUT    /api/users/:id — แก้ไขผู้ใช้
+  DELETE /api/users/:id — ลบผู้ใช้ (soft delete)
+
+กลุ่มที่ 4: Departments (5 Endpoint)
+  GET    /api/departments — รายการส่วนงาน
+  GET    /api/departments/:id — รายละเอียดส่วนงาน
+  POST   /api/departments — สร้างส่วนงานใหม่
+  PUT    /api/departments/:id — แก้ไขส่วนงาน
+  DELETE /api/departments/:id — ลบส่วนงาน
+
+กลุ่มที่ 5: Categories (5 Endpoint)
+  GET    /api/categories — รายการหมวดหมู่
+  GET    /api/categories/:id — รายละเอียดหมวดหมู่
+  POST   /api/categories — สร้างหมวดหมู่ใหม่
+  PUT    /api/categories/:id — แก้ไขหมวดหมู่
+  DELETE /api/categories/:id — ลบหมวดหมู่
+
+กลุ่มที่ 6: Documents — CRUD (5 Endpoint)
+  GET    /api/documents — รายการเอกสาร (แบ่งหน้า, ค้นหา, กรอง, เรียง)
+  GET    /api/documents/:id — รายละเอียดเอกสาร
+  POST   /api/documents — สร้างเอกสารใหม่ (multipart/form-data)
+  PUT    /api/documents/:id — แก้ไขเอกสาร
+  DELETE /api/documents/:id — ลบเอกสาร (soft delete)
+
+กลุ่มที่ 7: Documents — Search & Filter (รวมอยู่ใน GET /api/documents)
+  Query params: q (ค้นหา), category, department, urgency, is_published,
+                is_pinned, sort, page, limit
+
+กลุ่มที่ 8: Documents — File Operations (3 Endpoint)
+  GET  /api/documents/:id/download — ดาวน์โหลดไฟล์แนบ
+  POST /api/documents/:id/upload — อัปโหลดไฟล์แทนที่
+  DELETE /api/documents/:id/file — ลบไฟล์แนบ (เก็บเรคคอร์ดเอกสารไว้)
+
+กลุ่มที่ 9: Documents — Period & Status (3 Endpoint)
+  GET  /api/documents/period/active — เอกสารที่อยู่ในช่วงระยะเวลา
+  PATCH /api/documents/:id/pin — ปัก/เลิกปักหมุด
+  PATCH /api/documents/:id/publish — เผยแพร่/ยกเลิกเผยแพร่
+
+กลุ่มที่ 10: Attachments (3 Endpoint)
+  GET    /api/attachments — รายการไฟล์แนบ
+  POST   /api/attachments — อัปโหลดไฟล์แนบเพิ่มเติม
+  DELETE /api/attachments/:id — ลบไฟล์แนบ
+
+กลุ่มที่ 11: Audit Logs (3 Endpoint)
+  GET    /api/audit-logs — รายการบันทึกการกระทำ
+  GET    /api/audit-logs/:id — รายละเอียดบันทึก
+  POST   /api/audit-logs — สร้างบันทึก (ระบบอัตโนมัติ)
+
+กลุ่มที่ 12: Dashboard / Statistics (3 Endpoint)
+  GET  /api/dashboard/stats — สถิติสรุป (จำนวนเอกสาร, ยอดดาวน์โหลด ฯลฯ)
+  GET  /api/dashboard/recent — เอกสารล่าสุด
+  GET  /api/dashboard/popular — เอกสารยอดนิยม
+
+กลุ่มที่ 13: System Config (1 Endpoint)
+  GET /api/config — การตั้งค่าระบบ (หมวดหมู่, ความเร่งด่วน, ส่วนงาน)
+
+กลุ่มที่ 14: Migration & Admin (2 Endpoint)
+  POST /api/migration/import — นำเข้าข้อมูลจากระบบเดิม
+  GET  /api/migration/status — ตรวจสอบสถานะการย้ายข้อมูล
+
+5.3 ตัวอย่าง Response JSON (GET /api/documents/:id)
+
+{
+  "success": true,
+  "data": {
+    "id": 1,
+    "doc_no": "กค 0201.2/ว 1150",
+    "title": "ขอความอนุเคราะห์ประชาสัมพันธ์กำหนดการจัดอบรม...",
+    "category": { "id": 3, "name": "ฝึกอบรม/สัมมนา" },
+    "department": { "id": 2, "name": "สำนักบริหารทรัพยากรบุคคล" },
+    "urgency": { "id": 1, "name": "ด่วนที่สุด" },
+    "date": "2026-11-08",
+    "date_th": "8 พ.ย. 2569",
+    "period": "20 พ.ย. 2569 - 22 พ.ย. 2569",
+    "period_start": "2026-11-20",
+    "period_end": "2026-11-22",
+    "period_mode": "range",
+    "doc_type": "file",
+    "link_url": null,
+    "file_name": "ว1150_อบรมบริหารความเสี่ยงรุ่น14.pdf",
+    "file_size": "3.2 MB",
+    "views": 142,
+    "downloads": 56,
+    "description": "สำนักบริหารทรัพยากรบุคคล สป.กค. กำหนดจัดการฝึกอบรม...",
+    "is_pinned": true,
+    "is_published": true,
+    "created_by": "Wiwanthanee (เจ้าหน้าที่สารบรรณ)",
+    "updated_by": "Wiwanthanee",
+    "created_at": "2026-11-09T00:00:00Z",
+    "updated_at": "2026-11-09T00:00:00Z",
+    "approved_by": "นายปริญญา ศิริวัฒน์ (ผอ.สำนัก)",
+    "approved_at": "2026-11-05T11:20:00Z",
+    "director_note": "อนุมัติประกาศใช้เป็นแนวปฏิบัติ",
+    "rejected_by": null,
+    "rejected_at": null,
+    "deleted_at": null,
+    "deleted_by": null
+  }
+}
+
+5.4 รูปแบบ Response Error
+
+{
+  "success": false,
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "ข้อความแสดงข้อผิดพลาดภาษาไทย",
+    "details": [ { "field": "title", "message": "จำเป็นต้องระบุ" } ]
+  }
+}
+
+รหัสข้อผิดพลาดหลัก:
+  400 VALIDATION_ERROR — ข้อมูลไม่ถูกต้อง
+  401 UNAUTHORIZED — ยังไม่ได้เข้าสู่ระบบ
+  403 FORBIDDEN — ไม่มีสิทธิ์เข้าถึง
+  404 NOT_FOUND — ไม่พบเรคคอร์ด
+  409 CONFLICT — ข้อมูลซ้ำ (เช่น doc_no ซ้ำ)
+  500 INTERNAL_ERROR — ข้อผิดพลาดภายในเซิร์ฟเวอร์
+
+5.5 คำแนะนำด้านการอัปโหลดไฟล์ (Option B — Multipart)
+
+ข้อเสนอการออกแบบแนะนำ Option B (multipart/form-data) สำหรับการอัปโหลด
+ไฟล์ เนื่องจากรองรับไฟล์ขนาดใหญ่และมี metadata ควบคู่กับไฟล์ได้
+ขนาดไฟล์สูงสุดที่แนะนำ: 10 MB ต่อไฟล์
+
+================================================================================
+6. ผลการตรวจสอบการย้ายไฟล์ (File Migration Findings)
+================================================================================
+
+สถานะ: NOT VERIFIED
+
+6.1 ตำแหน่งไฟล์ต้นทาง (File Server Location)
+  ไม่สามารถยืนยันได้ — ไดเรกทอรี C:\Vayupak-Migration-2026-11-17\SQL\Export\
+  ไม่มีอยู่บนระบบ
+
+6.2 การแมปเส้นทางไฟล์ (Path Mapping)
+  ยังไม่สามารถกำหนดได้ เนื่องจากไม่มีข้อมูลโครงสร้างโฟลเดอร์เดิม
+
+6.3 การแมปชื่อไฟล์ (Filename Mapping)
+  ชื่อไฟล์ในระบบใหม่ควรใช้รูปแบบ: {doc_no}_{original_file_name}
+  เช่น: "กค 0201.2/ว 1150_ว1150_อบรมบริหารความเสี่ยงรุ่น14.pdf"
+  (ยังต้องยืนยันกับทีมดูแลระบบเดิม)
+
+6.4 การตรวจสอบการมีอยู่ของไฟล์ (File Existence)
+  ไม่สามารถตรวจสอบได้ — ไม่มีรายการไฟล์ต้นทางให้เปรียบเทียบ
+
+6.5 สิทธิ์การเข้าถึง (Access Permission)
+  ยังไม่ระบุ — ต้องยืนยันกับทีมโครงสร้างพื้นฐาน (IT Infrastructure)
+
+6.6 กลยุทธ์การดาวน์โหลด (Download Strategy)
+  แนะนำให้เซิร์ฟเวอร์ Backend ทำหน้าที่เป็น Proxy ดาวน์โหลดไฟล์
+  จาก File Server แล้วส่งให้ Client (ไม่เปิดให้ Client เข้าถึง File Server
+  โดยตรง) ด้วยเหตุผลด้านความปลอดภัย
+
+================================================================================
+7. การเปรียบเทียบกับข้อเสนอเดิม (Previous Proposal Comparison)
+================================================================================
+
+อ้างอิง: c:\dev\vayupak-backend\Report\02-backend-database-api-design-proposal.txt
+
+7.1 แนวคิดที่ยังใช้งานได้ (Concepts That Still Work)
+
+| แนวคิด | สถานะ | หมายเหตุ |
+|--------|--------|----------|
+| ตาราง departments, categories, users | PASS | ครอบคลุมฟิลด์ department, category, created_by ของ Frontend |
+| ตาราง documents | PASS | ครอบคลุมฟิลด์เอกสารหลักทั้งหมด |
+| ตาราง attachments | PASS | รองรับ doc_type=file/both |
+| ตาราง audit_logs | PASS | รองรับ created_by, updated_by, deleted_by |
+| JWT-based authentication | PASS | เหมาะสำหรับระบบที่มีหลายบทบาท (ผอ., เจ้าหน้าที่, Super Admin) |
+| Option B (multipart) สำหรับอัปโหลดไฟล์ | PASS | รองรับไฟล์ขนาดใหญ่และ metadata |
+| localhost-only binding (127.0.0.1:3000) | PASS | ตามข้อกำหนดความปลอดภัย |
+| Health endpoints (/api/health, /api/health/db) | PASS | มีอยู่แล้วใน src/controllers/health.controller.js |
+
+7.2 แนวคิดที่ต้องแก้ไข (Concepts Needing Correction)
+
+| แนวคิดเดิม | ปัญหา | วิธีแก้ไข |
+|-----------|--------|----------|
+| เก็บ period เป็นคอลัมน์เดียว | Frontend แยก period_start, period_end, period_mode | แยกเป็น 3 คอลัมน์ย่อย |
+| เก็บ date และ date_th เป็นคอลัมน์แยก | ซ้ำซ้อน (วันที่เดียวกันคนละรูปแบบ) | เก็บเฉพาะ date (ISO) แล้วจัดรูปแบบไทยที่ frontend |
+| เก็บ category, department, urgency เป็น string โดยตรง | ไม่สามารถบังคับค่าคงที่ได้ | สร้าง lookup tables แยกต่างหาก ใช้ foreign key |
+| doc_no เป็น unique โดยไม่พิจารณา doc_number | superadmin.html ใช้ doc_number เป็น alias | อนุญาตให้ doc_no และ doc_number อ้างอิงค่าเดียวกัน |
+| views, downloads เป็น integer ธรรมดา | Frontend ใช้สำหรับเรียงลำดับและสถิติ | ควรมี index สำหรับการเรียงลำดับ |
+
+7.3 แนวคิดที่ยังไม่มีหลักฐานสนับสนุน (Lack Evidence)
+
+| แนวคิด | เหตุผล |
+|--------|--------|
+| Legacy table names (tb_files_snapshot ฯลฯ) | ไฟล์สแนปช็อตไม่พบบนระบบ |
+| Legacy column names | 同上 |
+| File server path | ไม่มีการระบุตำแหน่งไฟล์ต้นทาง |
+| Legacy data types | ไม่มีตัวอย่างข้อมูลเดิมให้อ้างอิง |
+
+7.4 แนวคิดที่ไม่จำเป็นสำหรับ Demo (Unnecessary for Demo)
+
+| แนวคิด | เหตุผล |
+|--------|--------|
+| Migration & Admin endpoints (/api/migration/*) | สำหรับระบบ production จริง ไม่จำเป็นสำหรับเดโมเบื้องต้น |
+| System Config endpoint (/api/config) | สามารถรวมเข้าใน departments/categories endpoints ได้ |
+| Rejected_by, rejected_at | ยังไม่พบการใช้งานจริงใน Frontend (อ้างอิงเท่านั้น) |
+| Deleted_at, deleted_by | Soft delete สามารถเพิ่มทีหลังได้ |
+
+================================================================================
+8. คำถามที่ยังไม่มีคำตอบ (Unresolved Questions)
+================================================================================
+
+1. ไดเรกทอรีข้อมูลดั้งเดิม (Legacy Data Snapshot) อยู่ที่ใดจริง?
+   — ค้นหาที่ C:\Vayupak-Migration-2026-11-17\SQL\Export\ แล้วไม่พบ
+   ต้องยืนยันเส้นทางที่ถูกต้องจากทีมดูแลระบบเดิม
+
+2. โครงสร้างตารางเดิมในระบบเก่าเป็นอย่างไร?
+   — ชื่อตาราง ชื่อคอลัมน์ ชนิดข้อมูล ยังไม่ทราบ ต้องขอสคีมา
+   จากทีมดูแลระบบเดิมหรือค้นหาไฟล์สำรองข้อมูล (backup)
+
+3. File Server ตั้งอยู่ที่ใด และมีสิทธิ์การเข้าถึงอย่างไร?
+   — ยังไม่มีการระบุตำแหน่งไฟล์ต้นทางสำหรับการย้ายไฟล์แนบ
+
+4. doc_no และ doc_number เป็นฟิลด์เดียวกันหรือคนละฟิลด์?
+   — superadmin.html ใช้ทั้งสองคำสลับกัน ต้องชี้แจงความหมาย
+
+5. rejected_by, rejected_at, deleted_at, deleted_by ใช้งานจริงใน Frontend
+   หรือไม่ หรือมีไว้สำหรับอนาคตเท่านั้น?
+
+6. views และ downloads นับอย่างไร (นับที่ frontend หรือ backend)?
+   — ปัจจุบัน Frontend ใช้ LocalStorage เท่านั้น ยังไม่มี backend API
+
+================================================================================
+9. คำแนะนำ (Recommendations)
+================================================================================
+
+9.1 ระยะสั้น (สำหรับการพัฒนาเดโม)
+
+1. สร้างตาราง departments, categories, users, documents, attachments,
+   audit_logs ตามข้อเสนอการออกแบบ โดยเพิ่มฟิลด์ period_start,
+   period_end, period_mode, link_url, doc_number ลงในตาราง documents
+
+2. สร้าง lookup tables สำหรับ category, department, urgency โดยกรอกข้อมูล
+   ค่าคงที่จาก Frontend (4 หมวดหมู่, 4 ส่วนงานตัวอย่าง, 4 ระดับความเร่งด่วน)
+
+3. Implement API ตามสัญญาในตารางที่ 5 โดยเน้น endpoints ที่ Frontend
+   ต้องการก่อน ได้แก่ GET /api/documents, GET /api/documents/:id,
+   POST /api/documents, GET /api/health, GET /api/health/db
+
+4. ใช้ JWT authentication ตามที่ข้อเสนอแนะนำ โดยเริ่มจากบทบาท
+   พื้นฐาน: admin, officer, director, superadmin
+
+9.2 ระยะกลาง (ก่อนย้ายข้อมูลจริง)
+
+5. ยืนยันตำแหน่งไดเรกทอรี Legacy Data Snapshot และขอสคีมาฐานข้อมูลเดิม
+   จากทีมดูแลระบบเดิม
+
+6. เขียนสคริปต์ย้ายข้อมูล (migration script) ที่อ่านข้อมูลจากระบบเดิม
+   แปลงรูปแบบวันที่ (Thai → ISO) และแยก period ออกเป็น period_start,
+   period_end, period_mode
+
+7. ตรวจสอบการมีอยู่ของไฟล์แนบบน File Server ก่อนย้ายเรคคอร์ดเอกสาร
+
+9.3 ระยะยาว (สำหรับระบบ production)
+
+8. เพิ่ม soft delete (deleted_at, deleted_by) และการกู้คืนข้อมูล
+9. เพิ่มการจำกัดขนาดไฟล์อัปโหลด (เช่น 10 MB ต่อไฟล์)
+10. เพิ่ม rate limiting สำหรับ authentication endpoints
+11. ตั้งค่า logging และ monitoring สำหรับ production
+
+================================================================================
+10. หลักฐานและไฟล์ที่ตรวจสอบ (Evidence and Files Inspected)
+================================================================================
+
+ไฟล์ Frontend (อ่านแล้ว):
+  - c:\dev\vayupak-frontend\assets\js\app.js — โครงสร้าง document object,
+    ฟังก์ชันค้นหา กรอง เรียง แบ่งหน้า (1,217 บรรทัด)
+  - c:\dev\vayupak-frontend\assets\data\documents.json — เอกสารตัวอย่าง 14 รายการ
+  - c:\dev\vayupak-frontend\index.html — หน้าหลัก (549 บรรทัด)
+  - c:\dev\vayupak-frontend\admin.html — หน้าจัดการเอกสาร (is_published,
+    created_by, updated_by, created_at, updated_at, deleted_at, deleted_by)
+  - c:\dev\vayupak-frontend\director.html — หน้าอนุมัติ (approved_by,
+    approved_at, director_note, rejected_by, rejected_at)
+  - c:\dev\vayupak-frontend\superadmin.html — หน้าจัดการส่วนกลาง
+    (doc_number alias, is_pinned, link_url, views, downloads)
+
+ไฟล์ Backend Design (อ่านแล้ว):
+  - c:\dev\vayupak-backend\Report\02-backend-database-api-design-proposal.txt
+    — ข้อเสนอออกแบบฐานข้อมูล 6 ตาราง, 35 Endpoint, 14 กลุ่ม (1,041 บรรทัด)
+
+ไฟล์ Backend Source (อ่านแล้ว):
+  - c:\dev\vayupak-backend\server.js — Entry point (127.0.0.1:3000)
+  - c:\dev\vayupak-backend\src/app.js — Express app
+  - c:\dev\vayupak-backend\src/config/database.js — pg.Pool
+  - c:\dev\vayupak-backend\src/controllers/health.controller.js — Health endpoints
+  - c:\dev\vayupak-backend\src/routes/health.routes.js — Health routes
+
+ไฟล์รายงาน (อ่านแล้ว):
+  - c:\dev\vayupak-backend\Report\report.txt — รายงานพัฒนาการถาวร
+  - c:\dev\vayupak-backend\Report\03-backend-readonly-audit.txt — 報告ตรวจสอบเชิงเทคนิค
+
+Legacy Data Snapshot:
+  - C:\Vayupak-Migration-2026-11-17\SQL\Export\ — NOT FOUND (ค้นหาแล้วไม่พบ)
+
+================================================================================
+11. ยืนยันความปลอดภัย (Safety Confirmation)
+================================================================================
+
+ในระหว่างการดำเนินงาน Task 04 นี้:
+
+[x] ไม่มีการแก้ไขโค้ดซอร์สใด ๆ ของ Frontend หรือ Backend
+[x] ไม่มีการเชื่อมต่อหรือแก้ไขฐานข้อมูล production
+[x] ไม่มีการเชื่อมต่อหรือแก้ไข Legacy SQL Server
+[x] ไม่มีการสร้าง เปลี่ยน หรือลบตารางฐานข้อมูลใด ๆ
+[x] ไม่มีการแทรก ปรับเปลี่ยน หรือลบเรคคอร์ดฐานข้อมูลใด ๆ
+[x] ไม่มีการเรียกใช้งาน 마이グเรชันฐานข้อมูล
+[x] ไม่เปิดเผย Backend สู่เครือข่ายภายนอก (ยังคง bind ที่ 127.0.0.1 เท่านั้น)
+[x] ไม่มีการเปลี่ยนที่อยู่การผูกการเชื่อมต่อจาก 127.0.0.1 เป็น 0.0.0.0
+[x] ไม่มีการคอมมิทหรือพุชอะไรไปยัง GitHub
+[x] ไม่มีการเปิดเผยหรือขอรหัสผ่านฐานข้อมูลจากผู้ใช้
+[x] ไม่มีการลบหรือแก้ไขไฟล์ .env
+[x] ไม่มีการถอนหรืออัปเดต dependency ใด ๆ
+[x] ไม่มีการแก้ไขโปรเจกต์ Frontend
+
+ข้อควรระวังเพิ่มเติม:
+  - ไฟล์สแนปช็อต Legacy ไม่พบบนระบบ การสรุปเกี่ยวกับโครงสร้างข้อมูลเดิม
+    จึงเป็นการประมาณจากชื่อตารางในข้อเสนอการออกแบบเท่านั้น
+  - ความมั่นใจในการแมปฟิลด์ไปยัง Legacy อยู่ในระดับ NONE (ไม่มีหลักฐาน)
+    ต้องมีการยืนยันจากทีมดูแลระบบเดิมก่อนดำเนินการย้ายข้อมูลจริง
+
+================================================================================
+สิ้นสุดรายงาน Task 04
+================================================================================

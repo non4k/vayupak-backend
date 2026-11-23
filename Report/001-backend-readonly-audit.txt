@@ -1,0 +1,267 @@
+VAYUPAK BACKEND — READ-ONLY TECHNICAL AUDIT REPORT
+=====================================================
+
+ไฟล์รายงาน: 03-backend-readonly-audit.txt
+วันที่ตรวจสอบ: 2026-11-18
+โครงการ: Vayupak Backend
+เส้นทางโครงการ: C:\dev\vayupak-backend
+ประเภทการตรวจสอบ: READ-ONLY AUDIT (ห้ามแก้ไขระบบ)
+
+=====================================================
+1. ข้อมูลการตรวจสอบ (Audit Information)
+=====================================================
+
+- ผู้ตรวจสอบ: Claude Code (AI Development Agent)
+- วัตถุประสงค์: ตรวจสอบสถานะและความพร้อมของ Backend สำหรับการเชื่อมต่อกับ Frontend ใหม่
+- ขอบเขตการตรวจสอบ: โครงสร้างโครงการ, ソースโค้ด, Dependencies, Express Application, เครือข่ายและรันไทม์, API Routes, PostgreSQL Configuration, ความปลอดภัย, ความพร้อมสำหรับ Frontend Integration
+- ข้อจำกัด: เป็นการตรวจสอบแบบอ่านอย่างเดียว (Read-Only) ห้ามแก้ไข Source Code, Database, หรือ Configuration ใดๆ
+- เวอร์ชัน Node.js ที่ติดตั้ง: v24.22.3
+- เวอร์ชัน npm ที่ติดตั้ง: 10.9.0
+
+=====================================================
+2. สรุปผู้บริหาร (Executive Summary)
+=====================================================
+
+โครงการ Vayupak Backend เป็นโครงการ Node.js + Express 5.x + PostgreSQL ที่มีโครงสร้างโค้ดที่จัดระเบียบดี แยกหน้าที่ชัดเจนระหว่าง Entry Point, App Configuration, Database Configuration, Controllers, และ Routes อย่างไรก็ตาม ปัจจุบันมีเพียง Health Check Endpoints 2 จุดเท่านั้นที่พัฒนาแล้ว ยังไม่มี API สำหรับการจัดการเอกสารใดๆ ซึ่งเป็นฟีเจอร์หลักที่ Frontend ต้องการ use
+
+สถานะสำคัญ:
+- Backend server: NOT RUNNING (ไม่มีกระบวนการ Node.js ทำงานบนพอร์ต 3000)
+- API Endpoints ที่พัฒนาแล้ว: 2 จุด (GET /api/health, GET /api/health/db)
+- API สำหรับ Frontend Integration: ยังไม่มีเลย (NOT IMPLEMENTED)
+- โครงสร้างโค้ด: ดี, แยกส่วนชัดเจน (PASS)
+- ความปลอดภัยพื้นฐาน: ครบถ้วน (Helmet, CORS, localhost-only binding, error handling) (PASS)
+- การเชื่อมต่อฐานข้อมูล: ตั้งค่าถูกต้องใน Source Code แต่ไม่สามารถทดสอบจริงได้เนื่องจาก server ไม่รันอยู่ (NOT VERIFIED)
+
+=====================================================
+3. โครงสร้างโครงการ (Project Structure)
+=====================================================
+
+ไดเรกทอรีและไฟล์ทั้งหมดในโครงการ (ยกเว้น node_modules และ .git):
+
+1. .env                             — ไฟล์ตัวแปรสภาพแวดล้อมจริง (ห้ามอ่านตามกฎความปลอดภัย)
+2. .env.example                     — เทมเพลตตัวแปรสภาพแวดล้อม (ตัวอย่างค่าตั้งค่า)
+3. .gitignore                       — กฎการละเว้นสำหรับ Git
+4. package.json                     — ไฟล์กำหนดค่าโครงการและ dependencies
+5. package-lock.json                — ไฟล์ล็อกเวอร์ชัน dependencies
+6. server.js                        — จุดเริ่มต้นของแอปพลิเคชัน (Entry Point)
+7. Report/report.txt                — รายงานการพัฒนาก่อนหน้า
+8. Report/02-backend-database-api-design-proposal.txt — รายงานเสนอออกแบบ API ฐานข้อมูล
+9. src/app.js                       — การกำหนดค่า Express Application
+10. src/config/database.js          — การตั้งค่า PostgreSQL Connection Pool
+11. src/controllers/health.controller.js — ตัวควบคุมสำหรับ Health Check
+12. src/routes/health.routes.js     — การกำหนดเส้นทาง API สำหรับ Health Check
+13. src/middleware/                 — ไดเรกทอรีว่างเปล่า (สงวนไว้สำหรับอนาคต)
+14. src/services/                   — ไดเรกทอรีว่างเปล่า (สงวนไว้สำหรับอนาคต)
+15. storage/                        — ไดเรกทอรีว่างเปล่า (สำหรับจัดเก็บไฟล์อัปโหลดอนาคต)
+
+โครงสร้างโมดูล: CommonJS (require / module.exports)
+
+=====================================================
+4. สถานะรันไทม์ (Runtime Status)
+=====================================================
+
+Node.js Process:
+- กระบวนการ Node.js ที่ทำงานอยู่: ไม่พบ (ไม่มีกระบวนการทำงานบนพอร์ต 3000)
+- PID 23152 (กระบวนการเดิมจากการตรวจสอบก่อนหน้า): ไม่พบกระบวนการนี้แล้ว (Get-Process แจ้งว่าไม่พบ PID)
+- พอร์ต 3000: ไม่มีการฟังการเชื่อมต่อ (netstat -ano | findstr :3000 ส่งคืน exit code 1)
+- ที่อยู่การผูก (Host Binding): ตั้งค่าใน Source Code เป็น 127.0.0.1 เท่านั้น (localhost only)
+
+สรุปสถานะรันไทม์:
+- Backend Server: NOT RUNNING (ไม่สามารถทดสอบ Endpoints ได้จริงในขณะนี้)
+- ตามกฎความปลอดภัย ห้ามเริ่ม Backend เพื่อทดสอบ
+- ดังนั้น การทดสอบ HTTP Endpoints จึงไม่สามารถดำเนินการได้ในงานนี้
+
+=====================================================
+5. สินค้าคงคลัง API (API Inventory)
+=====================================================
+
+API Routes ที่พบใน Source Code:
+
+| # | HTTP Method | Endpoint | Controller | สถานะ |
+|---|-------------|----------|------------|--------|
+| 1 | GET | /api/health | health.controller.js → healthCheck | IMPLEMENTED |
+| 2 | GET | /api/health/db | health.controller.js → dbHealthCheck | IMPLEMENTED |
+
+รายละเอียด Endpoints:
+
+1. **GET /api/health**
+   - ไฟล์ควบคุม: src/controllers/health.controller.js (ฟังก์ชัน healthCheck)
+   - เส้นทาง: src/routes/health.routes.js (router.get("/health", healthCheck))
+   - คำอธิบาย: ตรวจสอบสถานะเซิร์ฟเวอร์พื้นฐาน
+   - การตอบกลับที่คาดหวัง: HTTP 200, { success: true, message: "Vayupak Backend is running", timestamp: ISO string }
+   - หมายเหตุ: ไม่ต้องการการเชื่อมต่อฐานข้อมูล
+
+2. **GET /api/health/db**
+   - ไฟล์ควบคุม: src/controllers/health.controller.js (ฟังก์ชัน dbHealthCheck)
+   - เส้นทาง: src/routes/health.routes.js (router.get("/health/db", dbHealthCheck))
+   - คำอธิบาย: ตรวจสอบการเชื่อมต่อ PostgreSQL
+   - การตอบกลับที่คาดหวัง: HTTP 200 เมื่อสำเร็จ, HTTP 503 เมื่อล้มเหลว
+   - ข้อมูลที่คืนกลับ: database, user, server_time
+   - หมายเหตุ: ต้องการการเชื่อมต่อฐานข้อมูลผ่าน pg.Pool
+
+API ที่ยังไม่ได้พัฒนา (สำหรับ Frontend Integration):
+- ยังไม่มี API สำหรับจัดการเอกสารใดๆ
+- ยังไม่มี API สำหรับการค้นหา, กรอง, แบ่งหน้า
+- ยังไม่มี API สำหรับหมวดหมู่, หน่วยงาน
+- ยังไม่มี API สำหรับดาวน์โหลดไฟล์
+- ยังไม่มี API สำหรับนับจำนวนการเข้าชมและดาวน์โหลด
+
+=====================================================
+6. การตรวจสอบการกำหนดค่า PostgreSQL (PostgreSQL Configuration Review)
+=====================================================
+
+ไฟล์ที่เกี่ยวข้อง: src/config/database.js
+
+การตั้งค่า Connection Pool:
+- Package: pg (node-postgres) เวอร์ชัน ^8.23.1
+- คลาสที่ใช้: pg.Pool
+- จำนวนการเชื่อมต่อสูงสุด (max): 10
+- Connection Timeout: 5000 มิลลิวินาที (5 วินาที)
+- การอ่านค่าตั้งค่า: จาก Environment Variables ผ่าน dotenv
+- ตัวแปรสภาพแวดล้อมที่ใช้: DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+
+ค่าตั้งค่าจาก .env.example (ตัวอย่างเท่านั้น):
+- DB_HOST: 127.0.0.1
+- DB_PORT: 5432
+- DB_NAME: vayupak_db
+- DB_USER: vayupak_app
+- DB_PASSWORD: (ไม่แสดงค่าจริงตามกฎความปลอดภัย)
+- PORT: 3000
+
+การจัดการข้อผิดพลาดของฐานข้อมูล:
+- มี event handler สำหรับ error บน idle client (pool.on("error", ...))
+- บันทึกข้อผิดพลาดลงคอนโซลฝั่งเซิร์ฟเวอร์ (console.error)
+- ใน dbHealthCheck: ใช้ try/catch จับข้อผิดพลาดจาก pool.query()
+- เมื่อการเชื่อมต่อฐานข้อมูลล้มเหลว: ตอบกลับ HTTP 503 พร้อม { success: false, message: "Database connection failed" }
+- ไม่เปิดเผยรายละเอียด SQL, stack trace, หรือรหัสผ่านในการตอบกลับให้ลูกค้า
+
+การทดสอบการเชื่อมต่อตอน Startup:
+- Source Code มีการตั้งค่า pool.on("error") สำหรับจัดการข้อผิดพลาดบน idle client
+- แต่ไม่มีการทดสอบการเชื่อมต่อแบบ actively query ตอนเริ่มต้นเซิร์ฟเวอร์
+- การตรวจสอบการเชื่อมต่อเกิดขึ้นเมื่อมีการเรียกใช้ endpoint /api/health/db เท่านั้น
+
+สรุปสถานะการยืนยันการเชื่อมต่อ:
+- การตั้งค่าใน Source Code: ถูกต้องและครบถ้วน (PASS)
+- การทดสอบการเชื่อมต่อจริง: NOT VERIFIED (เซิร์ฟเวอร์ไม่รันอยู่, ห้ามเริ่มเซิร์ฟเวอร์เพื่อทดสอบ)
+
+=====================================================
+7. การตรวจสอบความปลอดภัย (Security Review)
+=====================================================
+
+| รายการ | การตั้งค่าใน Source Code | สถานะ |
+|--------|------------------------|--------|
+| Helmet | ใช้งาน helmet() Middleware | PASS |
+| CORS | ใช้งาน cors() Middleware | PASS (แต่ยังไม่จำกัด origin) |
+| X-Powered-By | ปิดใช้งาน (app.disable("x-powered-by")) | PASS |
+| JSON Body Limit | 2 เมกะไบต์ (express.json({ limit: "2mb" })) | PASS |
+| Host Binding | 127.0.0.1 เท่านั้น (localhost only) | PASS |
+| Error Handling | Centralized error handling middleware | PASS |
+| Stack Trace Exposure | ไม่แสดงใน production (process.env.NODE_ENV !== "production") | PASS |
+| 404 Handler | มี handler สำหรับเส้นทางที่ไม่พบ | PASS |
+| Environment Variables | ใช้ dotenv, ค่าสำคัญอยู่ใน .env (ไม่ได้อ่านในงานนี้) | PASS |
+| Sensitive Data in Responses | ไม่เปิดเผยรหัสผ่าน, SQL, stack traces, internal paths | PASS |
+
+ข้อสังเกตด้านความปลอดภัย:
+1. CORS ใช้งานโดยไม่จำกัด origin (app.use(cors()) ไม่มีกำหนด option origin) — ควรกำหนด origin เฉพาะของ Frontend ในอนาคต
+2. NODE_ENV ยังไม่ได้ตั้งค่าเป็น "production" ในสภาพแวดล้อมจริง — ควรตั้งเพื่อให้ error handling ซ่อน stack traces
+3. ยังไม่มี Rate Limiting Middleware — ควรเพิ่มเพื่อป้องกันการโจมตีแบบ brute force หรือ DDoS
+
+=====================================================
+8. ความพร้อมสำหรับ Frontend Integration (Frontend Integration Readiness)
+=====================================================
+
+ฟีเจอร์ที่ Frontend ต้องการจาก Backend:
+
+| # | ฟีเจอร์ | สถานะ | หมายเหตุ |
+|---|--------|--------|----------|
+| 1 | ดึงรายการเอกสาร (List documents) | NOT IMPLEMENTED | ไม่มี API Route สำหรับดึงรายการเอกสาร |
+| 2 | ค้นหาและกรองเอกสาร (Search & filter) | NOT IMPLEMENTED | ไม่มี API Route สำหรับค้นหาหรือกรองเอกสาร |
+| 3 | แบ่งหน้าเอกสาร (Pagination) | NOT IMPLEMENTED | ไม่มี API Route สำหรับแบ่งหน้าข้อมูลเอกสาร |
+| 4 | อ่านรายละเอียดเอกสาร (Document details) | NOT IMPLEMENTED | ไม่มี API Route สำหรับดูรายละเอียดเอกสารชิ้นเดียว |
+| 5 | แสดงหมวดหมู่ (Categories) | NOT IMPLEMENTED | ไม่มี API Route สำหรับจัดการหมวดหมู่เอกสาร |
+| 6 | แสดงหน่วยงาน (Agencies) | NOT IMPLEMENTED | ไม่มี API Route สำหรับจัดการข้อมูลหน่วยงาน |
+| 7 | เปิดหรือดาวน์โหลดไฟล์จริง (File download) | NOT IMPLEMENTED | ไม่มี API Route สำหรับดาวน์โหลดไฟล์; storage/ directory ยังว่างเปล่า |
+| 8 | นับจำนวนการเข้าชมและดาวน์โหลด (View/Download counts) | NOT IMPLEMENTED | ไม่มี API Route หรือฐานข้อมูลสำหรับนับสถิติ |
+
+สรุป: Backend ยังไม่พร้อมสำหรับ Frontend Integration ต้องพัฒนา API สำหรับการจัดการเอกสารทั้งหมดก่อน
+
+=====================================================
+9. การค้นพบและความเสี่ยง (Findings and Risks)
+=====================================================
+
+| # | การค้นพบ | ระดับความรุนแรง | คำอธิบาย |
+|---|---------|------------------|----------|
+| 1 | Backend Server ไม่รันอยู่ | HIGH | พอร์ต 3000 ไม่มีการฟังการเชื่อมต่อ, กระบวนการ Node.js (PID 23152) ไม่พบแล้ว ไม่สามารถทดสอบ Endpoints ได้จริง |
+| 2 | ยังไม่มี API สำหรับ Frontend | HIGH | มีเพียง Health Check 2 endpoints เท่านั้น ยังไม่มี API สำหรับจัดการเอกสารใดๆ ซึ่งเป็นฟีเจอร์หลักที่ Frontend ต้องการ |
+| 3 | CORS ไม่จำกัด Origin | MEDIUM | ใช้ cors() โดยไม่กำหนด origin เฉพาะ อาจอนุญาตให้ทุก domain เข้าถึง API ได้ |
+| 4 | ไม่มี Rate Limiting | MEDIUM | ไม่มีการจำกัดจำนวนคำขอ อาจเสี่ยงต่อการโจมตีแบบ brute force หรือ DDoS |
+| 5 | NODE_ENV ยังไม่ตั้งค่า | LOW | ยังไม่ได้ตั้งค่า NODE_ENV=production อาจแสดง stack traces ในสภาพแวดล้อม production |
+| 6 | src/middleware/ และ src/services/ ว่างเปล่า | INFO | ไดเรกทอรีสงวนไว้สำหรับอนาคต แต่ยังไม่มีการพัฒนา middleware หรือ services ใดๆ |
+| 7 | storage/ ว่างเปล่า | INFO | ไดเรกทอรีสำหรับจัดเก็บไฟล์อัปโหลดยังว่างเปล่า รอการพัฒนา file upload API |
+
+=====================================================
+10. ข้อเสนอแนะ (Recommendations)
+=====================================================
+
+1. เร่งพัฒนา API สำหรับการจัดการเอกสาร (List, Search, Filter, Pagination, Details, Categories, Agencies, Download) ก่อนเริ่มเชื่อมต่อกับ Frontend
+2. กำหนด CORS origin เฉพาะของ Frontend domain แทนการเปิดให้ทุก domain เข้าถึง
+3. เพิ่ม Rate Limiting Middleware เพื่อป้องกันการโจมตีจากปริมาณคำขอจำนวนมาก
+4. ตั้งค่า NODE_ENV=production ในสภาพแวดล้อม production เพื่อให้ error handling ซ่อน stack traces
+5. พัฒนา API สำหรับอัปโหลดและดาวน์โหลดไฟล์ พร้อมจัดเก็บใน storage/ directory
+6. พัฒนาระบบนับจำนวนการเข้าชมและดาวน์โหลดเอกสาร
+7. ตรวจสอบและทดสอบการเชื่อมต่อ PostgreSQL จริงหลังจากเริ่มเซิร์ฟเวอร์แล้ว
+
+=====================================================
+11. ไฟล์ที่ตรวจสอบ (Files Inspected)
+=====================================================
+
+1. package.json — การกำหนดค่าโครงการและ dependencies
+2. package-lock.json — ไฟล์ล็อก dependencies
+3. server.js — จุดเริ่มต้นของแอปพลิเคชัน (Entry Point)
+4. src/app.js — การกำหนดค่า Express Application
+5. src/config/database.js — การตั้งค่า PostgreSQL Connection Pool
+6. src/controllers/health.controller.js — ตัวควบคุมสำหรับ Health Check
+7. src/routes/health.routes.js — เส้นทาง API สำหรับ Health Check
+8. .gitignore — กฎการละเว้นสำหรับ Git
+9. .env.example — เทมเพลตตัวแปรสภาพแวดล้อม (ตัวอย่างเท่านั้น)
+10. Report/report.txt — รายงานการพัฒนาก่อนหน้า
+11. Report/02-backend-database-api-design-proposal.txt — รายงานเสนอออกแบบ API ก่อนหน้า
+
+หมายเหตุ: ไฟล์ .env จริงไม่ได้ถูกอ่านตามกฎความปลอดภัย (ห้ามเปิดเผยรหัสผ่านหรือข้อมูลลับ)
+
+=====================================================
+12. คำสั่งที่ดำเนินการ (Commands Executed)
+====================================================-
+
+1. `ls -la Report/` — รายการไฟล์ในไดเรกทอรี Report (อ่านอย่างเดียว)
+2. `netstat -ano | findstr :3000` — ตรวจสอบพอร์ต 3000 (อ่านอย่างเดียว)
+3. `Get-Process -Id 23152` (PowerShell) — ตรวจสอบรายละเอียดกระบวนการ PID 23152 (อ่านอย่างเดียว)
+4. `node --version && npm --version` — ตรวจสอบเวอร์ชัน Node.js และ npm (อ่านอย่างเดียว)
+5. `find . -type f -not -path "./node_modules/*" -not -path "./.git/*"` — รายการไฟล์ทั้งหมดในโครงการ (อ่านอย่างเดียว)
+
+หมายเหตุ: ไม่มีการเริ่ม, หยุด, หรือรีสตาร์ต Backend Server หรือ PostgreSQL ตามกฎความปลอดภัย
+
+=====================================================
+13. การยืนยันความปลอดภัย (Safety Confirmation)
+=====================================================
+
+ยืนยันว่าในงานตรวจสอบนี้:
+
+✅ ไม่มี Source Code ใดถูกแก้ไข เพิ่ม หรือลบ
+✅ ไม่มีการแก้ไข package.json หรือ package-lock.json
+✅ ไม่มีการอ่านหรือเปิดเผยเนื้อหาของไฟล์ .env
+✅ ไม่มีการ Start, Stop หรือ Restart Backend Server
+✅ ไม่มีการ Restart PostgreSQL หรือบริการอื่นใด
+✅ ไม่มีการแก้ไข Database Schema หรือข้อมูลใน PostgreSQL
+✅ ไม่มีการเชื่อมต่อหรือแก้ไขระบบ SQL Server เดิม
+✅ ไม่มีการแก้ไข Firewall, CORS, Host Binding หรือ Network Configuration
+✅ ใช้เฉพาะคำสั่งตรวจสอบแบบ Read-only เท่านั้น
+✅ ไม่มีการสร้าง API หรือ Database Table ใหม่ในงานนี้
+
+=====================================================
+
+รายงานนี้ถูกสร้างขึ้นที่: C:\dev\vayupak-backend\Report\03-backend-readonly-audit.txt
+
+=====================================================
+สิ้นสุดรายงาน
+=====================================================

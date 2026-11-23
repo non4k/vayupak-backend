@@ -1,0 +1,448 @@
+================================================================================
+VAYUPAK BACKEND — TASK 10.3: FINAL DATA MAPPING & API INVENTORY VALIDATION
+================================================================================
+ประเภทงาน: READ-ONLY TARGETED REPORT CORRECTION (ไม่มีการ Implement)
+วันที่: 2026-11-18
+ไฟล์อ้างอิง (อ่านอย่างเดียว ห้ามแก้ไข):
+  - Report/10.2-task10.1-final-consistency-correction.txt
+  - Report/10.1-api-contract-report-correction.txt
+  - Report/09.1-task09-final-report-correction.txt
+  - BACKEND_HANDOFF.txt
+ไฟล์รายงานใหม่: Report/10.3-final-data-mapping-api-inventory-validation.txt
+สถานะ: รายงานตรวจสอบและแก้ไขข้อผิดพลาดของ Task 10.2
+================================================================================
+
+--------------------------------------------------------------------------------
+สารบัญ (TABLE OF CONTENTS)
+--------------------------------------------------------------------------------
+1. Executive Summary
+2. Corrected Data Mapping Classification
+3. doc_no / department Mapping Rules
+4. Corrected API Implementation Sequence
+5. Endpoint Inventory Reconciliation
+6. Remaining Unknowns
+7. Final Approval Status
+8. Safety Confirmation
+================================================================================
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY (สรุปผู้บริหาร)
+--------------------------------------------------------------------------------
+
+รายงานฉบับนี้เป็นงานตรวจสอบและแก้ไขข้อผิดพลาดของ
+Report/10.2-task10.1-final-consistency-correction.txt (Task 10.2) โดยอ้างอิง
+จากไฟล์ต้นทางจริงเท่านั้น งานนี้เป็นงานอ่านอย่างเดียว (Read-Only)
+ไม่มีการแก้ไข Source Code ไม่มีการสร้าง API ไม่มีการเปลี่ยนแปลง
+ฐานข้อมูล และไม่มีการเขียนทับไฟล์รายงานเดิม
+
+ข้อค้นพบสำคัญ (Key Findings):
+
+  1. Data Mapping Classification: Task 10.2 จัดประเภท created_by / updated_by
+     เป็น NO_SOURCE ซึ่งไม่ถูกต้อง เนื่องจากเป็น Integer IDs ที่มีอยู่ใน
+     Legacy Snapshot ควรจัดเป็น DIRECT (หากเก็บค่า ID) หรือ TRANSFORM
+     (หากแปลงเป็นชื่อผู้ใช้ แต่ User Lookup ยัง UNKNOWN)
+     downloads ควรจัดเป็น NO_SOURCE สำหรับ Legacy Mapping (ไม่มี Legacy
+     field ที่ยืนยันยอดดาวน์โหลดเดิม) Frontend ปัจจุบันเพิ่มยอดใน
+     หน่วยความจำ ไม่ใช่ข้อมูลที่ DERIVED จาก Legacy
+
+  2. doc_no / department Mapping:
+     - doc_no: Legacy candidate คือ number_file; หาก NULL ต้องรักษา NULL
+       หรือใช้วิธีแสดงผลที่ได้รับอนุมัติ ห้ามใช้ Legacy id แทนโดยอัตโนมัติ
+     - department: Legacy source คือ department_id; ต้องใช้ Department Lookup
+       เพื่อแปลงเป็นชื่อหน่วยงาน; หาก department_id เป็น NULL ต้องแสดง
+       ว่าไม่ระบุหรือใช้กฎที่ได้รับอนุมัติ ห้ามกำหนดหน่วยงานทดแทนเอง
+
+  3. API Implementation Sequence: Task 10.2 Section 3 ต้องแก้ให้ชัดเจน:
+     Public Read API พัฒนาได้หลังผ่าน Mapping, Default Rules, Schema Approval
+     Public Read ต้องคืนเฉพาะเอกสารที่เผยแพร่และไม่ถูกลบ
+     Authenticated Read ออกแบบ Route ล่วงหน้าได้ แต่เปิดใช้งานก่อน
+     Authentication/Authorization พร้อมไม่ได้
+     GET /api/v1/documents/{id} ไม่ใช่ Public โดยปริยาย
+     Metrics API เป็น Write Endpoint ต้องผ่าน Auth Gate ก่อนเปิดใช้งาน
+     แยก Design, Implement, Enable, Deploy ให้ชัดเจน
+
+  4. Endpoint Inventory: ตรวจ Method + Path จาก BACKEND_HANDOFF.txt
+     Section 2 (24 รายการ กลุ่ม A–E), Section 9 (21 แถว), Section 13 (22
+     รายการ) พบรายการซ้ำ รายการเฉพาะแต่ละ Section และรายการที่ขาด
+     Backend ที่ Implement จริงมีเพียง 2 Endpoint (GET /api/health,
+     GET /api/health/db) ไม่อยู่ในกลุ่ม /api/v1
+
+--------------------------------------------------------------------------------
+2. CORRECTED DATA MAPPPING CLASSIFICATION (การจัดประเภทการแมปข้อมูลที่แก้ไขแล้ว)
+--------------------------------------------------------------------------------
+
+อ้างอิงจาก Report/09.1-task09-final-report-correction.txt:
+  - Frontend 39 ฟิลด์ กับ Legacy Snapshot 29 ฟิลด์
+  - READY 7, READY WITH RULES 16, PENDING APPROVAL 14, BLOCKED 1 (file_url),
+    NOT_AVAILABLE 1 (file_data_url)
+
+2.1 ตารางจำแนกประเภทการแมป (แก้ไขจาก Task 10.2):
+
+  | ประเภท          | ความหมาย                                               | เกณฑ์การจัดประเภท                           |
+  |------------------|---------------------------------------------------------|-----------------------------------------------|
+  | DIRECT           | แมปตรงจาก Legacy ไปยัง Frontend โดยไม่ต้องแปลงค่า    | ฟิลด์ที่มีอยู่ใน Legacy และค่าตรงกัน        |
+  | TRANSFORM        | ต้องแปลงค่าก่อนใช้งาน                                | เปลี่ยนรูปแบบ (เช่น วันที่ \/Date(\/ → ISO 8601) |
+  | DERIVED          | คำนวณหรือสร้างจากข้อมูลอื่น                          | ค่าที่คำนวณจากฟิลด์อื่นในระบบ              |
+  | DEFAULT_PENDING_APPROVAL | ต้องอนุมัติค่าเริ่มต้นก่อนใช้งาน              | ค่าเริ่มต้นที่ยังไม่ได้รับการอนุมัติ        |
+  | NO_SOURCE        | ไม่มีข้อมูลต้นทางใน Legacy Snapshot                  | ไม่มีฟิลด์เทียบเคียงใน Legacy              |
+  | BLOCKED          | ยังไม่สามารถกำหนดได้ (รอการยืนยัน)                  | รอการยืนยันจากผู้เกี่ยวข้อง                  |
+
+2.2 การจัดประเภทฟิลด์เฉพาะ (แก้ไขจาก Task 10.2):
+
+  | ฟิลด์          | ประเภท (แก้ไข) | เหตุผล                                                                 |
+  |-----------------|-----------------|-------------------------------------------------------------------------|
+  | created_by      | DIRECT          | เป็น Integer ID ที่มีอยู่ใน Legacy Snapshot เก็บค่า ID ตรงๆ ได้       |
+  | updated_by      | DIRECT          | เป็น Integer ID ที่มีอยู่ใน Legacy Snapshot เก็บค่า ID ตรงๆ ได้       |
+  | created_by      | TRANSFORM*      | *หากแปลง Integer ID เป็นชื่อผู้ใช้ ต้องผ่าน User Lookup (ยัง UNKNOWN) |
+  | updated_by      | TRANSFORM*      | *หากแปลง Integer ID เป็นชื่อผู้ใช้ ต้องผ่าน User Lookup (ยัง UNKNOWN) |
+  | downloads       | NO_SOURCE       | ไม่มี Legacy field ที่ยืนยันยอดดาวน์โหลดเดิม Frontend เพิ่มยอดใน     |
+                   |                 | หน่วยความจำ ไม่ใช่ DERIVED จาก Legacy                                |
+  | file_url        | BLOCKED         | ยังรอการยืนยัน File Server base path                                  |
+  | file_data_url   | NOT_AVAILABLE   | ไม่มีใน Legacy Snapshot                                                 |
+  | approval_status | NO_SOURCE       | ไม่มีหลักฐานจาก Legacy Snapshot                                       |
+
+2.3 คำอธิบายเพิ่มเติม:
+
+  - created_by / updated_by: หากเก็บเป็น Integer ID ในฐานข้อมูล ให้จัดเป็น
+    DIRECT เนื่องจากมีค่าเทียบเคียงใน Legacy Snapshot หากต้องการแสดง
+    ชื่อผู้ใช้แทน ID ให้จัดเป็น TRANSFORM แต่ต้องยืนยัน User Lookup Table
+    ก่อน (ยัง UNKNOWN)
+  - downloads: Frontend ปัจจุบันเพิ่มยอด (doc.downloads++) ในหน่วยความจำ
+    แล้วเรียก render() ไม่ได้ DERIVED จาก Legacy Snapshot สำหรับ Legacy
+    Mapping ให้จัดเป็น NO_SOURCE
+  - ห้ามสร้างข้อมูลทดแทนโดยไม่มี Approval
+
+--------------------------------------------------------------------------------
+3. doc_no / department Mapping Rules (กฎการแมป doc_no และ department)
+--------------------------------------------------------------------------------
+
+3.1 doc_no (เลขที่หนังสือ):
+
+  - Legacy candidate field: number_file
+  - กฎการแมป:
+    (a) หาก number_file มีค่า → แมปเป็น doc_no โดยตรง (DIRECT)
+    (b) หาก number_file เป็น NULL → รักษาความเป็น NULL หรือใช้วิธีแสดงผล
+        ที่ได้รับอนุมัติเท่านั้น
+    (c) ห้ามใช้ Legacy id แทนเลขที่เอกสารโดยอัตโนมัติ
+    (d) ห้ามสร้าง doc_no ทดแทนโดยไม่มี Approval
+
+  - ประเภทการแมป: DIRECT (เมื่อ number_file มีค่า) หรือ
+    DEFAULT_PENDING_APPROVAL (เมื่อต้อง決定วิธีจัดการ NULL)
+
+3.2 department (หน่วยงาน):
+
+  - Legacy source field: department_id
+  - กฎการแมป:
+    (a) ใช้ Department Lookup Table เพื่อแปลง department_id เป็นชื่อหน่วยงาน
+    (b) หาก department_id เป็น NULL → แสดงว่า "ไม่ระบุ" หรือใช้กฎที่ได้รับ
+        อนุมัติเท่านั้น
+    (c) ห้ามกำหนดหน่วยงานทดแทนเองโดยไม่มีหลักฐานหรือ Approval
+    (d) ห้ามสร้างชื่อหน่วยงานใหม่ขึ้นมาเอง
+
+  - ประเภทการแมป: TRANSFORM (แปลง department_id → ชื่อหน่วยงานผ่าน
+    Department Lookup) หรือ DEFAULT_PENDING_APPROVAL (เมื่อต้อง決定วิธี
+    จัดการค่า NULL)
+
+3.3 สรุปกฎที่ต้องได้รับ Approval ก่อน Implement:
+
+  - วิธีจัดการ doc_no เมื่อ number_file เป็น NULL
+  - วิธีจัดการ department เมื่อ department_id เป็น NULL
+  - ค่าเริ่มต้นของฟิลด์ที่ขาดหายใน Legacy (Default Rules)
+
+--------------------------------------------------------------------------------
+4. CORRECTED API IMPLEMENTATION SEQUENCE (ลำดับการพัฒนา API ที่แก้ไขแล้ว)
+--------------------------------------------------------------------------------
+
+4.1 การแยกคำศัพท์ที่สำคัญ:
+
+  - Design: ออกแบบสเปกและโครงสร้าง (ยังไม่เขียนโค้ด)
+  - Implement: เขียนโค้ดและสร้าง Endpoint (ยังไม่เปิดให้ใช้งาน)
+  - Enable: เปิดให้ Endpoint รับคำขอจริง
+  - Deploy: ทำให้ Endpoint พร้อมใช้งานในสภาพแวดล้อมจริง
+
+4.2 ลำดับการพัฒนาที่แก้ไขแล้ว:
+
+  ขั้นที่ 1: อนุมัติ Data Mapping (Gate 1)
+      - ยืนยันการแมปฟิลด์ Frontend กับ Legacy Snapshot
+      - ยืนยัน doc_no / department Mapping Rules (Section 3)
+      - ยังไม่มีการสร้างฐานข้อมูลหรือเขียนโค้ด
+
+  ขั้นที่ 2: อนุมัติ Default Rules (Gate 2)
+      - ยืนยันค่าเริ่มต้นของฟิลด์ต่างๆ
+      - ยังไม่มีการสร้างฐานข้อมูลหรือเขียนโค้ด
+
+  ขั้นที่ 3: อนุมัติ Schema และ Migration Plan (Gate 3)
+      - ตรวจสอบสคีปฐานข้อมูล (departments, categories, users, documents,
+        attachments, audit_logs)
+      - ตรวจสอบแผนマイกรレーションและข้อมูล Seed
+      - ยังไม่สร้างฐานข้อมูลจริง
+
+  (ผ่าน Gate 1–3 จึงเริ่ม Implement Public Read API ได้)
+
+  ขั้นที่ 4: Implement GET /api/v1/documents/public (Public Read API)
+      - คืนเฉพาะเอกสารที่เผยแพร่ (is_published = true) และไม่ถูกลบ
+        (deleted_at IS NULL) ตามกฎที่อนุมัติ
+      - ยังไม่เปิดใช้งานจนกว่าจะผ่าน Gate 4
+
+  ขั้นที่ 5: อนุมัติ Authentication / Authorization (Gate 4)
+      - ตัดสินใจกลไก Auth (JWT หรือ SSO) และบทบาทผู้ใช้
+      - ยืนยันสิทธิ์การเข้าถึงเอกสารแต่ละประเภท
+
+  ขั้นที่ 6: Enable GET /api/v1/documents/public และ GET /api/v1/documents/{id}
+      - GET /api/v1/documents/public: เปิดสำหรับประชาชนทั่วไป (เฉพาะ
+        เอกสารที่เผยแพร่แล้วเท่านั้น)
+      - GET /api/v1/documents/{id}: เปิดสำหรับผู้ที่มีสิทธิ์เท่านั้น
+        (ต้องผ่าน Auth) ไม่ใช่ Public โดยปริยาย
+
+  ขั้นที่ 7: Implement Auth Endpoint (POST /api/v1/auth/login, GET /api/v1/auth/me)
+  ขั้นที่ 8: Implement Write Endpoint รวมทั้ง POST /api/v1/documents/{id}/metrics
+      - Metrics API เป็น Write Endpoint ต้องผ่าน Gate 4 (Authentication /
+        Authorization) ก่อนเปิดใช้งานเท่านั้น
+
+  ขั้นที่ 9: Implement Director Approvals, Trash & Recovery, Superadmin Users,
+      Audit Logs และไฟล์อัปโหลด/ดาวน์โหลด
+
+4.3 ข้อห้ามสำคัญ:
+
+  - ห้ามถือว่า GET /api/v1/documents/{id} เป็น Public โดยปริยาย
+  - ห้ามพัฒนาหรือเปิดใช้งาน Metrics API ก่อนผ่าน Authentication /
+    Authorization Approval Gate
+  - Authenticated Read สามารถออกแบบ Route ล่วงหน้าได้ แต่ห้ามเปิด
+    ใช้งานก่อน Authentication/Authorization พร้อม
+  - ห้ามเริ่ม Implement หรือ Import ข้อมูลจนกว่าจะผ่าน Gate ทั้งหมด
+
+--------------------------------------------------------------------------------
+5. ENDPOINT INVENTORY RECONCILIATION (การกระทบยอดสต็อก Endpoint)
+--------------------------------------------------------------------------------
+
+5.1 รายการ Endpoint จาก BACKEND_HANDOFF.txt Section 2 (Complete API Inventory):
+
+  กลุ่ม A — Auth & User Management (7 รายการ):
+    A1. POST   /api/v1/auth/login
+    A2. GET    /api/v1/auth/me
+    A3. PUT    /api/v1/users/profile
+    A4. GET    /api/v1/superadmin/users
+    A5. POST   /api/v1/superadmin/users
+    A6. PUT    /api/v1/superadmin/users/{id}
+    A7. POST   /api/v1/superadmin/users/{id}/reset-password
+
+  กลุ่ม B — Documents Management (7 รายการ):
+    B1. GET    /api/v1/documents/public
+    B2. GET    /api/v1/documents
+    B3. GET    /api/v1/documents/{id}
+    B4. POST   /api/v1/documents
+    B5. PUT    /api/v1/documents/{id}
+    B6. PATCH  /api/v1/documents/{id}/status
+    B7. POST   /api/v1/documents/{id}/metrics
+
+  กลุ่ม C — Director Approval Workflow (2 รายการ):
+    C1. GET    /api/v1/director/approvals
+    C2. POST   /api/v1/director/approvals/{id}/action
+
+  กลุ่ม D — Trash & Recovery (6 รายการ):
+    D1. GET    /api/v1/documents/trash
+    D2. POST   /api/v1/documents/{id}/soft-delete
+    D3. POST   /api/v1/documents/{id}/recover
+    D4. DELETE /api/v1/documents/{id}/permanent
+    D5. POST   /api/v1/superadmin/trash/recover-all
+    D6. DELETE /api/v1/superadmin/trash/empty
+
+  กลุ่ม E — Audit Logs (2 รายการ):
+    E1. GET    /api/v1/audit-logs
+    E2. POST   /api/v1/audit-logs/export
+
+  ------------------------------------------------
+  กลุ่ม A–E รวม: 24 Endpoint (ทั้งหมดเป็น Proposed API)
+
+5.2 รายการ Endpoint จาก Section 9 (Page-to-API Mapping — 21 แถว):
+
+    S1. GET    /api/v1/documents/public
+    S2. GET    /api/v1/documents/stats
+    S3. POST   /api/v1/documents/{id}/metrics (view)
+    S4. POST   /api/v1/documents/{id}/metrics (download) — เดียวกับ S3 แต่คนละวัตถุประสงค์
+    S5. GET    /api/v1/documents
+    S6. POST   /api/v1/documents
+    S7. PATCH  /api/v1/documents/{id}/status
+    S8. POST   /api/v1/documents/{id}/soft-delete
+    S9. GET    /api/v1/documents/trash
+    S10. POST   /api/v1/documents/{id}/recover
+    S11. DELETE /api/v1/documents/{id}/permanent
+    S12. GET    /api/v1/director/approvals
+    S13. GET    /api/v1/director/approvals?status=approved (variant ของ C1)
+    S14. POST   /api/v1/director/approvals/{id}/action
+    S15. POST   /api/v1/documents (director create) — เดียวกับ B4
+    S16. GET    /api/v1/superadmin/users
+    S17. POST   /api/v1/superadmin/users
+    S18. PUT    /api/v1/superadmin/users/{id}
+    S19. GET    /api/v1/superadmin/documents
+    S20. GET    /api/v1/audit-logs
+    S21. POST   /api/v1/superadmin/trash/recover-all
+    S22. DELETE /api/v1/superadmin/trash/empty
+
+  หมายเหตุ: Section 9 มี 21 แถว แต่บางแถวอ้างถึง Method+Path เดียวกัน
+    (เช่น S3 และ S4 ใช้ Endpoint เดียวกัน S15 ใช้ Endpoint เดียวกับ B4)
+    เมื่อนับ Method+Path ที่ไม่ซ้ำใน Section 9: ประมาณ 19–20 รายการ
+
+5.3 รายการ Endpoint จาก Section 13 (Final API Checklist — 22 รายการ):
+
+    1. POST   /api/v1/auth/login
+    2. GET    /api/v1/auth/me
+    3. PUT    /api/v1/users/profile
+    4. GET    /api/v1/documents/public
+    5. GET    /api/v1/documents
+    6. GET    /api/v1/documents/{id}
+    7. POST   /api/v1/documents
+    8. PUT    /api/v1/documents/{id}
+    9. PATCH  /api/v1/documents/{id}/status
+    10. POST  /api/v1/documents/{id}/metrics
+    11. GET   /api/v1/director/approvals
+    12. POST  /api/v1/director/approvals/{id}/action
+    13. GET   /api/v1/documents/trash
+    14. POST  /api/v1/documents/{id}/soft-delete
+    15. POST  /api/v1/documents/{id}/recover
+    16. DELETE /api/v1/documents/{id}/permanent
+    17. GET   /api/v1/superadmin/users
+    18. POST  /api/v1/superadmin/users
+    19. PUT   /api/v1/superadmin/users/{id}
+    20. POST  /api/v1/superadmin/users/{id}/reset-password
+    21. POST  /api/v1/files/upload
+    22. GET   /api/v1/audit-logs
+
+5.4 ตารางเปรียบเทียบ Method + Path across Sections:
+
+  | #  | Method + Path                          | Sec 2 | Sec 9 | Sec 13 | หมายเหตุ                              |
+  |----|----------------------------------------|-------|-------|--------|---------------------------------------|
+  | 1  | POST   /api/v1/auth/login              | ✓     | ✗     | ✓      |                                       |
+  | 2  | GET    /api/v1/auth/me                 | ✓     | ✗     | ✓      |                                       |
+  | 3  | PUT    /api/v1/users/profile           | ✓     | ✗     | ✓      |                                       |
+  | 4  | GET    /api/v1/superadmin/users        | ✓     | ✓     | ✓      |                                       |
+  | 5  | POST   /api/v1/superadmin/users        | ✓     | ✓     | ✓      |                                       |
+  | 6  | PUT    /api/v1/superadmin/users/{id}   | ✓     | ✓     | ✓      |                                       |
+  | 7  | POST   /api/v1/superadmin/users/{id}/reset-password | ✓ | ✗ | ✓ |                                       |
+  | 8  | GET    /api/v1/documents/public        | ✓     | ✓     | ✓      |                                       |
+  | 9  | GET    /api/v1/documents               | ✓     | ✓     | ✓      |                                       |
+  | 10 | GET    /api/v1/documents/{id}          | ✓     | ✗     | ✓      |                                       |
+  | 11 | POST   /api/v1/documents               | ✓     | ✓     | ✓      |                                       |
+  | 12 | PUT    /api/v1/documents/{id}          | ✓     | ✗     | ✓      |                                       |
+  | 13 | PATCH  /api/v1/documents/{id}/status   | ✓     | ✓     | ✓      |                                       |
+  | 14 | POST   /api/v1/documents/{id}/metrics  | ✓     | ✓     | ✓      |                                       |
+  | 15 | GET    /api/v1/director/approvals      | ✓     | ✓     | ✓      |                                       |
+  | 16 | POST   /api/v1/director/approvals/{id}/action | ✓ | ✓ | ✓ |                                       |
+  | 17 | GET    /api/v1/documents/trash         | ✓     | ✓     | ✓      |                                       |
+  | 18 | POST   /api/v1/documents/{id}/soft-delete | ✓ | ✓ | ✓ |                                       |
+  | 19 | POST   /api/v1/documents/{id}/recover  | ✓     | ✓     | ✓      |                                       |
+  | 20 | DELETE /api/v1/documents/{id}/permanent| ✓     | ✓     | ✓      |                                       |
+  | 21 | POST   /api/v1/superadmin/trash/recover-all | ✓ | ✓ | ✗ | ขาดใน Section 13                    |
+  | 22 | DELETE /api/v1/superadmin/trash/empty  | ✓     | ✓     | ✗      | ขาดใน Section 13                    |
+  | 23 | GET    /api/v1/audit-logs              | ✓     | ✓     | ✓      |                                       |
+  | 24 | POST   /api/v1/audit-logs/export       | ✓     | ✗     | ✗      | ขาดใน Section 9 และ Section 13     |
+  | 25 | POST   /api/v1/files/upload            | ✗     | ✗     | ✓      | เฉพาะใน Section 13                  |
+  | 26 | GET    /api/v1/documents/stats         | ✗     | ✓     | ✗      | เฉพาะใน Section 9                   |
+  | 27 | GET    /api/v1/superadmin/documents    | ✗     | ✓     | ✗      | เฉพาะใน Section 9                   |
+
+5.5 รายการที่ซ้ำ (Duplicates):
+
+  - Method+Path ซ้ำกันภายใน Section 2: ไม่พบ (แต่ละรายการไม่ซ้ำ)
+  - Method+Path ซ้ำกันระหว่าง Section 2 และ Section 13: พบจำนวนมาก
+    (รายการ 1–20, 23 ข้างต้นปรากฏในทั้งสอง Section)
+  - Method+Path ซ้ำกันระหว่าง Section 2 และ Section 9: พบจำนวนมาก
+    (รายการ 4, 5, 8, 9, 11, 13–15, 17–23 ข้างต้นปรากฏในทั้งสอง Section)
+  - Section 9 แถว S3 และ S4 อ้างถึง Endpoint เดียวกัน
+    (POST /api/v1/documents/{id}/metrics) แต่วัตถุประสงค์ต่างกัน
+  - Section 9 แถว S13 (GET /api/v1/director/approvals?status=approved)
+    เป็น variant ของ GET /api/v1/director/approvals (C1)
+
+5.6 รายการที่มีเฉพาะในแต่ละ Section:
+
+  เฉพาะ Section 2 (ไม่อยู่ใน Section 9 หรือ Section 13):
+    - POST   /api/v1/superadmin/trash/recover-all (D5)
+    - DELETE /api/v1/superadmin/trash/empty (D6)
+    - POST   /api/v1/audit-logs/export (E2)
+
+  เฉพาะ Section 9 (ไม่อยู่ใน Section 2 หรือ Section 13):
+    - GET    /api/v1/documents/stats
+    - GET    /api/v1/superadmin/documents
+
+  เฉพาะ Section 13 (ไม่อยู่ใน Section 2 หรือ Section 9):
+    - POST   /api/v1/files/upload
+
+5.7 สรุปจำนวน Endpoint:
+
+  | หมวดหมู่                          | จำนวน | หมายเหตุ                                    |
+  |------------------------------------|--------|---------------------------------------------|
+  | Group A–E (Section 2)              | 24     | ทั้งหมดเป็น Proposed API                   |
+  | Additional Endpoints (ไม่ในกลุ่ม A–E) | 3   | files/upload, documents/stats, superadmin/documents |
+  | Section 9 Mapping Rows             | 21     | แต่บางแถวอ้าง Method+Path เดียวกัน       |
+  | Section 13 Checklist Items         | 22     |                                             |
+  | Actual Implemented Endpoints       | 2      | GET /api/health, GET /api/health/db (ไม่ใน /api/v1) |
+  | Proposed API Implement จริง         | 0      | จาก 27 รายการ (24 + 3 additional)         |
+
+5.8 ข้อสังเกตสำคัญ:
+
+  - Section 2 บทนำระบุ "18 เส้น" ซึ่งไม่ตรงกับรายการจริง (24 รายการ)
+  - Section 9 มี 21 แถว แต่เมื่อนับ Method+Path ที่ไม่ซ้ำจริงประมาณ 19–20
+  - Section 13 มี 22 รายการ แต่ขาด D5, D6, E2 และเพิ่ม files/upload
+  - ไม่สามารถสรุปว่า Inventory ผ่านการ Deduplicate แล้ว เนื่องจาก
+    แต่ละ Section มีรายการที่ไม่ตรงกัน
+  - หากไม่สามารถตรวจสอบรายการได้ครบ ให้ระบุ UNKNOWN
+
+--------------------------------------------------------------------------------
+6. REMAINING UNKNOWNs (สิ่งที่ยังไม่ทราบ)
+--------------------------------------------------------------------------------
+
+  - File Server base path: UNKNOWN (ยังไม่ได้รับการยืนยัน)
+  - กลไก Authentication: UNKNOWN (JWT เสนอไว้แต่ยังไม่ตัดสินใจ; SSO ของ
+      กระทรวงการคลังยังรอประสานงาน)
+  - File upload contract ที่แท้จริง: UNKNOWN (Base64 ใน JSON หรือ
+      multipart/form-data)
+  - doc_type "both" จะรองรับใน API หรือไม่: UNKNOWN
+  - ค่าเริ่มต้น language ในระบบจริง: UNKNOWN (Seed Data ไม่มีฟิลด์นี้)
+  - ตารางผู้ใช้ต้นทางของ Legacy: UNKNOWN (ยังไม่มีหลักฐานยืนยัน)
+  - User Lookup Table สำหรับแปลง created_by/updated_by เป็นชื่อผู้ใช้: UNKNOWN
+
+--------------------------------------------------------------------------------
+7. FINAL APPROVAL STATUS (สถานะการอนุมัติขั้นสุดท้าย)
+--------------------------------------------------------------------------------
+
+  Task 10.3 เป็นงานตรวจสอบและแก้ไขรายงานเท่านั้น **ไม่ใช่การอนุมัติ**
+  API Contract, Data Mapping, PostgreSQL Schema หรือ Migration Plan
+  โดยอัตโนมัติ
+
+  สถานะการอนุมัติในปัจจุบัน:
+    - Gate 1 (Data Mapping): ยังไม่ได้อนุมัติ
+    - Gate 2 (Default Rules): ยังไม่ได้อนุมัติ
+    - Gate 3 (Schema และ Migration Plan): ยังไม่ได้อนุมัติ
+    - Gate 4 (Authentication / Authorization): ยังไม่ได้อนุมัติ
+
+  ห้ามเริ่ม Implement หรือ Import ข้อมูลจนกว่าจะได้รับอนุมัติจาก
+  ผู้ใช้โดยตรงทุก Gate
+
+--------------------------------------------------------------------------------
+8. SAFETY CONFIRMATION (ยืนยันความปลอดภัย อ่านอย่างเดียว)
+--------------------------------------------------------------------------------
+
+งานนี้เป็นงานอ่านอย่างเดียว (Read-Only) ตามคำสั่ง Task 10.3:
+
+  - ไม่มีการแก้ไข Source Code ใดๆ ทั้งสิ้น
+  - ไม่มีการสร้างหรือแก้ไข API
+  - ไม่มีการสร้างหรือแก้ไข PostgreSQL Schema หรือฐานข้อมูล
+  - ไม่มีการเชื่อมต่อฐานข้อมูล
+  - ไม่มีการ Import ข้อมูลใดๆ
+  - ไม่มีการเปิดไฟล์ .env
+  - ไม่มีการอ่าน Snapshot JSONL ซ้ำ
+  - ไม่มีการติดตั้ง Package ใดๆ
+  - ไม่มีการสร้างไฟล์ .py, .js, .ps1
+  - ไม่มีการสร้างไฟล์ชั่วคราว
+  - ไม่มีการแก้ไขรายงานเดิม (Task 10, Task 10.1, Task 10.2)
+  - ไม่มีการแก้ไข report.txt
+  - สร้างรายงานใหม่เพียงไฟล์เดียว:
+      Report/10.3-final-data-mapping-api-inventory-validation.txt
+  - เมื่อไม่มีหลักฐาน ระบุเป็น UNKNOWN
+  - ไม่มีการ Implement ทุกกรณี
+
+ยืนยันว่าไม่มีการเปลี่ยนแปลง Source Code, Database, Configuration หรือ
+ไฟล์อื่นนอกเหนือจากรายงาน Task 10.3 นี้
+
+================================================================================
+                            END OF VALIDATION REPORT (TASK 10.3)
+================================================================================

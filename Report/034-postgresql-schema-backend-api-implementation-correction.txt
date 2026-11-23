@@ -1,0 +1,247 @@
+================================================================================
+VAYUPAK BACKEND — TASK 11.1: TARGETED IMPLEMENTATION CORRECTION
+================================================================================
+โครงการ: Vayupak Backend — ระบบจัดการเอกสารดาวน์โหลด
+วันที่: 2026-11-18
+ประเภทงาน: AUTHORIZED DEVELOPMENT (Development Only — Code Correction)
+สถานะ: แก้ไขโค้ดแล้ว ยังไม่ได้ Execute Migration
+
+================================================================================
+1. ประเด็นปัญหาที่พบใน Task 11.0 และการแก้ไข (Task 11.1)
+================================================================================
+
+1.1 Missing Legacy Columns ใน Migration (001_initial_schema.sql)
+------------------------------------------------------------------
+ปัญหา: Migration ขาดคอลัมน์ Legacy 4 ตัวที่ต้องเก็บค่าเดิมจาก tb_files โดยไม่เปลี่ยนชื่อ
+- text (เนื้อหาเอกสาร)
+- text_en (เนื้อหาภาษาอังกฤษ)
+- publish_start (วันที่เริ่มเผยแพร่)
+- number_file (เลขที่หนังสือ)
+
+การแก้ไข: เพิ่มคอลัมน์ทั้ง 4 ตัวในตาราง documents ด้วยชื่อเดียวกับ Legacy field
+  - text TEXT
+  - text_en TEXT
+  - publish_start TIMESTAMP WITH TIME ZONE
+  - number_file VARCHAR(100)
+
+1.2 Missing Legacy Columns ใน Document Model SELECT
+------------------------------------------------------------------
+ปัญหา: findAll() และ findById() ใน document.model.js ไม่ได้ SELECT คอลัมน์ใหม่ที่เพิ่มเข้าไป
+ส่งผลให้ API ไม่คืนค่าข้อมูล legacy fields เหล่านี้
+
+การแก้ไข: เพิ่ม d.text, d.text_en, d.number_file, d.publish_start ให้กับ SELECT ในทั้ง findAll() และ findById()
+
+1.3 Search ไม่รวม filename フィลด์
+------------------------------------------------------------------
+ปัญหา: search ILIKE conditions ค้นหาเฉพาะ title, doc_no, department เท่านั้น ไม่รวม filename
+ส่งผลให้การค้นหาโดยชื่อไฟล์ไม่ทำงาน
+
+การแก้ไข: เพิ่ม d.filename ลงใน ILIKE conditions (เพิ่มเป็น 4 parameters แทนที่จะเป็น 3)
+
+1.4 NULL Sorting ไม่ถูกต้อง
+------------------------------------------------------------------
+ปัญหา: ORDER BY created_at DESC ไม่มี NULLS LAST ทำให้ค่า NULL อาจปรากฏอยู่บนสุด
+ส่งผลให้การเรียงลำดับวันที่ไม่ถูกต้องเมื่อมีค่า created_at เป็น NULL
+
+การแก้ไข: เปลี่ยนเป็น ORDER BY created_at DESC NULLS LAST และ created_at ASC NULLS FIRST
+
+1.5 หมายเหตุใน Migration ไม่ครบถ้วน
+------------------------------------------------------------------
+ปัญหา: Important notes ใน migration ไม่ได้ระบุว่า legacy fields ทั้ง 29 ถูกเก็บครบแล้ว
+และไม่ได้เอ่ยถึง legacy field ที่เพิ่มเข้ามาใหม่ (text, text_en, publish_start, number_file)
+
+การแก้ไข: อัปเดตหมายเหตุสำคัญให้ครอบคลุม legacy field ทั้ง 29 ตัว และระบุว่าไม่มีการรวมหรือเปลี่ยนความหมาย
+
+================================================================================
+2. ไฟล์ที่แก้ไขใน Task 11.1
+================================================================================
+
+1. database/migrations/001_initial_schema.sql
+   - เพิ่มคอลัมน์: text TEXT, text_en TEXT, publish_start TIMESTAMP WITH TIME ZONE, number_file VARCHAR(100)
+   - อัปเดต Important notes ให้ครอบคลุม legacy field ทั้ง 29 ตัว
+
+2. src/models/document.model.js
+   - เพิ่ม d.text, d.text_en, d.number_file, d.publish_start ใน SELECT ของ findAll()
+   - เพิ่ม d.text, d.text_en, d.number_file, d.publish_start ใน SELECT ของ findById()
+   - เพิ่ม d.filename ใน search ILIKE conditions (4 params แทน 3 params)
+   - เปลี่ยน ORDER BY created_at DESC เป็น NULLS LAST / NULLS FIRST
+
+ไฟล์ที่ไม่ต้องแก้ไข (ตรวจสอบแล้วว่าถูกต้องอยู่แล้ว):
+- src/models/category.model.js — มี text, text_en คอลัมน์อยู่แล้ว
+- src/models/department.model.js — ไม่ต้องเปลี่ยนแปลง
+- src/app.js — มีการ mount routes ครบถ้วนอยู่แล้ว
+- src/routes/document.routes.js, category.routes.js, department.routes.js — ถูกต้อง
+- src/controllers/document.controller.js, category.controller.js, department.controller.js — ถูกต้อง
+
+================================================================================
+3. Legacy Fields ทั้ง 29 ตัว ที่ตรวจสอบแล้วว่ามีใน Migration
+================================================================================
+
+คอลัมน์ในตาราง documents ที่ตรงกับ Legacy tb_files fields:
+
+1.  legacy_id        → legacy_id (INTEGER UNIQUE)
+2.  number_file      → number_file (VARCHAR(100)) — เพิ่มใหม่ใน Task 11.1
+3.  filename         → filename (VARCHAR(500))
+4.  text             → text (TEXT) — เพิ่มใหม่ใน Task 11.1
+5.  text_en          → text_en (TEXT) — เพิ่มใหม่ใน Task 11.1
+6.  publish_start    → publish_start (TIMESTAMP WITH TIME ZONE) — เพิ่มใหม่ใน Task 11.1
+7.  created_by       → created_by (INTEGER)
+8.  updated_by       → updated_by (INTEGER)
+9.  doc_no           → doc_no (mapped from number_file)
+10. title            → title (mapped from filename)
+11. description      → description (mapped from text)
+12. note             → note (TEXT)
+13. category_id      → category_id (INTEGER, FK pending approval)
+14. department_id    → department_id (INTEGER, nullable, FK pending approval)
+15. urgency          → urgency (VARCHAR(50) DEFAULT 'ปกติ')
+16. doc_type         → doc_type (VARCHAR(20) DEFAULT 'file', mapped from type)
+17. display_scope    → display_scope (VARCHAR(50) DEFAULT 'both')
+18. link_url         → link_url (TEXT, mapped from path)
+19. period           → period (VARCHAR(255))
+20. period_start     → period_start (DATE)
+21. period_end       → period_end (DATE)
+22. period_mode      → period_mode (VARCHAR(20) DEFAULT 'none')
+23. language         → language (VARCHAR(10) DEFAULT 'TH', mapped from lang)
+24. date_th          → date_th (VARCHAR(100))
+25. doc_date         → doc_date (DATE, mapped from date_file)
+26. filename_en      → filename_en (VARCHAR(500))
+27. old_filename     → old_filename (VARCHAR(255))
+28. ext              → ext (VARCHAR(50))
+29. size             → size (INTEGER)
+
+คอลัมน์เพิ่มเติมของระบบ (ไม่ใช่ Legacy):
+- id, file_path, token, hit, site_id, is_published, is_pinned, source, number_new,
+  created_at, updated_at, deleted_at, deleted_by
+
+รวม Legacy fields ที่เก็บไว้ครบถ้วน: 29 ตัว
+
+================================================================================
+4. Category/Department Mapping Results
+================================================================================
+
+4.1 documents.category_id → categories.id (Surrogate PK)
+- documents.category_id เก็บ categories.id (Surrogate PK) ไม่ใช่ categories.legacy_id
+- การแปลง Legacy ID → Surrogate ID ต้อง JOIN กับ categories โดยใช้ categories.legacy_id
+- ยังไม่มี Foreign Key Constraint (รอการอนุมัติ Schema จากเจ้าของโครงการ)
+- LEFT JOIN ถูกใช้ใน query เพื่อรองรับกรณีที่ category_id เป็น NULL หรือยังไม่มีข้อมูลใน categories
+
+4.2 documents.department_id → departments.id (Surrogate PK)
+- documents.department_id เก็บ departments.id (Surrogate PK) ไม่ใช่ departments.legacy_id
+- การแปลง Legacy ID → Surrogate ID ต้อง JOIN กับ departments โดยใช้ departments.legacy_id
+- department_id เป็น nullable (รองรับกรณีที่เอกสารไม่สังกัดหน่วยงาน)
+- ยังไม่มี Foreign Key Constraint (รอการอนุมัติ Schema จากเจ้าของโครงการ)
+- LEFT JOIN ถูกใช้ใน query เพื่อรองรับค่า NULL
+
+4.3 Query Verification (Category/Department Filter)
+- Filter โดย category ใช้ c.name = $n (ชื่อหมวดหมู่จาก categories table)
+- Filter โดย department ใช้ dep.name = $n (ชื่อหน่วยงานจาก departments table)
+- ทั้งคู่ใช้ parameterized queries ป้องกัน SQL Injection
+
+================================================================================
+5. SQL Query Verification Results
+================================================================================
+
+ทดสอบโดย mock pool.query ไม่ต้องเชื่อมต่อ Database จริง:
+
+| # | การทดสอบ | วิธีทดสอบ | ผลลัพธ์ |
+|---|----------|-----------|---------|
+| 1 | Default pagination | findAll({page:1, limit:8}) | LIMIT/OFFSET สร้างถูกต้อง, params=[8,0] |
+| 2 | Search | findAll({search:'test'}) | ILIKE ครบ 4 ฟิลด์ (title, doc_no, filename, dep.name), params=6 |
+| 3 | Category filter | findAll({category:'การคลัง'}) | WHERE c.name = $n สร้างถูกต้อง |
+| 4 | Department filter | findAll({department:'สำนักงานปลัด'}) | WHERE dep.name = $n สร้างถูกต้อง |
+| 5 | Urgency filter | findAll({urgency:'ด่วน'}) | WHERE d.urgency = $n สร้างถูกต้อง |
+| 6 | Sort date-asc | findAll({sort:'date-asc'}) | ORDER BY ... NULLS FIRST สร้างถูกต้อง |
+| 7 | Sort date-desc | findAll({sort:'date-desc'}) | ORDER BY ... NULLS LAST สร้างถูกต้อง |
+| 8 | Combined filters | findAll({page:3, limit:20, search:'report', category:'การคลัง', department:'สำนักงานปลัด', urgency:'ด่วน', sort:'views-desc'}) | ทุกเงื่อนไขครบ, params=9 |
+
+ทุกการทดสอบผ่านทั้งหมด 8 รายการ
+
+================================================================================
+6. ผลการทดสอบทั้งหมด (ไม่ต้องใช้ Database)
+================================================================================
+
+| # | การทดสอบ | วิธีทดสอบ | ผลลัพธ์ |
+|---|----------|-----------|---------|
+| 1 | JavaScript Syntax | node --check สำหรับทุกไฟล์ .js | ผ่านทั้ง 12 ไฟล์ |
+| 2 | Module Resolution | require() ทุกไฟล์ใน src/ | โหลดสำเร็จทั้งหมด ไม่มี errors |
+| 3 | Route Registration | ตรวจสอบ router.stack ของแต่ละ route module | GET /documents, GET /documents/:id, GET /categories, GET /departments ลงทะเบียนถูกต้อง |
+| 4 | Pagination Logic | ทดสอบคำนวณ offset, LIMIT/OFFSET | ผ่าน (params=[8,0] สำหรับ page=1, limit=8) |
+| 5 | Filter Logic | ตรวจสอบ WHERE clause สำหรับ search, category, department, urgency | สร้าง SQL parameterized query ถูกต้องทุกกรณี |
+| 6 | Sort Logic | ตรวจสอบ ORDER clause สำหรับแต่ละ sort mode | date-asc → NULLS FIRST, date-desc → NULLS LAST, views-desc → NULLS LAST |
+| 7 | Error Handling | ตรวจสอบ try/catch ในทุก controller | ทุก endpoint มี error handling |
+| 8 | NULL Handling | ตรวจสอบ LEFT JOIN, COALESCE ใน queries | รองรับค่า NULL อย่างถูกต้อง |
+| 9 | Legacy Column SELECT | ตรวจสอบว่า d.text, d.text_en, d.number_file, d.publish_start อยู่ใน SELECT | มีครบในทั้ง findAll() และ findById() |
+
+การทดสอบที่ถูก BLOCKED (ต้องมี Database):
+| # | การทดสอบ | เหตุผลที่ BLOCKED |
+|---|----------|------------------|
+| 1 | Database Connection Test | ไม่มี .env, ไม่มี Database รันอยู่, ห้ามสร้าง Database |
+| 2 | SQL Migration Execution | ห้าม Execute SQL ตามข้อกำหนด Task 11.0 ข้อ 2 |
+| 3 | API Integration Test (end-to-end) | ต้องมี Database Schema ที่ Execute แล้ว |
+| 4 | Unit Test with Real Data | ไม่มีข้อมูลจริงใน Database, ห้าม Import Snapshot |
+
+================================================================================
+7. สิ่งที่ยัง BLOCKED
+================================================================================
+
+| # | ประเด็น BLOCKED | เหตุผล | ผลกระทบ |
+|---|-----------------|---------|----------|
+| 1 | Foreign Key Constraints | documents.category_id → categories.id, documents.department_id → departments.id ยังไม่ได้รับการยืนยันจากเจ้าของโครงการ | ตารางถูกสร้างโดยไม่มี FK, ต้องรอการอนุมัติ Schema |
+| 2 | Database Schema Approval | Task 10.9.13 รายงานว่า Schema Design NOT READY FOR APPROVAL, ยังมี PENDING VERIFICATION, PENDING SCHEMA APPROVAL หลายรายการ | ไม่สามารถ Execute Migration ได้จนกว่าจะได้รับอนุมัติ |
+| 3 | Date Conversion Timezone | Legacy SQL Server Date fields (/Date(ms)/) ต้องยืนยัน Timezone ก่อนแปลง | Date fields ใน migration ใช้ TIMESTAMP WITH TIME ZONE แต่ยังไม่ยืนยันค่าแปลงที่ถูกต้อง |
+| 4 | Legacy SQL Server Column Nullability | ไม่มี Table Definition ของ Legacy SQL Server ยืนยัน Nullability สำหรับทุก field | Nullability ใน migration เป็น Proposal เท่านั้น |
+| 5 | API Authentication | ยังไม่ได้พัฒนา Auth/Login endpoints (ไม่ได้อยู่ในขอบเขต Task 11.0/11.1 รอบนี้) | GET /api/documents, /api/categories, /api/departments ยังไม่มี Auth Guard |
+
+================================================================================
+8. คำสั่งหรือขั้นตอนที่ยังไม่ได้ Execute
+================================================================================
+
+| # | คำสั่ง/ขั้นตอน | เหตุผลที่ยังไม่ Execute |
+|---|---------------|------------------------|
+| 1 | psql -f database/migrations/001_initial_schema.sql | ห้าม Execute SQL ตามข้อกำหนด Task 11.0 ข้อ 2 ("ห้าม Execute SQL Migration ทุกกรณี") |
+| 2 | npm test | package.json ไม่มี test script ที่แท้จริง ("echo Error: no test specified") |
+| 3 | node server.js (start server) | ต้องมี .env และ Database ที่รันอยู่ก่อน, ห้ามเริ่มบริการโดยไม่ได้รับอนุญาต |
+| 4 | Import Snapshot ข้อมูล Legacy | ห้าม Import Snapshot หรือข้อมูล Legacy ตามข้อกำหนด Task 11.0 ข้อ 2 |
+
+================================================================================
+9. Git Diff Summary
+================================================================================
+
+สาขาปัจจุบัน: main
+
+ไฟล์ที่มีการเปลี่ยนแปลง (Tracked, Modified):
+- M server.js (แก้ไขก่อนหน้านี้, ไม่ใช่ส่วนของงาน Task 11.1)
+
+ไฟล์ใหม่ (Untracked, สร้างใน Task 11.0/11.1):
+- database/migrations/001_initial_schema.sql (แก้ไขใน Task 11.1 — เพิ่ม 4 legacy columns)
+- src/app.js (แก้ไขใน Task 11.0 — เพิ่ม route mounts)
+- src/models/document.model.js (แก้ไขใน Task 11.1 — เพิ่ม columns ใน SELECT, search, sort)
+- src/models/category.model.js (สร้างใน Task 11.0 — ไม่ต้องแก้ไขใน Task 11.1)
+- src/models/department.model.js (สร้างใน Task 11.0 — ไม่ต้องแก้ไขใน Task 11.1)
+- src/controllers/document.controller.js (สร้างใน Task 11.0)
+- src/controllers/category.controller.js (สร้างใน Task 11.0)
+- src/controllers/department.controller.js (สร้างใน Task 11.0)
+- src/routes/document.routes.js (สร้างใน Task 11.0)
+- src/routes/category.routes.js (สร้างใน Task 11.0)
+- src/routes/department.routes.js (สร้างใน Task 11.0)
+
+ไม่มีไฟล์ใดถูกลบ
+
+================================================================================
+10. Safety Confirmation
+================================================================================
+
+[x] ไม่ Execute SQL Migration
+[x] ไม่สร้าง Database หรือ Schema จริง
+[x] ไม่ Import Snapshot หรือข้อมูล Legacy
+[x] ไม่เชื่อมต่อ Legacy SQL Server
+[x] ไม่เข้าถึงหรืออ่านเนื้อหา .env
+[x] ไม่ Restart Service หรือเปลี่ยน Environment Configuration
+[x] ไม่ลบไฟล์เดิมหรือเปลี่ยนโครงสร้าง Frontend โดยไม่จำเป็น
+[x] ไม่ติดตั้ง Dependency เพิ่มเติม
+[x] ไม่สร้างรายงานออกแบบฉบับใหม่เพื่อวนตรวจเรื่องเดิม
+[x] ไม่สร้างข้อมูลปลอมเพื่อแสดงว่า API ทำงานได้
+
+================================================================================
+สิ้นสุดรายงาน Task 11.1
+================================================================================

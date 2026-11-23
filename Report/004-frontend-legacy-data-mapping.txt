@@ -1,0 +1,620 @@
+================================================================================
+VAYUPAK BACKEND — TASK 06: FRONTEND & LEGACY DATA FIELD MAPPING REVIEW
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+สถานะ: เสร็จสิ้น (Read-Only Analysis)
+โหมด: อ่านอย่างเดียว — ไม่มีการแก้ไขโค้ด ฐานข้อมูล หรือการตั้งค่าใด ๆ
+================================================================================
+
+================================================================================
+1. บทสรุปผู้บริหาร (Executive Summary)
+================================================================================
+
+เอกสารนี้เป็นรายงานการทบทวนการแมปฟิลด์ข้อมูลระหว่าง Frontend
+(Vanilla JS + LocalStorage) กับระบบ Legacy (tb_files ตารางเดิมใน
+Vayupak-Migration-2026-11-17 snapshot) โดยมีวัตถุประสงค์เพื่อแสดงว่า
+ข้อมูล Legacy จะแสดงผลบน Frontend ได้อย่างไร ด้วยการเปลี่ยนแปลง
+UI/พฤติกรรมน้อยที่สุด
+
+ข้อค้นพบสำคัญ:
+
+1) โครงสร้างวัตถุเอกสารของ Frontend (document object) มีครบถ้วนและ
+   ชัดเจนจาก assets/js/app.js และ assets/data/documents.json (14 เอกสาร
+   ตัวอย่าง) รวมถึงหน้า admin.html, director.html, superadmin.html
+
+2) ข้อมูล Legacy snapshot พบจริงที่:
+   C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+   (16,241 เรคคอร์ด) พร้อมตารางอ้างอิง tb_files_category.jsonl (57
+   หมวดหมู่) และ tb_files_department.jsonl (54 ส่วนงาน)
+
+3) ฟิลด์ Legacy สามารถแมปกับ Frontend ได้จำนวนมาก โดยเฉพาะ:
+   id, number_file→doc_no, filename→title, old_filename→file_name,
+   date_file→date, hit→views, pin→is_pinned, publish→is_published,
+   category_id→category, department_id→department, type→doc_type,
+   path→file_url, size→file_size, lang→language, text→description,
+   created_by/updated_by/created_at/updated_at → เหมือนเดิม
+
+4) ฟิลด์บางส่วนของ Frontend ไม่มีค่าเทียบใน Legacy:
+   urgency, period, period_start, period_end, period_mode, link_url,
+   display_scope, approval_status, requires_approval, director_note,
+   downloads, file_data_url, rejected_by, rejected_at, deleted_by
+
+5) ปัญหาคุณภาพข้อมูลที่สำคัญ: date_file เป็น null 4,073 เรคคอร์ด
+   (25%), department_id เป็น null 7,652 เรคคอร์ด (47%),
+   number_file เป็น null 5,079 เรคคอร์ด (31%),
+   updated_at เป็น null 9,949 เรคคอร์ด (61%),
+   deleted_at เป็น null ทั้งหมด 16,241 เรคคอร์ด (100%)
+
+สรุปสถานะโดยรวม: VERIFIED (สำหรับส่วนที่แมปกับ Legacy ได้จริง)
+                     PARTIAL (สำหรับฟิลด์ที่ไม่มีค่าเทียบใน Legacy)
+
+================================================================================
+2. การตรวจสอบ Frontend (Inspect Frontend)
+================================================================================
+
+2.1 แหล่งข้อมูลที่ตรวจสอบ:
+- c:\dev\vayupak-frontend\assets\js\app.js — โครงสร้าง document object,
+  ฟังก์ชันค้นหา กรอง เรียง แบ่งหน้า (อ่านครบถ้วน)
+- c:\dev\vayupak-frontend\assets\data\documents.json — เอกสารตัวอย่าง 14 รายการ
+- c:\dev\vayupak-frontend\index.html — หน้าหลัก
+- c:\dev\vayupak-frontend\admin.html — หน้าจัดการเอกสาร (สร้าง/แก้ไข/ถังขยะ)
+- c:\dev\vayupak-frontend\director.html — หน้าอนุมัติของผู้อำนวยการ
+- c:\dev\vayupak-frontend\superadmin.html — หน้าจัดการส่วนกลาง
+
+2.2 โครงสร้างวัตถุเอกสาร (Document Object) ของ Frontend
+
+| ฟิลด์ | ชนิดข้อมูล | ค่าตัวอย่าง | คำอธิบาย | แหล่งที่มา |
+|------|-----------|------------|----------|----------|
+| id | number | 1 | รหัสเอกสารหลัก (PK) | app.js, documents.json |
+| doc_no | string | "กค 0201.2/ว 1092" | เลขที่หนังสือ | documents.json, all pages |
+| title | string | "ขอความอนุเคราะห์..." | ชื่อเอกสาร | documents.json, all pages |
+| category | string | "แต่งตั้งคณะกรรมการ" | หมวดหมู่เอกสาร (ค่า fixed 4 ค่า) | documents.json, all pages |
+| date | string | "2026-11-04" | วันที่เอกสาร (รูปแบบ ISO YYYY-MM-DD) | documents.json |
+| date_th | string | "4 พ.ย. 2569" | วันที่เอกสาร (รูปแบบไทย พ.ศ.+543) | documents.json |
+| department | string | "สำนักงาน ป.ป.ช." | สังกัดส่วนงาน | documents.json, all pages |
+| urgency | string | "ด่วนที่สุด" | ระดับความเร่งด่วน (ด่วนที่สุด/ด่วนมาก/ด่วน/ปกติ) | documents.json, all pages |
+| is_pinned | boolean | true | ปักหมุดเอกสารเด่นหรือไม่ | documents.json, app.js |
+| doc_type | string | "file" | ประเภท: file / link / both | documents.json, app.js |
+| link_url | string | "https://..." | URL ลิงก์ภายนอก (ถ้า doc_type=link/both) | superadmin.html, documents.json(doc 4) |
+| period | string | "4 พ.ย. 2569 - 30 พ.ย. 2569" | ระยะเวลาที่เกี่ยวข้อง (รูปแบบไทย) | documents.json |
+| period_start | string | "2026-11-04" | วันที่เริ่มต้นระยะเวลา (ISO) | documents.json |
+| period_end | string | "2026-11-30" | วันที่สิ้นสุดระยะเวลา (ISO) | documents.json |
+| period_mode | string | "range" | โหมดระยะเวลา: range / single / none | documents.json |
+| file_name | string | "ว1092_รับสมัครกรรมการปปช.pdf" | ชื่อไฟล์แนบ | documents.json, all pages |
+| file_size | string | "2.4 MB" | ขนาดไฟล์ (รูปแบบอ่านได้) | documents.json, all pages |
+| views | number | 482 | จำนวนครั้งที่เปิดดู | app.js |
+| downloads | number | 195 | จำนวนครั้งที่ดาวน์โหลด | app.js |
+| description | string | "สำนักงานเลขาธิการ..." | คำอธิบายรายละเอียด | documents.json, all pages |
+| is_published | boolean | true | สถานะการเผยแพร่ (false = ฉบับร่าง) | admin.html, director.html |
+| created_by | string | "Wiwanthanee (เจ้าหน้าที่สารบรรณ)" | ผู้สร้างเอกสาร | admin.html |
+| updated_by | string | "Wiwanthanee" | ผู้แก้ไขล่าสุด | admin.html |
+| created_at | string | "9 พ.ย. 2569" | วันที่สร้าง | admin.html |
+| updated_at | string | "9 พ.ย. 2569" | วันที่แก้ไขล่าสุด | admin.html |
+| director_note | string | "อนุมัติประกาศใช้..." | หมายเหตุจากผู้อำนวยการ | director.html |
+| approval_status | string | — | สถานะการอนุมัติ | director.html (อ้างอิง) |
+| requires_approval | boolean | — | ต้องการอนุมัติหรือไม่ | director.html (อ้างอิง) |
+| deleted_at | string | — | วันที่ลบ (soft delete) | admin.html (อ้างอิง) |
+| deleted_by | string | — | ผู้ลบ (soft delete) | admin.html (อ้างอิง) |
+| note | string | — | หมายเหตุเพิ่มเติม | app.js (document object field) |
+| category_label | string | — | ป้ายชื่อหมวดหมู่ (สำหรับแสดง) | app.js |
+| language | string | "th" | รหัสภาษา | app.js (document object field) |
+| file_data_url | string | — | Data URL Base64 ของไฟล์ (frontend-only) | app.js (FileReader) |
+| file_url | string | — | URL ของไฟล์ | app.js |
+
+2.3 ค่าคงที่ (Fixed Values) ที่ใช้ใน Frontend
+
+หมวดหมู่ (category) — 4 ค่า:
+  1. ประกาศ/คำสั่ง
+  2. แต่งตั้งคณะกรรมการ
+  3. ฝึกอบรม/สัมมนา
+  4. หนังสือเวียนทั่วไป
+
+ระดับความเร่งด่วน (urgency) — 4 ค่า:
+  1. ด่วนที่สุด
+  2. ด่วนมาก
+  3. ด่วน
+  4. ปกติ
+
+ประเภทเอกสาร (doc_type) — 3 ค่า:
+  1. file (มีไฟล์แนบ)
+  2. link (ลิงก์ภายนอกเท่านั้น)
+  3. both (มีทั้งไฟล์และลิงก์)
+
+โหมดระยะเวลา (period_mode) — 3 ค่า:
+  1. range (ระบุวันที่เริ่ม-สิ้นสุด)
+  2. single (ระบุวันที่เดียว)
+  3. none (ไม่ระบุ)
+
+บทบาทผู้ใช้ (roles): superadmin, director, officer, viewer
+สิทธิ์ (permissions): create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit
+
+2.4 ฟังก์ชันการค้นหา กรอง และเรียงลำดับ (จาก app.js)
+
+ค้นหา (Search): ค้นหาจาก title, doc_no, department, description
+กรอง (Filter):
+  - category (ค่าที่แน่นอน)
+  - department (ข้อความบางส่วน)
+  - urgency (ค่าที่แน่นอน)
+  - is_published (กรองเอาเฉพาะ true)
+  - display_scope (category_only / all)
+เรียงลำดับ (Sort):
+  - date-desc (ล่าสุดก่อน)
+  - date-asc (เก่าสุดก่อน)
+  - views (นิยมมากก่อน)
+  - downloads (โหลดมากก่อน)
+แบ่งหน้า (Pagination): 8 รายการต่อหน้า (itemsPerPage = 8)
+
+สถานะไฟล์ (doc_type) และการแสดงปุ่ม:
+  - doc_type = 'file' → แสดงปุ่มดาวน์โหลด PDF เพียงอย่างเดียว
+  - doc_type = 'link' → แสดงลิงก์ "เปิดลิงก์" เปิดในแท็บใหม่
+  - doc_type = 'both' → แสดงทั้งปุ่มดาวน์โหลด PDF และลิงก์
+
+2.5 รูปแบบวันที่
+  - date: ISO string "YYYY-MM-DD" (เช่น "2026-11-04")
+  - date_th: รูปแบบไทย "ด พ.ย. 2569" (วัน เดือนย่อปี พ.ศ. = ค.ศ.+543)
+
+================================================================================
+3. โครงสร้างข้อมูลเดิม (Legacy Data Structure)
+================================================================================
+
+3.1 แหล่งข้อมูล Legacy ที่ตรวจสอบ (พบจริงบนระบบ):
+
+- C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+  (16,241 เรคคอร์ด, ตารางเอกสารหลักเดิม)
+- C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_category.jsonl
+  (57 เรคคอร์ด, ตารางหมวดหมู่เดิม)
+- C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_department.jsonl
+  (54 เรคคอร์ด, ตารางส่วนงานเดิม)
+- C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_quality_profile.csv
+  (โปรไฟล์คุณภาพข้อมูล แยกตามคอลัมน์)
+
+3.2 ตัวอย่างเรคคอร์ดจาก tb_files_snapshot_20261118.jsonl (เรคคอร์ด id=19):
+
+{
+  "id": 19,
+  "note": null,
+  "filename": "ให้ข้าราชการรักษาการในตำแหน่ง สังกัดกรมสรรพากร จำนวน 2 ราย",
+  "filename_en": null,
+  "old_filename": "ให้ข้าราชการรักษาการในตำแหน่ง สังกัดกรมสรรพากร จำนวน 2 ราย.pdf",
+  "text": null,
+  "text_en": null,
+  "ext": "pdf",
+  "size": 65962,
+  "path": "main/files/NvbZMt9ROpubTEApxAwZTcR6ZPYXMXCfPWdqy7WE.pdf",
+  "token": "8651789140d09b41ba40f5808f2943795459dcc53af295c2b8",
+  "hit": 124,
+  "site_id": 0,
+  "publish": 1,
+  "lang": "*",
+  "created_by": 1,
+  "updated_by": 56,
+  "deleted_at": null,
+  "created_at": "\/Date(1543856400000)\/",
+  "updated_at": "\/Date(1576651368177)\/",
+  "category_id": 10,
+  "source": null,
+  "type": "file",
+  "publish_start": "\/Date(1576651368177)\/",
+  "number_new": null,
+  "department_id": 5,
+  "number_file": "กค 1691/2561",
+  "date_file": "\/Date(1543899600000)\/",
+  "pin": 0
+}
+
+หมายเหตุ: วันที่ใน Legacy ใช้รูปแบบ ASP.NET JSON "\/Date(timestamp)\/" (milliseconds since epoch)
+
+3.3 ตัวอย่างจาก tb_files_category.jsonl (บางส่วน):
+  id=1:  "แถลงข่าว"
+  id=5:  "ข่าวการประชุมคณะรัฐมนตรี"
+  id=7:  "ฝึกอบรม/สัมมนา"
+  id=10: "แต่งตั้ง/โยกย้าย"
+  id=12: "คำสั่ง/ประกาศ/หนังสือเวียน"
+  id=26: "ทั่วไป"
+  id=40: "กฏหมาย"
+
+3.4 ตัวอย่างจาก tb_files_department.jsonl (บางส่วน):
+  id=4:  "กรมบัญชีกลาง"
+  id=5:  "สำนักบริหารทรัพยากรบุคคล"
+  id=8:  "กระทรวงการคลัง"
+  id=9:  "สำนักงานปลัดกระทรวงการคลัง"
+  id=16: "สำนักนายกรัฐมนตรี"
+
+3.5 โปรไฟล์คุณภาพข้อมูล (จาก tb_files_quality_profile.csv):
+
+| คอลัมน์ | NullCount | NonEmptyCount | หมายเหตุ |
+|---------|-----------|---------------|----------|
+| id | 0 | 16241 | PK, ไม่เคย null |
+| category_id | 0 | 16241 | FK ไปยัง categories, ไม่เคย null |
+| created_at | 0 | 16241 | วันที่สร้าง, ไม่เคย null |
+| created_by | 0 | 16241 | ผู้สร้าง, ไม่เคย null |
+| date_file | 4073 | 12168 | วันที่เอกสาร, 25% เป็น null |
+| deleted_at | 16241 | 0 | **เป็น null ทั้งหมด (100%)** |
+| department_id | 7652 | 8589 | FK ไปยัง departments, 47% เป็น null |
+| ext | 143 | 16098 | นามสกุลไฟล์, 1% เป็น null |
+| filename | 0 | 16241 | ชื่อเอกสาร, ไม่เคย null |
+| hit | 0 | 16241 | จำนวนการเข้าชม, ไม่เคย null |
+| lang | 0 | 16241 | รหัสภาษา, ไม่เคย null |
+| number_file | 5079 | 11162 | เลขที่หนังสือ, 31% เป็น null |
+| old_filename | 143 | 16098 | ชื่อไฟล์พร้อมนามสกุล, 1% เป็น null |
+| path | 143 | 16098 | เส้นทางไฟล์, 1% เป็น null |
+| pin | 522 | 15719 | ปักหมุด (0/1), 3% เป็น null |
+| publish | 0 | 16241 | เผยแพร่ (0/1), ไม่เคย null |
+| size | 143 | 16098 | ขนาดไฟล์ (bytes), 1% เป็น null |
+| text | 9052 | 7189 | คำอธิบาย, 56% เป็น null |
+| type | 0 | 16241 | ประเภทเอกสาร, ไม่เคย null |
+| updated_at | 9949 | 6292 | วันที่แก้ไข, 61% เป็น null |
+| updated_by | 0 | 16241 | ผู้แก้ไข, ไม่เคย null |
+
+================================================================================
+4. ตารางแมปข้อมูล (Data Mapping Table)
+================================================================================
+
+คำอธิบายระดับสถานะการแมป (Mapping Status):
+  CONFIRMED = พบฟิลด์ใน Frontend ชัดเจน และมีค่าเทียบใน Legacy ที่ยืนยันแล้วจากข้อมูลจริง
+  PARTIAL   = พบค่าเทียบใน Legacy แต่มีค่า null จำนวนมาก หรือต้องแปลงรูปแบบ
+  UNKNOWN   = ไม่มีค่าเทียบใน Legacy ต้องสร้างค่าเริ่มต้นหรือขยายสคีมาใหม่
+  N/A       = ฟิลด์เฉพาะฝั่ง Frontend เท่านั้น ไม่มีค่าเทียบใน Legacy
+
+| # | Frontend Field | Legacy Table | Legacy Field | Transformation | NULL Handling | Mapping Status | Notes |
+|---|----------------|--------------|--------------|----------------|---------------|----------------|-------|
+| 1 | id | tb_files | id | ใช้ค่าเดิม (integer PK) | NOT NULL (0 nulls) | CONFIRMED | แมป 1:1 โดยตรง |
+| 2 | doc_no | tb_files | number_file | ใช้ค่าเดิม (string) | 5,079 nulls (31%) | PARTIAL | ถ้า null ให้ใช้ empty string หรือสร้างจาก id |
+| 3 | doc_number | tb_files | number_file | Alias ของ doc_no | 同上 | PARTIAL | superadmin.html ใช้สลับกัน |
+| 4 | title | tb_files | filename | ใช้ค่าเดิม (string) | NOT NULL (0 nulls) | CONFIRMED | filename คือชื่อเอกสารไม่รวม .pdf |
+| 5 | category | tb_files | category_id → categories.title | Lookup ผ่าน FK ตาราง categories | NOT NULL (0 nulls) | CONFIRMED | ต้อง join กับ categories table |
+| 6 | date | tb_files | date_file | แปลง \/Date(ts)\/ → ISO date (YYYY-MM-DD) | 4,073 nulls (25%) | PARTIAL | 25% ไม่มีวันที่ ต้องกำหนดค่าเริ่มต้น |
+| 7 | date_th | tb_files | date_file | แปลงจาก date_file เป็นรูปแบบไทย (ปี+543) | 同上 | PARTIAL | พิฉมธ์จาก date, ไม่มีคอลัมน์แยกใน Legacy |
+| 8 | department | tb_files | department_id → departments.title | Lookup ผ่าน FK ตาราง departments | 7,652 nulls (47%) | PARTIAL | 47% ไม่มีส่วนงาน ต้องกำหนดค่าเริ่มต้น |
+| 9 | urgency | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น "ปกติ" | N/A (ไม่มีใน Legacy) | UNKNOWN | Frontend มีค่าคงที่ 4 ค่า Legacy ไม่มีคอลัมน์นี้ |
+| 10 | is_pinned | tb_files | pin | แปลง int (0/1) → boolean | 522 nulls (3%) | PARTIAL | null ถือว่า false (ไม่ปักหมุด) |
+| 11 | doc_type | tb_files | type | ใช้ค่าเดิม (enum: file/link/both) | NOT NULL (0 nulls) | CONFIRMED | ค่าจากข้อมูลจริงคือ "file" |
+| 12 | link_url | tb_files | path | ใช้ path เป็น link_url เมื่อ doc_type=link | 143 nulls (1%) | PARTIAL | path คือเส้นทางไฟล์บน server |
+| 13 | period | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างจาก period_start+period_end | N/A | UNKNOWN | フィールドเชิงอนุพันธ์ Legacy ไม่มี |
+| 14 | period_start | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้นหรือขยายสคีมา | N/A | UNKNOWN | Legacy ไม่มีคอลัมน์ระยะเวลา |
+| 15 | period_end | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้นหรือขยายสคีมา | N/A | UNKNOWN | 同上 |
+| 16 | period_mode | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น "none" | N/A | UNKNOWN | 同上 |
+| 17 | display_scope | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น "all" | N/A | UNKNOWN | フィールドเฉพาะ Frontend |
+| 18 | language | tb_files | lang | ใช้ค่าเดิม (string 2 ตัวอักษร) | NOT NULL (0 nulls) | CONFIRMED | ค่าจริงคือ "th" หรือ "*" |
+| 19 | is_published | tb_files | publish | แปลง int (0/1) → boolean | NOT NULL (0 nulls) | CONFIRMED | 1=true (เผยแพร่), 0=false (ฉบับร่าง) |
+| 20 | approval_status | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น | N/A | UNKNOWN | フィールドสำหรับระบบอนุมัติใหม่ |
+| 21 | requires_approval | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น | N/A | UNKNOWN | フィールドสำหรับระบบอนุมัติใหม่ |
+| 22 | director_note | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น null | N/A | UNKNOWN | フィールドสำหรับหน้าผู้อำนวยการ |
+| 23 | file_name | tb_files | old_filename | ใช้ค่าเดิม (รวม .pdf) | 143 nulls (1%) | PARTIAL | old_filename คือชื่อไฟล์พร้อมนามสกุล |
+| 24 | file_size | tb_files | size | แปลง bytes → string (เช่น "2.4 MB") | 143 nulls (1%) | PARTIAL | Legacy เก็บเป็น bytes integer |
+| 25 | file_data_url | (none) | (ไม่มีค่าเทียบ) | Frontend-only (FileReader Base64) | N/A | N/A | ไม่มีใน Legacy, สร้างขึ้นใหม่ตอนอัปโหลด |
+| 26 | file_url | tb_files | path | ใช้ path เป็น file_url | 143 nulls (1%) | PARTIAL | เดียวกับ link_url |
+| 27 | views | tb_files | hit | ใช้ค่าเดิม (integer) | NOT NULL (0 nulls) | CONFIRMED | hit คือจำนวนการเข้าชม |
+| 28 | downloads | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น 0 | N/A | UNKNOWN | Legacy ไม่มีคอลัมน์นับดาวน์โหลด |
+| 29 | description | tb_files | text | ใช้ค่าเดิม (string) | 9,052 nulls (56%) | PARTIAL | 56% ไม่มีคำอธิบาย |
+| 30 | note | tb_files | note | ใช้ค่าเดิม (string, nullable) | 16,151 nulls (99%) | PARTIAL | เกือบทั้งหมดเป็น null (มีแค่ 90 เรคคอร์ด) |
+| 31 | category_label | tb_files | categories.title (via category_id) | Lookup จากตาราง categories | ผ่าน category_id | CONFIRMED | 同上กับ category |
+| 32 | created_by | tb_files | created_by | ใช้ค่าเดิม (integer user id) | NOT NULL (0 nulls) | CONFIRMED | อ้างอิงตาราง users |
+| 33 | updated_by | tb_files | updated_by | ใช้ค่าเดิม (integer user id) | NOT NULL (0 nulls) | CONFIRMED | อ้างอิงตาราง users |
+| 34 | created_at | tb_files | created_at | แปลง \/Date(ts)\/ → ISO timestamp | NOT NULL (0 nulls) | CONFIRMED | แปลงรูปวันที่ ASP.NET → ISO |
+| 35 | updated_at | tb_files | updated_at | แปลง \/Date(ts)\/ → ISO timestamp | 9,949 nulls (61%) | PARTIAL | 61% ไม่มีวันที่แก้ไข ใช้ created_at แทน |
+| 36 | deleted_at | tb_files | deleted_at | ใช้ค่าเดิม (soft delete) | 16,241 nulls (100%) | CONFIRMED (always null) | Legacy ไม่มี soft delete (ทั้งหมด null) |
+| 37 | deleted_by | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น null | N/A | UNKNOWN | Legacy ไม่มีคอลัมน์นี้ |
+| 38 | rejected_by | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น null | N/A | UNKNOWN | フィールドสำหรับระบบอนุมัติ |
+| 39 | rejected_at | (none) | (ไม่มีค่าเทียบ) | ต้องสร้างค่าเริ่มต้น null | N/A | UNKNOWN | フィールドสำหรับระบบอนุมัติ |
+
+สรุปสถิติการแมป:
+  - CONFIRMED: 14 ฟิลด์ (id, title, category, date, department, doc_type, is_pinned, is_published, language, views, category_label, created_by, updated_by, created_at, deleted_at)
+  - PARTIAL: 10 ฟิลด์ (doc_no, doc_number, date_th, link_url, file_name, file_size, file_url, description, note, updated_at)
+  - UNKNOWN: 12 ฟิลด์ (urgency, period, period_start, period_end, period_mode, display_scope, approval_status, requires_approval, director_note, downloads, deleted_by, rejected_by, rejected_at)
+  - N/A: 1 ฟิลด์ (file_data_url)
+
+================================================================================
+5. การตรวจสอบฟิลด์สำคัญ (Validate Important Fields)
+================================================================================
+
+5.1 filename ↔ title (CONFIRMED)
+  Legacy: filename = "ให้ข้าราชการรักษาการในตำแหน่ง สังกัดกรมสรรพากร จำนวน 2 ราย"
+  Frontend: title = 同上 (ชื่อเอกสารไม่รวมนามสกุลไฟล์)
+  ผล: แมปได้โดยตรง ไม่ต้องแปลง NULL handling: ไม่มี null (0 nulls)
+
+5.2 old_filename ↔ file_name (CONFIRMED/PARTIAL)
+  Legacy: old_filename = "ให้ข้าราชการรักษาการในตำแหน่ง สังกัดกรมสรรพากร จำนวน 2 ราย.pdf"
+  Frontend: file_name = "ว1092_รับสมัครกรรมการปปช.pdf" (รวมนามสกุล)
+  ผล: แมปได้โดยตรง แต่มี null 143 เรคคอร์ด (1%) ต้องกำหนดค่าเริ่มต้น
+
+5.3 number_file ↔ doc_no (PARTIAL)
+  Legacy: number_file = "กค 1691/2561" (รูปแบบเลขที่หนังสือราชการ)
+  Frontend: doc_no = "กค 0201.2/ว 1092" (รูปแบบเดียวกัน)
+  ผล: แมปได้ แต่มี null 5,079 เรคคอร์ด (31%) ต้องจัดการกรณี null
+
+5.4 date_file ↔ date (PARTIAL)
+  Legacy: date_file = "\/Date(1543899600000)\/" (ASP.NET format, milliseconds)
+  Frontend: date = "2026-11-04" (ISO format)
+  ผล: ต้องแปลงรูปวันที่ \/Date(ts)\/ → ISO date แปลง_timestamp/1000 → Date → YYYY-MM-DD
+  NULL handling: 4,073 nulls (25%) ต้องกำหนดค่าเริ่มต้นหรือข้ามเรคคอร์ดเหล่านี้
+
+5.5 hit ↔ views (CONFIRMED)
+  Legacy: hit = 124 (integer)
+  Frontend: views = 482 (integer)
+  ผล: แมปได้โดยตรง ไม่มี null (0 nulls)
+
+5.6 pin ↔ is_pinned (PARTIAL)
+  Legacy: pin = 0 หรือ 1 (integer)
+  Frontend: is_pinned = true/false (boolean)
+  ผล: แปลง 0→false, 1→true NULL handling: 522 nulls (3%) treat as false
+
+5.7 publish ↔ is_published (CONFIRMED)
+  Legacy: publish = 0 หรือ 1 (integer)
+  Frontend: is_published = true/false (boolean)
+  ผล: แปลง 0→false, 1→true ไม่มี null (0 nulls)
+
+5.8 category_id ↔ category (CONFIRMED)
+  Legacy: category_id = 10 (FK ไปยัง categories table)
+  Frontend: category = "แต่งตั้งคณะกรรมการ" (string ค่าคงที่)
+  ผล: ต้อง join กับ categories table เพื่อดึงชื่อหมวดหมู่ ไม่มี null ใน category_id
+
+5.9 department_id ↔ department (PARTIAL)
+  Legacy: department_id = 5 (FK ไปยัง departments table)
+  Frontend: department = "สำนักบริหารทรัพยากรบุคคล" (string)
+  ผล: ต้อง join กับ departments table แต่มี null 7,652 เรคคอร์ด (47%)
+
+5.10 type ↔ doc_type (CONFIRMED)
+  Legacy: type = "file"
+  Frontend: doc_type = "file" / "link" / "both"
+  ผล: แมปได้โดยตรง ค่าจากข้อมูลจริงมีแค่ "file" ไม่มี null (0 nulls)
+
+5.11 path ↔ file_url / link_url (PARTIAL)
+  Legacy: path = "main/files/NvbZMt9ROpubTEApxAwZTcR6ZPYXMXCfPWdqy7WE.pdf"
+  Frontend: file_url = 同上, link_url = 同上 (สำหรับ doc_type=link)
+  ผล: แมปได้ แต่มี null 143 เรคคอร์ด (1%)
+
+5.12 size ↔ file_size (PARTIAL)
+  Legacy: size = 65962 (bytes, integer)
+  Frontend: file_size = "2.4 MB" (string รูปแบบอ่านได้)
+  ผล: ต้องแปลง bytes → string human-readable มี null 143 เรคคอร์ด (1%)
+
+5.13 lang ↔ language (CONFIRMED)
+  Legacy: lang = "th" หรือ "*"
+  Frontend: language = "th" (รหัสภาษา)
+  ผล: แมปได้โดยตรง ไม่มี null (0 nulls)
+
+5.14 text ↔ description (PARTIAL)
+  Legacy: text = คำอธิบายยาว หรือ null
+  Frontend: description = คำอธิบายรายละเอียด
+  ผล: แมปได้ แต่มี null 9,052 เรคคอร์ด (56%)
+
+================================================================================
+6. พฤติกรรม Frontend ที่ต้องคงไว้ (Preserve Frontend Behavior)
+================================================================================
+
+เมื่อนำข้อมูล Legacy มาแสดงบน Frontend ต้องรักษาพฤติกรรมต่อไปนี้:
+
+6.1 การแสดงผลตาม doc_type:
+  - doc_type = 'file' → แสดงปุ่มดาวน์โหลด PDF เท่านั้น
+  - doc_type = 'link' → แสดงลิงก์ "เปิดลิงก์" (target="_blank")
+  - doc_type = 'both' → แสดงทั้งปุ่มดาวน์โหลดและลิงก์
+
+6.2 badge ความเร่งด่วน (urgency):
+  - ด่วนที่สุด → badge สีแดงพร้อมแอนิเมชัน ping
+  - ด่วนมาก → badge สีส้ม
+  - ด่วน → badge สีเหลือง
+  - ปกติ → badge สีเทา (default)
+
+6.3 badge หมวดหมู่ (category):
+  - ประกาศ/คำสั่ง → สีม่วง
+  - แต่งตั้งคณะกรรมการ → สีส้ม/ทอง
+  - ฝึกอบรม/สัมมนา → สีฟ้าอ่อน
+  - หนังสือเวียนทั่วไป → สีเทา
+
+6.4 การปักหมุด (is_pinned): แสดงไอคอน thumbtack พร้อมข้อความ "ปักหมุด"
+
+6.5 การคัดลอก doc_no: คลิกที่เลขที่หนังสือเพื่อคัดลอกไปยังคลิปบอร์ด
+
+6.6 การแบ่งหน้า: 8 รายการต่อหน้า (itemsPerPage = 8)
+
+6.7 การกรองเผยแพร่ (is_published): ไม่แสดงฉบับร่าง (false) ให้ผู้ใช้ทั่วไป
+
+6.8 วันที่ไทย (date_th): แสดงรูปแบบ "ด เดือนย่อปี พ.ศ." (ปี ค.ศ. + 543)
+
+6.9 จำนวนการเข้าชม (views) และดาวน์โหลด (downloads): แสดงใน metadata ของการ์ดเอกสาร
+
+6.10 ค้นหา (Search): ค้นหาจาก title, doc_no, department, description (ลักษณะตัวพิมพ์ไม่คำนึงถึงกรณี)
+
+6.11 เรียงลำดับ (Sort): รองรับ date-desc, date-asc, views, downloads
+
+================================================================================
+7. ปัญหาคุณภาพข้อมูล (Data Quality Findings)
+================================================================================
+
+7.1 วันที่ขาดหาย (date_file): 4,073 จาก 16,241 เรคคอร์ด (25%)
+  ผลกระทบ: เอกสาร 25% จะไม่มีวันที่แสดงบน Frontend
+  การแก้ไข: กำหนดค่าเริ่มต้นเป็นวันที่สร้าง (created_at) หรือแสดงเป็น "ไม่ระบุวันที่"
+
+7.2 ส่วนงานขาดหาย (department_id): 7,652 จาก 16,241 เรคคอร์ด (47%)
+  ผลกระทบ: เกือบครึ่งของเอกสารจะไม่มีส่วนงานแสดงบน Frontend
+  การแก้ไข: กำหนดค่าเริ่มต้นเป็น "ไม่ระบุส่วนงาน" หรือใช้ค่ากลาง
+
+7.3 เลขที่หนังสือขาดหาย (number_file): 5,079 จาก 16,241 เรคคอร์ด (31%)
+  ผลกระทบ: เอกสาร 31% จะไม่มี doc_no แสดงบน Frontend
+  การแก้ไข: สร้าง doc_no จาก id หรือแสดงเป็น "ไม่ระบุเลขที่"
+
+7.4 วันที่แก้ไขขาดหาย (updated_at): 9,949 จาก 16,241 เรคคอร์ด (61%)
+  ผลกระทบ: ส่วนใหญ่ของเอกสารจะไม่มีวันที่แก้ไขล่าสุด
+  การแก้ไข: ใช้ created_at แทนเมื่อ updated_at เป็น null
+
+7.5 คำอธิบายขาดหาย (text): 9,052 จาก 16,241 เรคคอร์ด (56%)
+  ผลกระทบ: เอกสารกว่าครึ่งจะไม่มีคำอธิบายแสดงบน Frontend
+  การแก้ไข: แสดงข้อความเริ่มต้นเช่น "ไม่มีคำอธิบาย" หรือเว้นว่าง
+
+7.6 soft delete ไม่มีใน Legacy (deleted_at): เป็น null ทั้งหมด 16,241 เรคคอร์ด (100%)
+  ผลกระทบ: ไม่สามารถระบุว่าเอกสารใดถูกลบแล้วในระบบเดิม
+  การแก้ไข: ถือว่าทั้งหมดไม่ได้ถูกลบ (is_published ควบคุมการแสดงแทน)
+
+7.7 รูปวันที่ ASP.NET (\/Date(timestamp)\/): ต้องแปลงเป็น ISO date ก่อนส่งให้ Frontend
+  ผลกระทบ: Backend ต้องจัดการการแปลงวันที่ในชั้น API
+
+7.8 ค่า pin และ publish เป็น null บางส่วน: pin null 522 เรคคอร์ด (3%)
+  ผลกระทบ: เล็กน้อย สามารถถือ null เป็น false ได้
+
+7.9 ค่า department_id และ category_id อาจไม่ตรงกับตารางอ้างอิง:
+  ต้องตรวจสอบว่า category_id และ department_id ทุกค่ามีเรคคอร์ดเทียบใน
+  ตาราง categories และ departments หรือไม่ (referential integrity)
+
+================================================================================
+8. ข้อกำหนด API ขั้นต่ำ (Minimum API Requirements)
+================================================================================
+
+สำหรับการแสดงเอกสารสาธารณะ ค้นหา กรอง รายละเอียด ขั้นต่ำดังนี้:
+
+8.1 GET /api/documents — รายการเอกสาร (แบ่งหน้า, ค้นหา, กรอง, เรียง)
+  Query params: q, category, department, urgency, is_published, is_pinned,
+                sort, page, limit (default limit=8)
+  Response: { success: true, data: [documents], total, page, limit }
+
+8.2 GET /api/documents/:id — รายละเอียดเอกสารเดี่ยว
+  Response: { success: true, data: {document object} }
+
+8.3 GET /api/categories — รายการหมวดหมู่ (สำหรับ dropdown ฟิลเตอร์)
+  Response: [{ id, name }]
+
+8.4 GET /api/departments — รายการส่วนงาน (สำหรับ dropdown ฟิลเตอร์)
+  Response: [{ id, name }]
+
+8.5 GET /api/documents/:id/download — ดาวน์โหลดไฟล์แนบ
+  (สำหรับ doc_type=file หรือ both)
+
+8.6 GET /api/health — ตรวจสอบสถานะเซิร์ฟเวอร์ (มีอยู่แล้ว)
+8.7 GET /api/health/db — ตรวจสอบการเชื่อมต่อฐานข้อมูล (มีอยู่แล้ว)
+
+สถานะปัจจุบันของ Backend:
+  มีเฉพาะ /api/health และ /api/health/db เท่านั้น ยังไม่มี document endpoints
+  ต้อง implement endpoints ข้างต้นเพิ่มเติม
+
+================================================================================
+9. ความเสี่ยงและคำถามที่ยังไม่มีคำตอบ (Risks & Unresolved Questions)
+================================================================================
+
+9.1 ความเสี่ยงสูง:
+  - doc_no (number_file) เป็น null 31% อาจทำให้แสดงเลขที่หนังสือไม่ครบ
+  - department_id เป็น null 47% อาจทำให้กรองตามส่วนงานไม่ถูกต้อง
+  - date_file เป็น null 25% อาจทำให้เรียงลำดับตามวันที่คลาดเคลื่อน
+  - type ใน Legacy มีค่าเป็น "file" เท่านั้น ไม่มี "link" หรือ "both"
+    ต้องตัดสินใจว่าเอกสาร Legacy ทั้งหมดจะเป็น doc_type='file' หรือไม่
+
+9.2 ความเสี่ยงปานกลาง:
+  - updated_at เป็น null 61% ต้องใช้ created_at แทน
+  - text (description) เป็น null 56% ต้องมีข้อความเริ่มต้น
+  - path (file_url) เป็น null 1% อาจทำให้ดาวน์โหลดไฟล์ไม่ได้
+
+9.3 คำถามที่ยังไม่มีคำตอบ:
+  1. doc_no และ doc_number เป็นฟิลด์เดียวกันหรือคนละฟิลด์?
+     superadmin.html ใช้ทั้งสองคำสลับกัน ต้องชี้แจงความหมาย
+  2. urgency (ด่วนที่สุด/ด่วนมาก/ด่วน/ปกติ) จะกำหนดค่าให้เอกสาร Legacy
+     อย่างไร เนื่องจาก Legacy ไม่มีคอลัมน์ urgency
+  3. period, period_start, period_end, period_mode จะกำหนดค่าเริ่มต้น
+     สำหรับเอกสาร Legacy อย่างไร เนื่องจาก Legacy ไม่มีคอลัมน์เหล่านี้
+  4. downloads (จำนวนดาวน์โหลด) จะเริ่มนับที่ 0 สำหรับเอกสาร Legacy หรือไม่
+  5. link_url จะกำหนดจาก path ของ Legacy หรือไม่ หรือเอกสาร Legacy ทั้งหมด
+     เป็น doc_type='file' เท่านั้น
+  6. ต้องตรวจสอบ referential integrity: category_id และ department_id
+     ทุกค่ามีเรคคอร์ดเทียบในตาราง categories/departments หรือไม่
+  7. รูปแบบการแสดง file_size จาก bytes (Legacy) เป็นสตริงอ่านได้
+     (เช่น "2.4 MB") จะจัดการที่ backend หรือ frontend
+
+================================================================================
+10. คำแนะนำ (Recommendations)
+================================================================================
+
+10.1 ระยะสั้น (สำหรับการพัฒนาเดโม):
+
+  1. Implement API endpoints ตามตารางที่ 8 เน้น endpoints ที่ Frontend
+     ต้องการก่อน ได้แก่ GET /api/documents, GET /api/documents/:id,
+     GET /api/categories, GET /api/departments, GET /api/health, GET /api/health/db
+
+  2. สร้าง lookup data สำหรับ categories และ departments จากข้อมูล Legacy
+     ที่มีอยู่ (57 หมวดหมู่, 54 ส่วนงาน)
+
+  3. กำหนดค่าเริ่มต้น (default values) สำหรับฟิลด์ที่ Legacy ไม่มี:
+     urgency = "ปกติ", period_mode = "none", display_scope = "all",
+     downloads = 0, is_pinned = false (เมื่อ pin เป็น null)
+
+  4. แปลงรูปวันที่ \/Date(ts)\/ → ISO date ที่ชั้น backend API
+
+  5. จัดการค่า null: number_file null → empty string, department_id null →
+     "ไม่ระบุส่วนงาน", date_file null → ใช้ created_at หรือ "ไม่ระบุวันที่"
+
+10.2 ระยะกลาง (ก่อนย้ายข้อมูลจริง):
+
+  6. ยืนยัน referential integrity ของ category_id และ department_id
+     กับตารางอ้างอิง Legacy
+
+  7. ตัดสินใจค่าเริ่มต้นสำหรับ urgency, period, downloads, link_url
+     ของเอกสาร Legacy ทั้งหมด
+
+  8. เขียนสคริปต์ย้ายข้อมูล (migration script) ที่อ่านจาก Legacy JSONL
+     แปลงรูปวันที่และจัดการค่า null ตามตารางแมปในเอกสารนี้
+
+10.3 ระยะยาว (สำหรับระบบ production):
+
+  9. เพิ่ม soft delete (deleted_at, deleted_by) และการกู้คืนข้อมูล
+  10. เพิ่มการจำกัดขนาดไฟล์อัปโหลด (เช่น 10 MB ต่อไฟล์)
+  11. เพิ่ม rate limiting สำหรับ authentication endpoints
+  12. ตั้งค่า logging และ monitoring สำหรับ production
+
+================================================================================
+11. ไฟล์และหลักฐานที่ตรวจสอบ (Evidence and Files Inspected)
+================================================================================
+
+ไฟล์ Frontend (อ่านแล้ว):
+  - c:\dev\vayupak-frontend\assets\js\app.js — โครงสร้าง document object,
+    ฟังก์ชันค้นหา กรอง เรียง แบ่งหน้า
+  - c:\dev\vayupak-frontend\assets\data\documents.json — เอกสารตัวอย่าง 14 รายการ
+  - c:\dev\vayupak-frontend\admin.html — หน้าจัดการเอกสาร
+  - c:\dev\vayupak-frontend\director.html — หน้าอนุมัติของผู้อำนวยการ
+  - c:\dev\vayupak-frontend\superadmin.html — หน้าจัดการส่วนกลาง
+  - c:\dev\vayupak-frontend\index.html — หน้าหลัก
+
+ไฟล์ Backend Source (อ่านแล้ว):
+  - c:\dev\vayupak-backend\server.js — Entry point (127.0.0.1:3000)
+  - c:\dev\vayupak-backend\src/app.js — Express app (เฉพาะ health routes)
+  - c:\dev\vayupak-backend\src/config/database.js — pg.Pool connection pool
+  - c:\dev\vayupak-backend\src/controllers/health.controller.js — Health endpoints
+  - c:\dev\vayupak-backend\src/routes\health.routes.js — Health routes
+
+ไฟล์ Legacy Data Snapshot (อ่านแล้ว):
+  - C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+    (16,241 เรคคอร์ด, อ่านตัวอย่าง 20 เรคคอร์ดแรก)
+  - C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_category.jsonl
+    (57 เรคคอร์ด, อ่านตัวอย่าง 20 เรคคอร์ดแรก)
+  - C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_department.jsonl
+    (54 เรคคอร์ด, อ่านตัวอย่าง 20 เรคคอร์ดแรก)
+  - C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_quality_profile.csv
+    (โปรไฟล์คุณภาพข้อมูลแยกตามคอลัมน์ อ่านครบถ้วน)
+
+ไฟล์รายงานที่เกี่ยวข้อง (อ่านแล้ว):
+  - c:\dev\vayupak-backend\Report\04-data-mapping-api-contract-review.txt
+  - c:\dev\vayupak-backend\Report\05-legacy-snapshot-path-reconciliation.txt
+  - c:\dev\vayupak-backend\Report\report.txt
+
+================================================================================
+12. ยืนยันความปลอดภัย (Safety Confirmation — READ-ONLY)
+================================================================================
+
+ในระหว่างการดำเนินงาน Task 06 นี้:
+
+[x] ไม่มีการแก้ไขโค้ดซอร์สใด ๆ ของ Frontend หรือ Backend
+[x] ไม่มีการเชื่อมต่อหรือแก้ไขฐานข้อมูล production
+[x] ไม่มีการเชื่อมต่อหรือแก้ไข Legacy SQL Server
+[x] ไม่มีการสร้าง เปลี่ยน หรือลบตารางฐานข้อมูลใด ๆ
+[x] ไม่มีการแทรก ปรับเปลี่ยน หรือลบเรคคอร์ดฐานข้อมูลใด ๆ
+[x] ไม่มีการเรียกใช้งาน 마이กรションฐานข้อมูล
+[x] ไม่เปิดเผย Backend สู่เครือข่ายภายนอก (ยังคง bind ที่ 127.0.0.1 เท่านั้น)
+[x] ไม่มีการเปลี่ยนที่อยู่การผูกการเชื่อมต่อจาก 127.0.0.1 เป็น 0.0.0.0
+[x] ไม่มีการคอมมิทหรือพุชอะไรไปยัง GitHub
+[x] ไม่มีการเปิดเผยหรือขอรหัสผ่านฐานข้อมูลจากผู้ใช้
+[x] ไม่มีการลบหรือแก้ไขไฟล์ .env
+[x] ไม่มีการถอนหรืออัปเดต dependency ใด ๆ
+[x] ไม่มีการแก้ไขโปรเจกต์ Frontend
+[x] รายงานนี้เป็นเอกสารวิเคราะห์อ่านอย่างเดียว (Read-Only Analysis)
+    ห้ามเริ่ม Implement จนกว่าจะได้รับการตรวจสอบและอนุมัติ Mapping ก่อน
+
+================================================================================
+สิ้นสุดรายงาน Task 06
+================================================================================

@@ -1,0 +1,241 @@
+================================================================================
+99 — Vayupak Task 99: Final Monorepo Pre-Commit Review
+================================================================================
+
+Project: Vayupak e-Circular Portal / Ministry Monorepo
+Reference: Reports 90–98
+Report number: 99
+Date: 2026-11-22
+Branch: feature/vayupak-monorepo
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY FINAL REVIEW
+Verdict: PASS WITH CONDITIONS
+
+================================================================================
+1. Git Working Tree Classification (Part A)
+================================================================================
+
+1.1 Current Branch
+
+git branch --show-current:
+  feature/vayupak-monorepo
+
+1.2 Working Tree Status
+
+git status --short:
+  M .gitignore
+  M admin_login.php
+  M includes/db_mongo.php
+  ?? .env.example
+  ?? DEPLOYMENT.md
+  ?? backend/
+  ?? docker-compose.import.yml
+  ?? docker-compose.yml
+  ?? frontend/
+
+git diff --cached: (empty — no staged changes)
+
+1.3 File Classification
+
+| # | File | Status | Classification | Reason |
+|---|------|--------|----------------|--------|
+| 1 | .gitignore | Modified | ควร Commit | Task 78/80 monorepo additions — scoped credential, storage, snapshot rules |
+| 2 | admin_login.php | Modified | ควร Commit | Task 94 — replaced hardcoded creds with getenv() |
+| 3 | includes/db_mongo.php | Modified | ควร Commit | Task 94/95 — getenv('MONGO_URI'), sanitized error message |
+| 4 | docker-compose.yml | Untracked | ควร Commit | Task 82 — Docker Compose service definitions |
+| 5 | docker-compose.import.yml | Untracked | ควร Commit | Task 82 — snapshot import override |
+| 6 | backend/ | Untracked | ควร Commit | Task 82 — backend source, Dockerfile, tests |
+| 7 | frontend/ | Untracked | ควร Commit | Task 82 — frontend source, Dockerfile, Apache config |
+| 8 | .env.example | Untracked | ควร Commit | Task 94 — placeholder env vars, no real credentials |
+| 9 | DEPLOYMENT.md | Untracked | ควร Commit | Task 92B/94/95/98 — deployment documentation |
+
+1.4 Files Requiring User Decision
+
+No files identified that require user decision before commit. All modified and
+untracked files are part of Tasks 78–98 work and are ready for commit.
+
+1.5 Files That Must NOT Be Commit
+
+None identified. No .env, no snapshot JSONL, no storage payload, no report or
+memory files are present in the working tree changes.
+
+1.6 Status: ✅ ALL FILES CLASSIFIED — No blocking issues
+
+================================================================================
+2. Secret and Sensitive File Review (Part B)
+================================================================================
+
+2.1 Files Inspected
+
+| File | Finding | Status |
+|------|---------|--------|
+| includes/db_mongo.php | `$mongo_uri = getenv('MONGO_URI')` — no hardcoded URI | ✅ CLEAN |
+| admin_login.php | `getenv('ADMIN_USERNAME')` / `getenv('ADMIN_PASSWORD')` — no hardcoded creds | ✅ CLEAN |
+| .env.example | Placeholder values only (REQUIRED-replace-with-your-...) | ✅ CLEAN |
+| DEPLOYMENT.md | Placeholder values only, no real credentials | ✅ CLEAN |
+| docker-compose.yml | Uses ${DB_PASSWORD:?}, ${STORAGE_HOST_PATH:?} placeholders | ✅ CLEAN |
+| docker-compose.import.yml | Uses ${SNAPSHOT_HOST_PATH:?} placeholder | ✅ CLEAN |
+| backend/Dockerfile | No secrets | ✅ CLEAN |
+| backend/.dockerignore | Ignores .env, .env.*, storage/, Report/, *.md | ✅ CLEAN |
+| frontend/Dockerfile | No secrets | ✅ CLEAN |
+| frontend/docker/apache-vhost.conf | No secrets | ✅ CLEAN |
+
+2.2 Git-Tracked File Review
+
+git ls-files confirms:
+- .env is NOT tracked ✅
+- No snapshot JSONL files tracked ✅
+- No storage payload tracked ✅
+- No report or memory files tracked in ministry-monorepo ✅
+
+2.3 Known Historical Exposure
+
+Commit 456046d ("Update ministry website") committed hardcoded MongoDB URI and
+admin credentials to git history. This is a known historical exposure identified
+in Reports 95–96. No rewrite of git history is performed in this task.
+
+2.4 Status: ✅ NO SECRETS FOUND — All credential files use environment variables
+
+================================================================================
+3. Clone and Deployment Documentation Readiness (Part C)
+================================================================================
+
+3.1 Documentation Coverage Check
+
+| # | Documentation Item | Status | Location |
+|---|-------------------|--------|----------|
+| 1 | Clone branch feature/vayupak-monorepo | ✅ Documented | DEPLOYMENT.md Section 15 |
+| 2 | Prepare .env from .env.example | ✅ Documented | DEPLOYMENT.md Section 3 |
+| 3 | Set DB_PASSWORD | ✅ Documented | DEPLOYMENT.md Section 3 |
+| 4 | Set STORAGE_HOST_PATH → main/files | ✅ Documented | DEPLOYMENT.md Section 3 |
+| 5 | Set SNAPSHOT_HOST_PATH for import | ✅ Documented | DEPLOYMENT.md Section 3, 10 |
+| 6 | Docker Compose startup | ✅ Documented | DEPLOYMENT.md Section 7 |
+| 7 | Snapshot Import | ✅ Documented | DEPLOYMENT.md Section 10 |
+| 8 | Health API verification | ✅ Documented | DEPLOYMENT.md Section 8 |
+| 9 | Open Vayupak Frontend | ✅ Documented | DEPLOYMENT.md Section 8 |
+| 10 | Ministry Website outside Docker Compose | ✅ Documented | DEPLOYMENT.md Section 15.5 |
+| 11 | PHP Runtime + MongoDB env vars for Ministry Website | ✅ Documented | DEPLOYMENT.md Section 15.5 |
+| 12 | Snapshot and Storage external to Git | ✅ Documented | DEPLOYMENT.md Sections 4, 5 |
+
+3.2 Documentation Accuracy
+
+- No guarantees of untested features (zero-downtime not guaranteed per Report 98)
+- ext-mongodb version verification noted as prerequisite (Report 98)
+- Placeholder-only examples throughout .env.example and DEPLOYMENT.md
+- .env explicitly gitignored
+
+3.3 Status: ✅ DOCUMENTATION COMPLETE AND ACCURATE
+
+================================================================================
+4. Docker Configuration Consistency (Part D)
+================================================================================
+
+4.1 Static Inspection Results
+
+| Consistency Item | docker-compose.yml | backend/Dockerfile | frontend/Dockerfile | apache-vhost.conf | Status |
+|-----------------|-------------------|-------------------|-------------------|------------------|--------|
+| Service names | db, backend, frontend | N/A | N/A | N/A | ✅ |
+| Internal ports | 5432, 3000, 80 | EXPOSE 3000 | EXPOSE 80 | *:80 | ✅ |
+| Published ports | 127.0.0.1:3000:3000, 127.0.0.1:8080:80 | N/A | N/A | N/A | ✅ |
+| db no host port | ✅ No ports: for db | N/A | N/A | N/A | ✅ |
+| Healthchecks | db: pg_isready, backend: /api/health, frontend: curl / | N/A | N/A | N/A | ✅ |
+| Env var names | DB_PASSWORD, STORAGE_HOST_PATH, SNAPSHOT_HOST_PATH | DB_TARGET_MODE=docker | N/A | N/A | ✅ |
+| Storage mount | ${STORAGE_HOST_PATH}:/app/storage:ro | N/A | N/A | N/A | ✅ |
+| PostgreSQL 18 volume | vayupak_db_data:/var/lib/postgresql | N/A | N/A | N/A | ✅ |
+| Snapshot import mount | docker-compose.import.yml: /app/snapshot:ro | N/A | N/A | N/A | ✅ |
+| Apache reverse proxy | N/A | N/A | N/A | ProxyPass /api http://backend:3000/api | ✅ |
+| Container dependencies | db → backend → frontend | N/A | N/A | N/A | ✅ |
+
+4.2 docker-compose.import.yml
+
+- Extends docker-compose.yml with read-only Snapshot mount ✅
+- Used ONLY for separate import step, not normal startup ✅
+- Requires SNAPSHOT_HOST_PATH env var ✅
+
+4.3 Status: ✅ ALL CONSISTENT — No Docker configuration issues found
+
+================================================================================
+5. Known Limitations (Part E)
+================================================================================
+
+| Limitation | Documented? | Source |
+|------------|-------------|--------|
+| Ministry Website separate from Docker Compose | ✅ Yes | DEPLOYMENT.md Section 15.5 |
+| Ministry Website uses MongoDB Atlas | ✅ Yes | DEPLOYMENT.md Section 15.5 |
+| Vayupak Backend uses PostgreSQL in Docker | ✅ Yes | DEPLOYMENT.md Sections 15, 16 |
+| Browser E2E not tested | ✅ Yes | Report 91 |
+| Production Credential Rotation not performed | ✅ Yes | Reports 96–98 |
+| Git History has Historical Exposure (commit 456046d) | ✅ Yes | Reports 95–96 |
+| Snapshot and Storage are external to Repository | ✅ Yes | DEPLOYMENT.md Sections 4, 5 |
+
+5.1 Status: ✅ ALL LIMITATIONS PROPERLY DOCUMENTED
+
+================================================================================
+6. Blocking Issues Only
+================================================================================
+
+No blocking issues identified. All checks passed:
+
+- No secrets in working tree changes ✅
+- No .env tracked by git ✅
+- No snapshot or storage payload in git ✅
+- Docker configuration consistent ✅
+- Documentation complete ✅
+- No staged changes (safe to review before commit) ✅
+
+6.1 Status: ✅ NO BLOCKING ISSUES
+
+================================================================================
+7. Recommended Commit Scope (Part 7)
+================================================================================
+
+The following files are recommended for commit. File listing only — no commit
+performed in this task.
+
+Modified files (already tracked):
+1. .gitignore — Task 78/80 monorepo .gitignore additions
+2. admin_login.php — Task 94 credential remediation
+3. includes/db_mongo.php — Task 94/95 credential remediation + error sanitization
+
+New files (currently untracked):
+4. docker-compose.yml — Task 82 Docker Compose
+5. docker-compose.import.yml — Task 82 snapshot import override
+6. backend/ — Task 82 backend source code
+7. frontend/ — Task 82 frontend source code
+8. .env.example — Task 94 environment variable placeholders
+9. DEPLOYMENT.md — Task 92B/94/95/98 deployment documentation
+
+Total: 9 items (3 modified, 6 new)
+
+7.1 Pre-Commit Checklist for User
+
+- [ ] Review the 9 items above before committing
+- [ ] Verify no .env file is accidentally staged
+- [ ] Verify no snapshot JSONL or storage files are staged
+- [ ] Confirm commit message describes Tasks 78–98 work
+- [ ] Do NOT push after commit without separate authorization
+
+================================================================================
+Final Verdict: PASS WITH CONDITIONS
+
+Task 99 pre-commit review completed:
+
+✅ Part A — Git working tree reviewed: 3 modified, 6 new untracked items, all classified
+✅ Part B — Secret review: no credentials found in any file
+✅ Part C — Documentation readiness: all 12 items covered in DEPLOYMENT.md
+✅ Part D — Docker consistency: all service names, ports, healthchecks, mounts consistent
+✅ Part E — Known limitations: all 7 limitations properly documented
+✅ Part 7 — Recommended commit scope: 9 items listed
+
+Conditions:
+1. Rotate MongoDB Atlas and admin passwords (credentials confirmed in git history per Report 96)
+2. Verify ext-mongodb version on production server before deployment (Report 98)
+3. Verify actual Apache/PHP-FPM configuration before deployment (Report 98)
+4. User authorization required before any commit or push
+
+No source code, documentation, credentials, or git history was modified. No commit,
+push, or staging performed. No secrets disclosed.
+
+================================================================================
+END OF REPORT 99
+================================================================================

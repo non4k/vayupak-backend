@@ -1,0 +1,165 @@
+================================================================================
+83A — Vayupak Task 83A: Resolve Docker CLI and Git Branch Verification
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 83A — Resolve Docker CLI and Git Branch Verification
+Report number: 83A (follow-up to Report 83)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY TARGETED VERIFICATION
+Report directory: C:\dev\vayupak-backend\Report
+
+================================================================================
+1. Actual Workspace and Branch
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| Working directory | Get-Location | PASS | C:\dev\ministry-monorepo |
+| Git branch | git branch --show-current | PASS | feature/vayupak-monorepo |
+| Git toplevel | git rev-parse --show-toplevel | PASS | C:/dev/ministry-monorepo |
+| Branch matches expected | Comparison | PASS | Expected: feature/vayupak-monorepo |
+
+Branch verification PASSED. No branch switching, reset, clean, stage, commit, or file modification was performed.
+
+================================================================================
+2. Agent vs User PowerShell Environment
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Same environment | NO | Agent PowerShell does not have Docker CLI on PATH; user PowerShell (NON4K) has Docker CLI accessible |
+| Docker via Get-Command | NOT FOUND | `Get-Command docker -ErrorAction SilentlyContinue` returned empty |
+| Docker via full path | FOUND | `C:\Users\USER\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe` exists and executes |
+
+**ENVIRONMENT_MISMATCH**: The Agent PowerShell and user PowerShell (NON4K) do not share the same environment. Docker CLI is installed on NON4K but is not on the Agent's PATH. It is accessible only via the full executable path.
+
+This does NOT mean Docker is not installed on NON4K — it means the Agent execution environment cannot locate it via standard PATH resolution.
+
+================================================================================
+3. Docker Executable Accessibility
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| Docker CLI on PATH | Get-Command docker | NOT FOUND | Empty output |
+| Docker CLI at full path | Test-Path + execution | FOUND | C:\Users\USER\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe exists |
+| Docker CLI version | docker.exe --version | PASS | Docker version 29.9.3, build 5457199 |
+
+================================================================================
+4. Docker CLI and Compose Versions
+================================================================================
+
+| Component | Version | Source |
+|-----------|---------|--------|
+| Docker CLI | 29.9.3 | docker.exe --version |
+| Docker Compose | v5.7.0 | docker.exe compose version |
+
+================================================================================
+5. Normal Compose config --quiet Result
+================================================================================
+
+| Check | Command | Exit Code | Result |
+|-------|---------|-----------|--------|
+| Normal deployment | docker compose -f docker-compose.yml config --quiet | 0 | PASS |
+
+The normal deployment Compose file (docker-compose.yml) passes static Compose schema validation:
+- YAML syntax valid
+- Compose schema valid
+- Environment variable interpolation valid (with temporary placeholder env vars)
+- Service definitions valid (db, backend, frontend)
+- Volume definitions valid (vayupak_db_data)
+- Network definitions valid (vayupak-dev)
+- Dependency definitions valid (depends_on with service_healthy)
+
+================================================================================
+6. Import Compose config --quiet Result
+================================================================================
+
+| Check | Command | Exit Code | Result |
+|-------|---------|-----------|--------|
+| Import deployment | docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet | 0 | PASS |
+
+The import deployment Compose override passes static Compose schema validation:
+- YAML + Compose override valid
+- Snapshot mount added to Backend service: ${SNAPSHOT_HOST_PATH}:/app/snapshot:ro
+- Mount is read-only (:ro suffix)
+- SNAPSHOT_HOST_PATH required-variable check present
+- Normal deployment does not require Snapshot mount (docker-compose.import.yml is optional)
+
+================================================================================
+7. Sanitized Errors
+================================================================================
+
+No errors encountered. Both `config --quiet` commands completed with exit code 0.
+
+Temporary environment variables used (placeholder values only, current process scope, not persisted):
+- DB_PASSWORD: non-secret dummy placeholder
+- STORAGE_HOST_PATH: existing directory path (harmless, not actual Storage payload)
+- SNAPSHOT_HOST_PATH: existing directory path (harmless, not actual Snapshot payload)
+
+No resolved Compose configuration was printed (may contain sensitive values).
+No actual secrets were read, displayed, or logged.
+
+================================================================================
+8. Git Status Unchanged Confirmation
+================================================================================
+
+| Check | Method | Result | Evidence |
+|-------|--------|--------|----------|
+| git status --short | git | PASS | Same as before Task 83A |
+| Files modified during task | N/A | PASS | No files were modified |
+| Files created during task | N/A | PASS | No files were created |
+| Branch unchanged | N/A | PASS | feature/vayupak-monorepo |
+
+Git status before and after Task 83A:
+```
+ M .gitignore
+?? .env.example
+?? DEPLOYMENT.md
+?? backend/
+?? docker-compose.import.yml
+?? docker-compose.yml
+?? frontend/
+```
+
+The .gitignore modification (M) is pre-existing from Task 78/80. All untracked files (??) were created in Tasks 82, 82A, and 82B. No changes were made during Task 83A.
+
+================================================================================
+9. Explicit Confirmation
+================================================================================
+
+- No containers were started: CONFIRMED (no docker compose up, run, start, or down executed)
+- No files were modified: CONFIRMED (all commands were read-only validation)
+- No files were created: CONFIRMED (no write operations performed)
+- No Docker build: CONFIRMED (not executed)
+- No docker run: CONFIRMED (not executed)
+- No migration or import: CONFIRMED (not executed)
+- No PostgreSQL connection: CONFIRMED (not attempted)
+- No Legacy SQL Server connection: CONFIRMED (not attempted)
+- No Storage or Snapshot access: CONFIRMED (not accessed)
+- No Commit or Push: CONFIRMED (not performed)
+- No installation: CONFIRMED (no packages installed)
+- No security bypass: CONFIRMED (none attempted)
+
+================================================================================
+10. Verdict
+================================================================================
+
+VERDICT: PASS
+
+Both Docker Compose static validations passed:
+- Normal deployment (docker-compose.yml): config --quiet exit code 0
+- Import deployment (docker-compose.yml + docker-compose.import.yml): config --quiet exit code 0
+
+Git branch verified as feature/vayupak-monorepo. Git status unchanged.
+
+Note: Docker CLI is not on the Agent's PATH but is accessible via the full executable path (C:\Users\USER\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe). This is an environment configuration matter, not a configuration correctness issue.
+
+No containers were started. No files were modified. No commit or push was performed. Stopping per Task 83A stop condition — awaiting review before Task 84.
+
+================================================================================
+END OF REPORT 83A
+================================================================================

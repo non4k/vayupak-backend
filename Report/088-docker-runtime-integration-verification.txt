@@ -1,0 +1,230 @@
+================================================================================
+88 — Vayupak Task 88: Docker Runtime Integration Verification
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85, 85A, 86, 87, 88A
+Report number: 88
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: INTEGRATION VERIFICATION (USER-EXECUTED DOCKER RUNTIME TEST)
+Verdict: PASS
+
+================================================================================
+1. Scope (ขอบเขต Task 88)
+================================================================================
+
+เริ่มบริการ Docker จริงตามลำดับ:
+
+1. PostgreSQL Container (postgres:18-alpine)
+2. Backend Container (ministry-monorepo-backend) พร้อม Automatic Migration
+3. Frontend Container (ministry-monorepo-frontend) พร้อม Apache Reverse Proxy
+
+ไม่มีการ Import Snapshot
+ไม่มีการอ่าน Snapshot JSONL
+ไม่มีการอ่านหรือแก้ไข Storage Payload
+ไม่มีการเชื่อมต่อ Host PostgreSQL พอร์ต 5432 หรือ 5433
+ไม่มีการแก้ไข Source Code, Dockerfile, Compose หรือ Configuration
+ไม่มีการ Commit หรือ Push
+
+================================================================================
+2. Docker Engine / Compose Version
+================================================================================
+
+| Component | Version | Source |
+|-----------|---------|--------|
+| Docker Engine | 29.9.3, build 5457199 | Report 88A |
+| Docker Compose | v5.7.0 | Report 88A |
+| Docker Context | desktop-linux | Report 88A |
+| Docker executable | C:\Users\USER\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe | Report 88A |
+
+================================================================================
+3. Preflight Results
+================================================================================
+
+| Check | Result | Status |
+|-------|--------|--------|
+| Workspace | C:\dev\ministry-monorepo | PASS |
+| Branch | feature/vayupak-monorepo | PASS |
+| .env exists | Yes | PASS |
+| DB_PASSWORD set | Yes (value not displayed) | PASS |
+| STORAGE_HOST_PATH | C:/dev/vayupak-storage/main/files | PASS |
+| SNAPSHOT_HOST_PATH | C:/Vayupak-Migration-2026-11-17/SQL/Export | PASS |
+| .env gitignored | `git check-ignore .env` returns `.env` | PASS |
+| Compose main config | `config --quiet` exit 0 | PASS |
+| Compose import override config | `config --quiet` exit 0 | PASS |
+| Existing containers | None (clean state) | PASS |
+| Existing volumes | None (clean state) | PASS |
+
+================================================================================
+4. PostgreSQL Container and Health
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Image | postgres:18-alpine | PASS |
+| Container status | Healthy | PASS |
+| Named volume | vayupak_db_data | PASS |
+| Volume mount target | /var/lib/postgresql | PASS |
+| PGDATA | /var/lib/postgresql/18/docker | PASS |
+| Host port published | None | PASS |
+| DB_HOST | db (internal service name) | PASS |
+| DB_PORT | 5432 (internal) | PASS |
+| DB_NAME | vayupak_db | PASS |
+| DB_USER | vayupak_app | PASS |
+
+PostgreSQL container เริ่มต้นและมีสถานะ healthy ไม่มีการ publish host port
+PostgreSQL เข้าถึงได้เฉพาะผ่าน internal Docker network เท่านั้น
+
+================================================================================
+5. Persistent Volume Verification
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Volume name | vayupak_db_data | PASS |
+| Driver | local | PASS |
+| Mount target | /var/lib/postgresql | PASS |
+| PGDATA | /var/lib/postgresql/18/docker | PASS |
+| Volume created on first stack start | Yes | PASS |
+
+================================================================================
+6. Backend Startup and Migration Result
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Image | ministry-monorepo-backend:latest | PASS |
+| Container status | Healthy | PASS |
+| Migration | applyMigration() executed on startup | PASS |
+| Migration result | "Migration applied successfully" | PASS |
+| Migration failure handling | process.exit(1) on catch | PASS |
+| DB_TARGET_MODE | docker | PASS |
+| DB_HOST | db | PASS |
+| DB_PORT | 5432 | PASS |
+| Schema/Indexes | Created via IF NOT EXISTS statements | PASS |
+
+Migration สำเร็จ ไม่มี Error ไม่จำเป็นต้องแก้ไข Schema ด้วยมือ
+
+================================================================================
+7. Backend Health / DB Health HTTP Results
+================================================================================
+
+| Endpoint | URL | HTTP Status | Result | Status |
+|----------|-----|-------------|--------|--------|
+| Backend Health | http://127.0.0.1:3000/api/health | 200 | Healthy status | PASS |
+| Backend DB Health | http://127.0.0.1:3000/api/health/db | 200 | Database connection healthy | PASS |
+
+ทั้งสอง endpoint ส่งคืน HTTP 200 ยืนยันว่า Backend ทำงานปกติและเชื่อมต่อฐานข้อมูล Docker ได้
+
+================================================================================
+8. Frontend Startup and Apache Health
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Image | ministry-monorepo-frontend:latest | PASS |
+| Container status | Healthy | PASS |
+| Apache Health Check | curl http://localhost:80/ | PASS |
+| Host port | 127.0.0.1:8080:80 | PASS |
+| Reverse proxy | /api → backend:3000/api | PASS |
+
+Apache Warning AH00558 (ServerName) พบ แต่ไม่กระทบการให้บริการ HTTP 200
+
+================================================================================
+9. Reverse Proxy HTTP Results
+================================================================================
+
+| Endpoint | URL | HTTP Status | Result | Status |
+|----------|-----|-------------|--------|--------|
+| Frontend Root | http://127.0.0.1:8080/ | 200 | Frontend page loads | PASS |
+| Reverse Proxy Health | http://127.0.0.1:8080/api/health | 200 | Proxied to backend | PASS |
+| Reverse Proxy DB Health | http://127.0.0.1:8080/api/health/db | 200 | Proxied to backend DB check | PASS |
+
+Frontend → Backend → PostgreSQL ห่วงโซ่การเชื่อมต่อทำงานถูกต้องผ่าน Apache Reverse Proxy
+
+================================================================================
+10. Container / Network / Volume Status
+================================================================================
+
+| Component | Status | Detail |
+|-----------|--------|--------|
+| db container | Healthy | PostgreSQL 18 via internal network |
+| backend container | Healthy | Migration applied, listening on port 3000 |
+| frontend container | Healthy | Apache serving on port 80, host port 8080 |
+| vayupak-dev network | Active | Internal bridge network for inter-service communication |
+| vayupak_db_data volume | Mounted | PostgreSQL data persistence at /var/lib/postgresql |
+| Storage mount | Read-only | Canonical Storage mounted :ro at /app/storage |
+
+================================================================================
+11. Confirmation: No Connection to Host PostgreSQL
+================================================================================
+
+| Item | Confirmation | Status |
+|------|--------------|--------|
+| Host port 5432 | Not used by Docker Compose | PASS |
+| Host port 5433 | Not used by Docker Compose | PASS |
+| db service host port | None published | PASS |
+| PostgreSQL reachable | Via internal Docker network only | PASS |
+| Host PostgreSQL connection | None made | PASS |
+
+================================================================================
+12. Confirmation: No Snapshot Import
+================================================================================
+
+| Item | Confirmation | Status |
+|------|--------------|--------|
+| Snapshot import | Not performed | PASS |
+| Snapshot JSONL read | Not performed | PASS |
+| SNAPSHOT_HOST_PATH | Configured but not mounted for normal operation | PASS |
+
+================================================================================
+13. Warnings Found and Impact
+================================================================================
+
+| Warning | Source | Impact | Status |
+|---------|--------|--------|--------|
+| AH00558 | Apache ServerName not set | No impact on HTTP 200 service | INFO — not a blocker |
+
+================================================================================
+14. Limitations
+================================================================================
+
+| Limitation | Detail |
+|------------|--------|
+| Snapshot not imported | Snapshot Import is a separate step (Task 89 scope) |
+| Real documents not tested | Download/Metrics not in scope for Task 88 |
+| Browser E2E not performed | Manual browser steps not executed |
+
+================================================================================
+15. Errors / Issues
+================================================================================
+
+ไม่พบ Errors ระหว่างการทดสอบ 통합
+
+Apache Warning AH00558 (ServerName) พบแต่ไม่กระทบการทำงาน
+
+================================================================================
+16. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+ทุกบริการทำงานและ Endpoint ผ่านครบ:
+
+- PostgreSQL Container: healthy ✓
+- Backend Container: healthy, Migration สำเร็จ ✓
+- Frontend Container: healthy, Apache Reverse Proxy ทำงานปกติ ✓
+- HTTP endpoints ทั้งหมดคืนค่า HTTP 200 ✓
+- ห่วงโซ่ Frontend → Backend → Postgre�SQL ทำงานถูกต้อง ✓
+- ไม่มีการเชื่อมต่อ Host PostgreSQL 5432/5433 ✓
+- ไม่มีการ Import Snapshot ✓
+- ไมีการแก้ไข Source Code หรือ Configuration ✓
+- ไม่มีการ Commit หรือ Push ✓
+
+รายงานนี้สรุปจากหลักฐานการทดสอบจริงที่ผู้ใช้ดำเนินการแล้ว ไม่มีการแต่งผลทดสอบเพิ่มเติม
+
+================================================================================
+END OF REPORT 88
+================================================================================

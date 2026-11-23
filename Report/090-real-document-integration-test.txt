@@ -1,0 +1,183 @@
+================================================================================
+90 — Vayupak Task 90: Real Document Integration Test
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85, 85A, 86, 87, 88, 88A, 89A, 89A-Final-Clarification, 89B
+Report number: 90
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: REAL DOCUMENT INTEGRATION TEST — READ-ONLY ON STORAGE
+Verdict: PASS
+
+================================================================================
+1. Scope (Task 90)
+================================================================================
+
+ทดสอบว่า Frontend, Backend และ Storage ทำงานร่วมกันได้จริง หลังจาก Import
+Snapshot สำเร็จ (Task 89B). การทดสอบประกอบด้วย:
+
+1. ตรวจสถานะ Docker containers
+2. ทดสอบ API endpoints
+3. ทดสอบผ่าน Frontend reverse proxy
+4. ตรวจสอบการ resolve ไฟล์จาก document.file_path ไปยัง Storage จริง
+5. ดาวน์โหลดไฟล์ตัวอย่างและเปรียบเทียบ SHA256
+6. ตรวจสอบ Storage mount เป็น Read-only
+
+ข้อจำกัด:
+- ทดสอบเฉพาะ PostgreSQL Container ใน Docker Compose เท่านั้น
+- ห้ามเชื่อมต่อ Host PostgreSQL พอร์ต 5432 และ 5433
+- ห้ามเชื่อมต่อ Legacy SQL Server
+- ห้ามแก้ไข ลบ ย้าย หรือเขียนทับไฟล์ใน Storage
+- ห้ามแก้ไข Snapshot
+- ห้ามใช้ `docker compose down -v`
+- ห้ามลบ Database Volume
+- ห้าม Import ซ้ำ
+- ห้ามแก้ไข Schema หรือ Migration
+- ห้ามแก้ไข Source Code โดยอัตโนมัติ
+- ห้าม Commit หรือ Push
+- ห้ามแสดง Password, Token หรือ Secret ในรายงาน
+
+================================================================================
+2. Docker Container Status
+================================================================================
+
+คำสั่ง: `docker compose -f docker-compose.yml ps`
+
+| Container | Image | Service | Status | Ports |
+|-----------|-------|---------|--------|-------|
+| ministry-monorepo-backend-1 | ministry-monorepo-backend | backend | Up 18 minutes (healthy) | 127.0.0.1:3000->3000/tcp |
+| ministry-monorepo-db-1 | postgres:18-alpine | db | Up 19 minutes (healthy) | 5432/tcp (internal only) |
+| ministry-monorepo-frontend-1 | ministry-monorepo-frontend | frontend | Up 17 minutes (healthy) | 127.0.0.1:8080->80/tcp |
+
+ทั้งสาม container ทำงานและมีสถานะ healthy ไม่มี container หยุดหรือ error
+
+================================================================================
+3. API Health Results
+================================================================================
+
+| Endpoint | URL | HTTP Status | Content-Type | Result |
+|----------|-----|-------------|--------------|--------|
+| Backend Health | http://127.0.0.1:3000/api/health | 200 | application/json | ✅ PASS |
+| Backend DB Health | http://127.0.0.1:3000/api/health/db | 200 | application/json | ✅ PASS |
+| Frontend Health (proxy) | http://127.0.0.1:8080/api/health | 200 | application/json | ✅ PASS |
+| Frontend DB Health (proxy) | http://127.0.0.1:8080/api/health/db | 200 | application/json | ✅ PASS |
+| Frontend Root | http://127.0.0.1:8080/ | 200 | text/html | ✅ PASS |
+
+Backend /api/health ตอบกลับ: {"success":true,"message":"Vayupak Backend is running","timestamp":"..."}
+Backend /api/health/db ตอบกลับ: {"success":true,"message":"PostgreSQL connection successful","database":"vayupak_db","user":"vayupak_app","server_time":"..."}
+
+================================================================================
+4. Document List/Detail Results
+================================================================================
+
+| Endpoint | URL | HTTP Status | Total Items | Result |
+|----------|-----|-------------|-------------|--------|
+| Document List | http://127.0.0.1:3000/api/documents | 200 | 16,247 | ✅ PASS |
+| Document Detail | http://127.0.0.1:3000/api/documents/16238 | 200 | 1 record | ✅ PASS |
+
+เอกสารตัวอย่างที่เลือก (ID: 16238):
+| Field | ค่า |
+|-------|-----|
+| id | 16238 |
+| legacy_id | 19893 |
+| doc_no | 2356/2569 |
+| title | ย้ายข้าราชการ สังกัดกรมสรรพสามิต จำนวน 16 ราย |
+| filename | ย้ายข้าราชการ สังกัดกรมสรรพสามิต จำนวน 16 ราย |
+| ext | pdf |
+| size | 3,636,976 bytes |
+| file_path | main/files/foGcv4G0J2ZExW6NHmfNkxjlgN003fIHxmnOD8XZ.pdf |
+| is_published | true |
+| category | แต่งตั้ง/โยกย้าย |
+| department | สำนักบริหารทรัพยากรบุคคล |
+
+================================================================================
+5. Download Test Results
+================================================================================
+
+| Endpoint | URL | HTTP Status | Content-Type | Result |
+|----------|-----|-------------|--------------|--------|
+| Backend Download | http://127.0.0.1:3000/api/documents/16238/download | 200 | application/pdf | ✅ PASS |
+| Frontend Download (proxy) | http://127.0.0.1:8080/api/documents/16238/download | 200 | application/pdf | ✅ PASS |
+
+ทั้งสอง endpoint คืนค่า HTTP 200 และ Content-Type: application/pdf
+ยืนยันว่า Frontend Reverse Proxy ส่งต่อ request download ไปยัง Backend อย่างถูกต้อง
+
+================================================================================
+6. Source vs Downloaded SHA256
+================================================================================
+
+ไฟล์ต้นฉบับใน Storage:
+- Path: C:\dev\vayupak-storage\main\files\foGcv4G0J2ZExW6NHmfNkxjlgN003fIHxmnOD8XZ.pdf
+- SHA256: 9d75537f97ea7362ce08990ed2942342a706d23ad2f110a2bad72c2dd29013c2
+
+ไฟล์ที่ดาวน์โหลดผ่าน Backend:
+- Path: /tmp/doc_16238_backend.pdf
+- SHA256: 9d75537f97ea7362ce08990ed2942342a706d23ad2f110a2bad72c2dd29013c2
+- ตรงกับต้นฉบับ: ✅
+
+ไฟล์ที่ดาวน์โหลดผ่าน Frontend:
+- Path: /tmp/doc_16238_frontend.pdf
+- SHA256: 9d75537f97ea7362ce08990ed2942342a706d23ad2f110a2bad72c2dd29013c2
+- ตรงกับต้นฉบับ: ✅
+
+SHA256 ของไฟล์ต้นฉบับและไฟล์ที่ดาวน์โหลดทั้งสองช่องทาง ตรงกันอย่างสมบูรณ์
+ยืนยันว่าระบบดาวน์โหลดส่งคืนไฟล์ที่ถูกต้องและไม่มีการเสียหายระหว่างส่ง
+
+================================================================================
+7. Storage Mount Read-Only Evidence
+================================================================================
+
+คำสั่ง: `docker inspect ministry-monorepo-backend-1 --format='...'`
+
+| Mount Source | Destination | Mode | RW | Result |
+|--------------|-------------|------|----|--------|
+| C:/dev/vayupak-storage/main/files | /app/storage | ro | false | ✅ READ-ONLY |
+
+Storage mount ยังคงเป็น Read-only (`:ro`) ตาม Compose configuration
+ไม่มีการเขียนหรือแก้ไขไฟล์ใน Storage ระหว่างการทดสอบ
+
+================================================================================
+8. Original Files Not Modified
+================================================================================
+
+การทดสอบใช้เฉพาะคำสั่ง GET สำหรับดาวน์โหลดไฟล์
+ไม่มีการเขียน ลบ ย้าย หรือแก้ไขไฟล์ใดๆ ใน Storage
+ไฟล์ต้นฉบับใน C:\dev\vayupak-storage\main\files\ ยังคงสภาพเดิมทั้งหมด
+
+================================================================================
+9. Problems Found
+================================================================================
+
+ไม่พบปัญหาใดๆ ระหว่างการทดสอบintegration ทุก endpoint ทำงานปกติ
+SHA256 ตรงกันทุกช่องทาง Storage mount เป็น read-only ตามที่คาดหวัง
+
+================================================================================
+10. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+ทุกขั้นตอนการทดสอบสำเร็จครบถ้วน:
+
+- Docker containers ทั้งสามทำงานและมีสถานะ healthy ✓
+- API health ทุก endpoint คืนค่า HTTP 200 ✓
+- Document list คืนค่า 16,247 records ✓
+- Document detail คืนค่ารายละเอียดถูกต้อง ✓
+- Download ผ่าน Backend คืนค่า HTTP 200, Content-Type: application/pdf ✓
+- Download ผ่าน Frontend Reverse Proxy คืนค่า HTTP 200, Content-Type: application/pdf ✓
+- SHA256 ของไฟล์ต้นฉบับและไฟล์ที่ดาวน์โหลดตรงกันทุกช่องทาง ✓
+- Storage mount เป็น Read-only (:ro) ✓
+- ไฟล์ต้นฉบับไม่ได้ถูกแก้ไข ✓
+- ไม่มีการเชื่อมต่อ Host PostgreSQL 5432/5433 ✓
+- ไม่มีการ Import ซ้ำ ✓
+- ไม่มีการแก้ไข Source Code, Schema หรือ Migration ✓
+- ไม่มีการ Commit หรือ Push ✓
+
+รายงานนี้สรุปจากผลการทดสอบจริงทั้งหมด ไม่มีการสรุป PASS ก่อนที่จะทดสอบ
+ดาวน์โหลดไฟล์จริงและเปรียบเทียบ SHA256 สำเร็จ
+
+================================================================================
+END OF REPORT 90
+================================================================================

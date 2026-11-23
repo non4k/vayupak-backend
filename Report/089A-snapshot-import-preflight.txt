@@ -1,0 +1,354 @@
+================================================================================
+89A — Vayupak Task 89A: Database Snapshot Import Preflight
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85, 85A, 86, 87, 88, 88A
+Report number: 89A
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY PREFLIGHT — NO IMPORT, NO DB WRITE, NO CONTAINER START
+Verdict: PASS WITH CONDITIONS
+
+================================================================================
+A. Snapshot Readiness
+================================================================================
+
+A.1 Snapshot Files Located
+---------------------------
+Directory: C:\Vayupak-Migration-2026-11-17\SQL\Export\
+
+| File | Size | Status |
+|------|------|--------|
+| tb_files_category.jsonl | ~41.0 KB | PRESENT ✓ |
+| tb_files_department.jsonl | ~10.5 KB | PRESENT ✓ |
+| tb_files_snapshot_20261118.jsonl | ~16.5 MB | PRESENT ✓ |
+
+No `tb_files.jsonl.partial` found (confirmed absent per restriction).
+
+A.2 Record Format Verification (first 5 lines read only)
+---------------------------------------------------------
+
+tb_files_snapshot_20261118.jsonl — document records:
+  Fields: id, note, filename, filename_en, old_filename, text, text_en, ext, size,
+          path, token, hit, site_id, publish, lang, created_by, updated_by,
+          deleted_at, created_at (/Date(ms)/), updated_at, category_id, source,
+          type, publish_start, number_new, department_id, number_file, date_file, pin
+  Sample IDs: 19, 20, 21, 22, 25 (unique, non-sequential — legacy IDs)
+  Encoding: UTF-8
+  Format: JSONL (one valid JSON object per line)
+  Date format: ASP.NET "\/Date(ms)\/" serialization
+
+tb_files_department.jsonl — department records:
+  Fields: id, title, publish, created_at, updated_at, created_by, updated_by
+  Sample IDs: 4, 5, 6, 9, 10 (unique)
+
+tb_files_category.jsonl — category records:
+  Fields: id, title, title_en, text, text_en, alias, seo, site_id, publish,
+          created_by, updated_by, created_at, updated_at
+  Sample IDs: 1, 2, 4, 5, 7 (unique)
+
+A.3 Record Count
+----------------
+Exact record counts not determined (read-only restriction prevents full file scan).
+- Document snapshot: ~16.5 MB — record count to be confirmed by import script output
+- Department snapshot: ~10.5 KB — small reference set
+- Category snapshot: ~41.0 KB — small reference set
+
+The import script logs counts: "Found N records in snapshot", "Imported N, skipped N, already existed N".
+
+A.4 Snapshot Completeness
+-------------------------
+All 3 required JSONL files present: departments, categories, documents.
+No partial files (.partial) detected.
+
+================================================================================
+B. Script Readiness
+================================================================================
+
+B.1 File Reviewed
+-----------------
+C:\dev\ministry-monorepo\backend\import-snapshot.js (read-only)
+
+B.2 Environment Variable
+------------------------
+SNAPSHOT_ROOT — required, read via process.env.SNAPSHOT_ROOT.
+  - Inside container (via docker-compose.yml): hardcoded to /app/snapshot
+  - Snapshot directory mounted via docker-compose.import.yml at /app/snapshot:ro
+  - .env: SNAPSHOT_ROOT=C:/Vayupak-Migration-2026-11-17/SQL/Export (host path, used only when running outside compose)
+
+B.3 JSONL Reading
+-----------------
+Function readJsonl(filePath): reads file with fs.readFileSync("utf8"), splits by \n, filters empty lines, JSON.parse each line. UTF-8 encoding confirmed.
+
+B.4 Field Mapping
+-----------------
+
+Departments (snapshot → DB):
+  id          → legacy_id (INTEGER UNIQUE)
+  title       → name (VARCHAR)
+  publish     → BOOLEAN (1/0 or true/false)
+  created_at  → TIMESTAMPTZ (via convertAspNetDate)
+  updated_at  → TIMESTAMPTZ (via convertAspNetDate)
+  created_by  → INTEGER (nullable)
+  updated_by  → INTEGER (nullable)
+
+Categories (snapshot → DB):
+  id          → legacy_id
+  title       → name
+  title_en    → title_en (nullable)
+  text        → text (nullable)
+  text_en     → text_en (nullable)
+  alias       → alias (nullable)
+  publish     → BOOLEAN
+  created_at  → TIMESTAMPTZ
+  updated_at  → TIMESTAMPTZ
+  created_by  → INTEGER (nullable)
+  updated_by  → INTEGER (nullable)
+
+Documents (snapshot → DB):
+  id              → legacy_id
+  number_file     → number_file
+  filename        → filename
+  text            → text
+  text_en         → text_en
+  publish_start   → publish_start
+  created_by      → created_by
+  updated_by      → updated_by
+  publish         → publish (BOOLEAN)
+  lang            → lang
+  type            → type
+  date_file       → date_file
+  pin             → pin (BOOLEAN)
+  path            → file_path
+  category_id     → legacy_category_id (stored raw) + category_id (surrogate FK)
+  department_id   → legacy_department_id (stored raw) + department_id (surrogate FK)
+  doc_no          → number_file (NOT fabricated from ID)
+  title           → filename
+  description     → text
+  doc_type        → type || "file" (default)
+  language        → lang || "TH" (default)
+  downloads       → 0 (default)
+  site_id         → site_id || 0 (default)
+  is_published    → publish
+  is_pinned       → pin
+  Plus: note, filename_en, old_filename, ext, size, token, hit, source,
+        number_new, created_at, updated_at, deleted_at
+
+B.5 Transaction & Error Handling
+--------------------------------
+- Documents imported one-at-a-time with per-row BEGIN/COMMIT/ROLLBACK
+- Failed document → ROLLBACK → logged → skipped (continues with next)
+- Departments/categories imported without per-row transaction (single INSERT each)
+- Script exits non-zero on fatal error (connection failure, etc.)
+
+B.6 Duplicate Handling & Idempotency
+------------------------------------
+- Departments: checks existing legacy_id via SELECT, skips if already present
+- Categories: checks existing legacy_id via SELECT, skips if already present
+- Documents: loads existing legacy_ids into Set, skips if already present
+- Import is idempotent — safe to re-run
+
+B.7 No Data Fabrication
+------------------------
+- doc_no = number_file from snapshot (NOT created from legacy ID)
+- All fields sourced from snapshot data; defaults ("file", "TH", 0) are explicit defaults, not fabricated evidence
+- No records created without snapshot source
+
+B.8 No Unintended Modification of Existing Data
+-----------------------------------------------
+- INSERT only (no UPDATE/DELETE/TRUNCATE)
+- Existing records skipped by legacy_id check
+- Per-row rollback on document insert failure
+
+================================================================================
+C. Schema Compatibility
+================================================================================
+
+C.1 Schema File Reviewed
+------------------------
+C:\dev\ministry-monorepo\backend\database\migrations\001_initial_schema.sql (read-only)
+
+C.2 Table Structure vs Snapshot Fields
+---------------------------------------
+
+departments table:
+  id SERIAL PK, legacy_id INTEGER UNIQUE, name VARCHAR(255), publish BOOLEAN,
+  created_at/updated_at TIMESTAMPTZ, created_by/updated_by INTEGER
+  ← Matches snapshot department fields ✓
+
+categories table:
+  id SERIAL PK, legacy_id INTEGER UNIQUE, name VARCHAR(150), title_en VARCHAR(150),
+  text TEXT, text_en TEXT, alias VARCHAR(255), publish BOOLEAN, dates, created_by/updated_by
+  ← Matches snapshot category fields ✓
+
+documents table:
+  id SERIAL PK, legacy_id INTEGER UNIQUE, all 29 legacy fields preserved,
+  category_id INTEGER REFERENCES categories(id), department_id INTEGER REFERENCES departments(id) (nullable)
+  ← Matches snapshot document fields ✓
+
+C.3 Import Order (FK Dependencies)
+----------------------------------
+1. departments (no FK dependencies)
+2. categories (no FK dependencies)
+3. documents (depends on categories.id and departments.id via surrogate FK)
+   ← Script follows this exact order ✓
+
+C.4 Date Conversion
+-------------------
+ASP.NET "\/Date(ms)\/" → ISO 8601 via convertAspNetDate() function.
+Handles both \\\/Date(ms)\\/ and \/Date(ms)\/ formats.
+Returns null for invalid/missing dates.
+← Compatible with TIMESTAMPTZ columns ✓
+
+C.5 Nullable Fields
+-------------------
+All legacy fields that can be null in snapshot are mapped to nullable columns.
+No NOT NULL violations expected from missing snapshot data.
+← Verified ✓
+
+C.6 Foreign Key Constraints
+---------------------------
+- documents.category_id → categories(id) (surrogate PK, NOT legacy_id)
+- documents.department_id → departments(id) (surrogate PK, NOT legacy_id)
+- Script converts legacy category_id/department_id to surrogate IDs via lookup maps built from imported departments/categories
+← Verified ✓
+
+C.7 Database Target Validation (fail-closed)
+--------------------------------------------
+backend/src/config/database.js:
+  DB_TARGET_MODE=docker → host=db, port=5432, database=vayupak_db, user=vayupak_app
+  Unknown modes rejected; mismatches cause process.exit(1)
+  ← Prevents accidental connection to wrong database ✓
+
+================================================================================
+D. Docker Runtime Safety
+================================================================================
+
+D.1 Compose Files Reviewed
+--------------------------
+- C:\dev\ministry-monorepo\docker-compose.yml (read-only)
+- C:\dev\ministry-monorepo\docker-compose.import.yml (read-only)
+
+D.2 Snapshot Mount
+------------------
+docker-compose.import.yml:
+  backend:
+    volumes:
+      - ${SNAPSHOT_HOST_PATH:?...}:/app/snapshot:ro
+  ← Mount is read-only (:ro) ✓
+  ← Only applied when using import compose file (not normal startup) ✓
+
+D.3 Database Connection
+-----------------------
+docker-compose.yml backend service:
+  DB_HOST=db (internal service name, not host)
+  DB_PORT=5432 (internal container port)
+  ← Uses Docker internal network, NOT host 5432/5433 ✓
+
+docker-compose.import.yml: No port overrides — inherits DB_HOST=db from main compose.
+← No accidental host PostgreSQL connection ✓
+
+D.4 Storage Safety
+------------------
+docker-compose.yml:
+  backend volumes:
+    - ${STORAGE_HOST_PATH}:/app/storage:ro
+  ← Storage mount is read-only (:ro) and separate from snapshot mount
+  ← Import does not write to storage ✓
+
+D.5 Import Command
+------------------
+docker compose -f docker-compose.yml -f docker-compose.import.yml run --rm backend node import-snapshot.js
+  ← --rm removes container after import (no lingering containers)
+  ← Uses existing backend image (no rebuild)
+  ← Snapshot mounted read-only at /app/snapshot
+  ← SNAPSHOT_ROOT=/app/snapshot (hardcoded in compose, matches mount point)
+
+================================================================================
+E. Expected Import Plan
+================================================================================
+
+E.1 Import Order
+----------------
+1. departments — load tb_files_department.jsonl, skip existing legacy_ids
+2. categories — load tb_files_category.jsonl, skip existing legacy_ids
+3. documents — load tb_files_snapshot_20261118.jsonl, per-row transaction, skip existing legacy_ids
+
+E.2 Expected Record Volume
+--------------------------
+- Departments: small reference set (~10.5 KB file)
+- Categories: small reference set (~41.0 KB file)
+- Documents: ~16.5 MB JSONL — exact count to be confirmed by import script output
+
+E.3 Stop Conditions
+-------------------
+- Fatal: DB connection failure → script exits non-zero
+- Fatal: Migration not yet run (tables don't exist) → INSERT failures
+- Non-fatal: Individual document insert failure → that row skipped, import continues
+- Non-fatal: Duplicate legacy_id → row skipped
+
+E.4 Post-Import Verification (without exposing secrets)
+-------------------------------------------------------
+- Check import script console output:
+  - "Found N department records in snapshot"
+  - "New departments: N, Total: N"
+  - "Found N category records in snapshot"
+  - "New categories: N, Total: N"
+  - "Found N document records in snapshot"
+  - "Imported N documents, skipped N, already existed N"
+- Verify via backend health endpoint (HTTP 200 on /api/health and /api/health/db)
+- No secret values in any log output
+
+E.5 Risk Assessment if Import Fails Midway
+------------------------------------------
+- Low risk: Per-row transactions for documents → failed rows rolled back, no partial records
+- Low risk: Duplicate check prevents re-insertion on re-run
+- Low risk: Departments/categories imported before documents → FK lookups available
+- Medium risk: If import stops after departments/categories but before documents, partial state exists but is consistent (orphan-free)
+- Recovery: Re-run import script — skips already-imported, continues from where stopped
+
+================================================================================
+F. Risks and Blockers
+================================================================================
+
+| # | Risk / Blocker | Severity | Mitigation |
+|---|----------------|----------|------------|
+| R1 | Exact document record count unknown (read-only restriction) | INFO | Import script logs exact count |
+| R2 | Import must run after schema migration (tables must exist) | MEDIUM | Ensure Task 88 migration completed first |
+| R3 | Legacy category_id/department_id may reference missing surrogate IDs | LOW | Script handles null → category_id/department_id set to null |
+| R4 | Snapshot file is large (16.5 MB) — import may take time | INFO | Per-row processing, no timeout issues expected |
+| R5 | Re-running import after partial failure is safe | INFO | Idempotent by design (legacy_id skip) |
+
+No blockers identified.
+
+================================================================================
+G. Final Verdict
+================================================================================
+
+VERDICT: PASS WITH CONDITIONS
+
+Conditions:
+1. Schema migration must be completed before import (Task 88 confirmed migration applied)
+2. .env must have SNAPSHOT_HOST_PATH set to C:/Vayupak-Migration-2026-11-17/SQL/Export (confirmed in Report 87)
+3. Import must use docker-compose.import.yml for read-only snapshot mount
+4. No Snapshot Import performed in this task (per restriction)
+
+Read-Only Restrictions Honor Check:
+| Restriction | Status |
+|-------------|--------|
+| No import-snapshot.js execution | CONFIRMED |
+| No INSERT/UPDATE/DELETE/TRUNCATE | CONFIRMED |
+| No Host PostgreSQL 5432/5433 connection | CONFIRMED |
+| No Legacy SQL Server connection | CONFIRMED |
+| No Snapshot/Storage/Source file modification | CONFIRMED |
+| No Container Start/Stop/Restart | CONFIRMED |
+| No Commit or Push | CONFIRMED |
+| No Password/Token/Secret displayed | CONFIRMED |
+
+No container started. No database written. No commit or push. Report submitted for review.
+
+================================================================================
+END OF REPORT 89A
+================================================================================

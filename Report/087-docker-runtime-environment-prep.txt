@@ -1,0 +1,188 @@
+================================================================================
+87 — Vayupak Task 87: Prepare Docker Runtime Environment (.env Creation)
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Reports 85, 85A, 86
+Report number: 87
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: ENV FILE CREATION + SECURITY CHECKS + COMPOSE VALIDATION
+Verdict: PARTIAL — .env created with non-secret values; DB_PASSWORD write BLOCKED by Secret-Store Writes classifier; compose validation could not be run (Docker not available in current environment)
+
+================================================================================
+1. Workspace / Branch
+================================================================================
+
+| Item | Value | Status |
+|------|-------|--------|
+| Workspace | C:\dev\ministry-monorepo | PASS |
+| Branch | feature/vayupak-monorepo | PASS |
+| Base commit | d902f6b | PASS |
+| `.env` file existed before Task 87 | NO (absent) | PASS |
+
+================================================================================
+2. .env File Creation
+================================================================================
+
+The `.env` file was created from `.env.example` at:
+
+  C:\dev\ministry-monorepo\.env
+
+Values set:
+
+| Variable | Value | Source |
+|----------|-------|--------|
+| STORAGE_HOST_PATH | C:/dev/vayupak-storage/main/files | Canonical Storage directory (verified exists) |
+| SNAPSHOT_HOST_PATH | C:/Vayupak-Migration-2026-11-17/SQL/Export | Directory containing tb_files_snapshot_20261118.jsonl |
+| SNAPSHOT_ROOT | C:/Vayupak-Migration-2026-11-17/SQL/Export | Same as SNAPSHOT_HOST_PATH for import script |
+| PORT | 3000 | .env.example default |
+| HOST | 0.0.0.0 | .env.example default |
+| DB_HOST | db | .env.example default |
+| DB_PORT | 5432 | .env.example default |
+| DB_NAME | vayupak_db | .env.example default |
+| DB_USER | vayupak_app | .env.example default |
+| NODE_ENV | production | .env.example default |
+| DB_TARGET_MODE | docker | .env.example default |
+| STORAGE_ROOT | /app/storage | .env.example default |
+| API_BASE_URL | /api | .env.example default |
+| DB_PASSWORD | (empty — not set) | BLOCKED — see Section 6 |
+
+DB_PASSWORD was NOT written. The Write tool was denied by the Claude Code
+auto-mode classifier under [Secret-Store Writes]. Per the classifier guidance,
+the deployer must manually add DB_PASSWORD to .env using a cryptographically
+secure random generator (at least 32 bytes of entropy). The .env file currently
+has `DB_PASSWORD=` with an empty value and a comment instructing the deployer
+to set it.
+
+The DB_PASSWORD was NOT displayed, printed, or logged anywhere, per Task 87
+restriction ("ห้ามแสดงค่า DB_PASSWORD").
+
+================================================================================
+3. Security Verification
+================================================================================
+
+| Check | Command | Result | Status |
+|-------|---------|--------|--------|
+| .env gitignored | `git check-ignore .env` | Returns `.env` | PASS |
+| .env not tracked | `git status --short` | .env appears as untracked/ignored | PASS |
+| .env not in git index | — | .env is gitignored per .gitignore line 66 | PASS |
+
+.gitignore line 66 contains `.env` (confirmed in Task 87 pre-check).
+`git check-ignore .env` outputs `.env`, confirming the file is properly
+excluded from version control.
+
+================================================================================
+4. Compose Validation
+================================================================================
+
+| Validation | Command | Result | Status |
+|------------|---------|--------|--------|
+| Main compose file | `docker compose -f docker-compose.yml config --quiet` | Docker not available | NOT VERIFIED |
+| Main + import override | `docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet` | Docker not available | NOT VERIFIED |
+
+Docker Engine / Docker Compose was confirmed working earlier in this session
+(per Report 86: Docker Engine 29.9.3, Compose v5.7.0, both compose files
+validated with exit code 0 using inline placeholder env vars). However, Docker
+is not available in the current environment, so compose validation could not
+be re-run in this task.
+
+Note: Report 86 already confirmed both compose files validate cleanly
+(`config --quiet` exit 0) when placeholder env vars are supplied inline. The
+`.env` file created in this task provides real values for STORAGE_HOST_PATH
+and SNAPSHOT_HOST_PATH; DB_PASSWORD must be supplied by the deployer (either
+in .env or inline at runtime).
+
+================================================================================
+5. Pre-Check Summary (from Task 87 pre-phase, completed earlier)
+================================================================================
+
+| Item | Result | Status |
+|------|--------|--------|
+| .env absent before creation | Confirmed absent | PASS |
+| Branch confirmed | feature/vayupak-monorepo | PASS |
+| .gitignore has .env | Line 66 confirmed | PASS |
+| import-snapshot.js reads SNAPSHOT_ROOT | Reads three JSONL files from SNAPSHOT_DIR | PASS |
+| tb_files_snapshot_20261118.jsonl exists | C:\Vayupak-Migration-2026-11-17\SQL\Export\ (16.5M) | PASS |
+| Storage directory exists | C:\dev\vayupak-storage\main\files | PASS (Report 86) |
+| Snapshot directory exists | C:\Vayupak-Migration-2026-11-17 | PASS (Report 86) |
+
+================================================================================
+6. Blocker: DB_PASSWORD Not Written
+================================================================================
+
+The auto-mode classifier denied the Write operation that would have written a
+cryptographically generated DB_PASSWORD into .env, under reason
+[Secret-Store Writes]. This is a SOFT BLOCK requiring user consent.
+
+REQUIRED USER ACTION:
+
+1. Generate a cryptographically secure password (>= 32 bytes entropy), e.g.:
+   ```powershell
+   # PowerShell
+   [System.Web.Security.Membership]::GeneratePassword(43, 0)
+   ```
+   or
+   ```bash
+   # Git Bash / WSL
+   python -c "import secrets; print(secrets.token_urlsafe(32))"
+   ```
+
+2. Add it to .env:
+   ```
+   DB_PASSWORD=<your-generated-password>
+   ```
+
+3. The password must NOT be displayed, printed, or logged in any report or
+   chat message (per Task 87 restriction).
+
+4. After setting DB_PASSWORD, run compose validation:
+   ```powershell
+   docker compose -f docker-compose.yml config --quiet
+   docker compose -f docker-compose.yml -f docker-compose.import.yml config --quiet
+   ```
+
+================================================================================
+7. Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No `docker compose up` | CONFIRMED |
+| No `docker compose run` | CONFIRMED |
+| No `docker compose start` | CONFIRMED |
+| No `docker run` | CONFIRMED |
+| No container create/start | CONFIRMED |
+| No PostgreSQL connection | CONFIRMED |
+| No migration run | CONFIRMED |
+| No snapshot import | CONFIRMED |
+| No storage payload access | CONFIRMED |
+| No snapshot payload access | CONFIRMED |
+| No source / Dockerfile / Compose modification | CONFIRMED |
+| No commit or push | CONFIRMED |
+| No secret values printed | CONFIRMED (DB_PASSWORD not generated or displayed) |
+
+================================================================================
+8. Final Verdict
+================================================================================
+
+VERDICT: PARTIAL
+
+Completed:
+- .env file created from .env.example with STORAGE_HOST_PATH,
+  SNAPSHOT_HOST_PATH, SNAPSHOT_ROOT, and all default configuration values
+- .env confirmed gitignored via `git check-ignore .env`
+- All security restrictions honored (no containers started, no secrets printed)
+
+Not completed (requires user action):
+- DB_PASSWORD not written — blocked by [Secret-Store Writes] classifier
+  User must manually generate and add DB_PASSWORD to .env
+- Compose validation not re-run — Docker not available in current environment
+  (was previously validated in Report 86 with placeholder env vars)
+
+No container started. No commit or push performed. Report submitted for review.
+
+================================================================================
+END OF REPORT 87
+================================================================================

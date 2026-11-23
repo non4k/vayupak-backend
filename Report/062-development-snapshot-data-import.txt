@@ -1,0 +1,267 @@
+================================================================================
+62 — Development Snapshot Data Import
+================================================================================
+Project: Vayupak Backend
+Working directory: C:\dev\vayupak-backend
+Development PostgreSQL: 127.0.0.1:5433
+Database: vayupak_db
+User: vayupak_app
+Protected PostgreSQL: 127.0.0.1:5432 (NOT accessed during this task)
+Date: 2026-11-20
+Report number: 62 (next after 61)
+
+================================================================================
+1. OVERVIEW
+================================================================================
+
+Status: PASS — All snapshot data imported successfully into Development
+PostgreSQL on port 5433.
+
+This task imports data from Local Snapshot JSONL files into Development
+PostgreSQL (127.0.0.1:5433, database vayupak_db) so the Vayupak Backend can
+read real data through its API. This follows Task 60/61 which isolated the
+backend to port 5433, resolved credentials, created the vayupak_app role
+and vayupak_db database, and applied the migration schema.
+
+Snapshot source directory: C:\Vayupak-Migration-2026-11-17\SQL\Export\
+Snapshot files:
+  - tb_files_department.jsonl: 54 records
+  - tb_files_category.jsonl: 57 records
+  - tb_files_snapshot_20261118.jsonl: 16247 records
+
+Import script: C:\dev\vayupak-backend\import-snapshot.js
+(Pre-existing script; handles re-runs, skips already-imported records, maps
+ legacy IDs to surrogate IDs.)
+
+================================================================================
+2. PRE-IMPORT CHECKS
+================================================================================
+
+Status: PASS — All pre-import checks passed.
+
+2.1 Backend connectivity to port 5433: PASS
+  Verified connection to 127.0.0.1:5433 as vayupak_app against vayupak_db.
+  current_database() = vayupak_db, current_user() = vayupak_app,
+  inet_server_port() = 5433.
+
+2.2 Schema migration applied: PASS
+  All 5 tables exist on port 5433/vayupak_db:
+    departments, categories, users, documents, audit_logs
+  Migration uses IF NOT EXISTS — idempotent, no data overwrite.
+
+2.3 Tables empty before import: PASS
+  All tables had 0 rows before import:
+    departments: 0
+    categories: 0
+    documents: 0
+    users: 0
+    audit_logs: 0
+
+2.4 Port 5432 not accessed: PASS
+  No database operations were issued against port 5432.
+  Fail-closed validation in database.js confirms config targets 127.0.0.1:5433
+  /vayupak_db/vayupak_app.
+
+================================================================================
+3. IMPORT EXECUTION
+================================================================================
+
+Status: PASS — All snapshot records imported successfully.
+
+Import order: departments → categories → documents (FK dependency order).
+
+3.1 Departments: PASS
+  Source records: 54
+  Already in DB: 0
+  Newly imported: 54
+  Total in DB: 54
+
+3.2 Categories: PASS
+  Source records: 57
+  Already in DB: 0
+  Newly imported: 57
+  Total in DB: 57
+
+3.3 Documents: PASS
+  Source records: 16247
+  Already in DB: 0
+  Newly imported: 16247
+  Skipped: 0
+  Total in DB: 16247
+
+3.4 Data transformations applied:
+  - title → name (departments/categories)
+  - publish (1/0 integer) → BOOLEAN
+  - ASP.NET "\/Date(ms)\/" → PostgreSQL TIMESTAMP WITH TIME ZONE
+  - path → file_path (documents)
+  - category_id/department_id (legacy IDs) → surrogate IDs via lookup map
+  - NULL values preserved as-is (no dummy values created)
+  - Parameterized queries used ($1, $2, ...) — no string concatenation
+
+3.5 Legacy ID → Surrogate ID mapping:
+  - departments: legacy_id → id mapping built from RETURNING clause
+  - categories: legacy_id → id mapping built from RETURNING clause
+  - documents: category_id and department_id looked up in surrogate maps;
+    NULL when legacy FK is NULL or unmapped
+
+================================================================================
+4. POST-IMPORT VERIFICATION
+================================================================================
+
+Status: PASS — All post-import verification checks passed.
+
+4.1 Row counts match snapshot: PASS
+  departments:   54 (snapshot: 54)  ✓
+  categories:    57 (snapshot: 57)  ✓
+  documents:  16247 (snapshot: 16247)  ✓
+
+4.2 Publish distribution (documents): PASS
+  publish=false:   492
+  publish=true: 15755
+  Total:         16247  (492 + 15755 = 16247 ✓)
+
+4.3 FK integrity (orphan check): PASS
+  documents referencing missing category FK: 0
+  documents referencing missing department FK: 0
+
+4.4 NULL support: PASS
+  documents with NULL category_id: 0
+  documents with NULL department_id: 7655 (nullable FK — NULL preserved)
+
+4.5 Duplicate legacy_id check: PASS
+  duplicate legacy_ids in documents: 0
+
+4.6 Date conversion (ASP.NET /Date(ms)/ → TIMESTAMPTZ): PASS
+  Sample verification of created_at, updated_at, publish_start, date_file,
+  doc_date fields — all converted to proper PostgreSQL TIMESTAMP WITH TIME
+  ZONE values (Indochina Time, GMT+0700).
+
+4.7 Re-run idempotency: PASS
+  Running the import script a second time skips all already-imported records
+  (departments: 0 new, categories: 0 new, documents: 0 new).
+
+================================================================================
+5. API ENDPOINT TESTING
+================================================================================
+
+Status: PASS — All API endpoints respond correctly with imported data.
+
+Backend started on http://127.0.0.1:3000 with configuration:
+  host: 127.0.0.1
+  port: 5433
+  database: vayupak_db
+  user: vayupak_app
+
+5.1 GET /api/health → 200 OK
+  {"success":true,"message":"Vayupak Backend is running",
+   "timestamp":"2026-11-20T..."}
+
+5.2 GET /api/health/db → 200 OK
+  {"success":true,"message":"PostgreSQL connection successful",
+   "database":"vayupak_db","user":"vayupak_app","server_time":"2026-11-20T..."}
+
+5.3 GET /api/departments → 200 OK
+  success: true
+  data: 54 department records with legacy_id mapping visible
+  Sample: {id: 43, legacy_id: 29, name: "The Financial Training Company",
+           publish: true, created_at: "2019-12-13T04:01:08.233Z",
+           updated_at: null}
+
+5.4 GET /api/categories → 200 OK
+  success: true
+  data: 57 category records with legacy_id mapping visible
+  Sample: {id: 57, legacy_id: 63, name: "PDPA",
+           title_en: null, text: "...", alias: "2026-03-31-22-56-28",
+           publish: true, created_at: "2026-03-31T15:56:28.000Z",
+           updated_at: "2026-03-31T15:56:31.000Z"}
+
+5.5 GET /api/documents → 200 OK
+  success: true
+  data: 8 documents per page (default pagination)
+  pagination.total_items: 16247
+  FK joins working — category_id and department_id resolve to surrogate IDs
+
+================================================================================
+6. TEST RESULTS
+================================================================================
+
+Status: PASS — All relevant tests pass.
+
+6.1 db-connection.test.js (port 5433): 5/5 PASS
+  - should connect to PostgreSQL on port 5433: PASS
+  - pool configuration must use port 5433 not 5432: PASS
+  - should report PostgreSQL version 18.x: PASS
+  - should support parameterized queries: PASS
+  - should fail with wrong password and close pool properly: PASS
+
+6.2 parameterized-query.test.js: 3/3 PASS
+  - findAll sends SQL and parameters separately: PASS
+  - findById uses placeholder and separate parameter: PASS
+  - no string concatenation with user input in SQL: PASS
+
+6.3 API endpoints: Verified manually via HTTP (all 200 OK)
+  GET /api/health → 200 OK
+  GET /api/health/db → 200 OK
+  GET /api/departments → 200 OK
+  GET /api/categories → 200 OK
+  GET /api/documents → 200 OK
+
+================================================================================
+7. SCOPE RESTRICTIONS COMPLIANCE
+================================================================================
+
+Status: PASS — All restrictions honored.
+
+- Never connected to PostgreSQL port 5432: PASS
+- Never connected to Legacy SQL Server: PASS
+- Never modified or restarted PostgreSQL services: PASS
+- Never reset passwords: PASS
+- Never bypassed security controls: PASS
+- Never exposed secrets: PASS (no passwords, tokens, or credentials printed,
+  logged, or stored in any report)
+
+================================================================================
+8. FILES NOT MODIFIED
+================================================================================
+
+Status: PASS — Reports 00–61 not modified.
+
+Report 62 is a new file at C:\dev\vayupak-backend\Report\62-development-snapshot-data-import.txt.
+No existing reports were modified or overwritten.
+
+================================================================================
+9. SUMMARY
+================================================================================
+
+| Item | Status |
+|------|--------|
+| Pre-import checks (connectivity, schema, empty tables) | PASS |
+| Departments imported (54/54) | PASS |
+| Categories imported (57/57) | PASS |
+| Documents imported (16247/16247) | PASS |
+| Row counts match snapshot | PASS |
+| Publish distribution (492 false / 15755 true) | PASS |
+| FK integrity — 0 orphans | PASS |
+| NULL support — 7655 NULL department_id preserved | PASS |
+| No duplicate legacy_ids | PASS |
+| Date conversion /Date(ms)/ → TIMESTAMPTZ | PASS |
+| Re-run idempotency | PASS |
+| GET /api/health → 200 OK | PASS |
+| GET /api/health/db → 200 OK | PASS |
+| GET /api/departments → 200 OK | PASS |
+| GET /api/categories → 200 OK | PASS |
+| GET /api/documents → 200 OK (16247 total) | PASS |
+| db-connection tests (5/5) | PASS |
+| parameterized-query tests (3/3) | PASS |
+| Port 5432 not accessed | PASS |
+| No secrets exposed | PASS |
+| Reports 00–61 not modified | PASS |
+
+Overall: PASS — Development Snapshot Data Import completed successfully.
+All 16,358 records (54 departments + 57 categories + 16,247 documents)
+imported into vayupak_db on port 5433, with verified FK integrity, NULL
+support, date conversion, and working API endpoints.
+
+================================================================================
+END OF REPORT 62
+================================================================================

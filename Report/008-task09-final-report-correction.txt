@@ -1,0 +1,238 @@
+================================================================================
+VAYUPAK BACKEND — TASK 09.1: TASK 09 FINAL REPORT CORRECTION
+================================================================================
+โครงการ: ระบบจัดการเอกสารดาวน์โหลด (Vayupak Backend)
+วันที่: 2026-11-18
+ประเภทงาน: READ-ONLY REPORT CORRECTION (อ่านอย่างเดียว — ห้าม Implement)
+ไฟล์ต้นฉบับ: Report/09-task08-correction-lookup-completeness-audit.txt
+ไฟล์รายงานใหม่: Report/09.1-task09-final-report-correction.txt
+================================================================================
+
+================================================================================
+1. รายการข้อผิดพลาดที่แก้ไขจาก Task 09 (Errors Corrected from Task 09)
+================================================================================
+
+1.1 Mapping Count — ฟิลด์ที่ตกหล่นใน Section 10 ของ Task 09
+-----------------------------------------------------------------------
+ปัญหา: Section 10 ของรายงาน Task 09 แสดงฟิลด์ครบไม่ถูกต้อง ขาดฟิลด์
+ต่อไปนี้:
+- created_by (READY WITH RULES) — ตกหล่นจากตาราง Section 10.1
+- updated_by (READY WITH RULES) — ตกหล่นจากตาราง Section 10.1
+- approval_status (PENDING APPROVAL) — ตกหล่นจากตาราง Section 10.4
+- requires_approval (PENDING APPROVAL) — ตกหล่นจากตาราง Section 10.4
+
+การแก้ไข: เพิ่มฟิลด์ทั้ง 4 รายการเข้าไปใน Section 10 ใหม่
+ทำให้จำนวนรวมเป็น 39 ฟิลด์ ตรงกับ Section 3.1 และ Executive Summary
+
+1.2 updated_at — การใช้ created_at แทนเมื่อค่าเป็น NULL
+-----------------------------------------------------------------------
+ปัญหา: Section 10.1 ของ Task 09 ระบุว่า updated_at "ถ้า null ใช้ created_at"
+ซัดทอดข้อจำกัดของ Task 07 ที่ห้ามใช้ created_at แทน updated_at โดยอัตโนมัติ
+
+การแก้ไข: เปลี่ยนเป็น "คงค่า NULL ถ้าไม่มีค่า ห้ามใช้ created_at แทน"
+updated_at เป็นฟิลด์ที่อาจเป็น NULL (9,953 เรคคอร์ดจาก 16,247 = 61%)
+ต้องแสดงค่า NULL ตามเดิม ไม่สร้างค่าปลอมขึ้นมา
+
+1.3 Category Lookup Count — จำนวนใน Section 10.7
+-----------------------------------------------------------------------
+ปัญหา: Section 10.7 ข้อ 1 ของ Task 09 ระบุว่า "Category Lookup คือ
+ตารางอ้างอิง 54 รายการ" ซึ่งผิด — ต้องเป็น **57 รายการ**
+
+การแก้ไข: เปลี่ยนจาก 54 เป็น **57 รายการ** ตรงกับจำนวนเรคคอร์ดใน
+tb_files_category.jsonl ที่ตรวจสอบแล้ว
+
+1.4 Department IDs ที่ขาดไปในลำดับ
+-----------------------------------------------------------------------
+ปัญหา: Section 5.2 หมายเหตุของ Task 09 ระบุว่า Department IDs ที่ขาด
+ไปคือ (1, 2, 3, 7, 15, 30, 43, 44) แต่จากข้อมูลจริงใน tb_files_department.jsonl
+พบว่า **id=15 (สำนักงบประมาณ)** และ **id=30 (คสช(คตร))** มีอยู่ในตารางแล้ว
+ไม่ใช่ ID ที่ขาดไป
+
+การแก้ไข: เปลี่ยนหมายเหตุเป็น Department IDs ที่ขาดไปจริงคือ (1, 2, 3, 7, 43, 44)
+เท่านั้น และระบุว่า **ไม่เดาว่า ID ใดถูกลบในระบบเดิม** เนื่องจากไม่มีหลักฐาน
+ยืนยันว่าถูกลบหรือไม่ได้สร้างมาตั้งแต่แรก
+
+1.5 Soft Delete — ข้อสรุปเกี่ยวกับ deleted_at
+-----------------------------------------------------------------------
+ปัญหา: Section 11 ข้อ 10 ของ Task 09 ระบุว่า "Legacy ไม่ใช้ soft delete"
+ซึ่งเป็นข้อสรุปที่เร็วเกินไปและไม่ถูกต้อง
+
+การแก้ไข: เปลี่ยนเป็น "Snapshot ณ วันที่ Export มี deleted_at เป็น NULL
+ทั้งหมด 16,247 เรคคอร์ด (100%) ไม่สามารถสรุปได้ว่า Legacy ใช้หรือไม่ใช้
+Soft Delete ในอดีตหรืออนาคต" ตรงกับข้อสรุปใน Section 9 ของ Task 09
+
+1.6 การตรวจสอบความสอดคล้องทั้งรายงาน
+-----------------------------------------------------------------------
+- ยืนยันว่าไม่ใช้ created_at แทน date_file โดยอัตโนมัติ (สองฟิลด์อาจมีวันที่ต่างกัน)
+- ยืนยันว่าไม่ใช้ created_at แทน updated_at โดยอัตโนมัติ (updated_at ต้องคง NULL ถ้าไม่มีค่า)
+- ยืนยันว่าไม่แมป source field เป็น link_url โดยไม่ได้รับการยืนยันความหมาย
+- ยืนยันว่าไม่แมป publish_start เป็น period_start โดยอัตโนมัติ
+- ยืนยันว่าไม่สร้าง file_url ก่อนยืนยัน File server base path
+- ยืนยันว่าไม่กำหนด Category Mapping ระหว่าง 57 Legacy categories กับ 4 Frontend categories โดยพลการ
+
+================================================================================
+2. Mapping Count ที่ตรวจสอบแล้ว (Verified Mapping Count)
+================================================================================
+
+จำนวน Frontend Document Object fields ทั้งหมด: **39 ฟิลด์**
+
+| กลุ่ม | จำนวน | รายชื่อฟิลด์ |
+|------|--------|--------------|
+| READY | 7 | id, title, views, is_published, language, created_at, deleted_at |
+| READY WITH RULES | 16 | doc_no, doc_number, category, date, date_th, department, is_pinned, doc_type, file_name, file_size, description, note, category_label, created_by, updated_by, updated_at |
+| PENDING APPROVAL | 14 | urgency, link_url, downloads, display_scope, period, period_start, period_end, period_mode, deleted_by, approval_status, requires_approval, director_note, rejected_by, rejected_at |
+| BLOCKED | 1 | file_url |
+| NOT_AVAILABLE | 1 | file_data_url |
+| **รวม** | **39** | |
+
+การตรวจสอบความสอดคล้องทุก Section:
+
+| ส่วนของรายงาน | READY | READY WITH RULES | PENDING APPROVAL | BLOCKED | NOT_AVAILABLE | รวม |
+|----------------|-------|------------------|------------------|---------|---------------|-----|
+| Executive Summary (Section 1) | 7 | 16 | 14 | 1 | 1 | 39 |
+| Mapping Count Reconciliation (Section 3) | 7 | 16 | 14 | 1 | 1 | 39 |
+| Final Implementation Readiness (Section 10) | 7 | 16 | 14 | 1 | 1 | 39 |
+
+ทุกส่วนสอดคล้องกัน จำนวนรวม = **39 ฟิลด์**
+
+================================================================================
+3. รายการ 39 Fields ที่ครบถ้วน (Complete List of 39 Fields)
+================================================================================
+
+3.1 READY (7 ฟิลด์ — มีหลักฐานเพียงพอสำหรับการออกแบบ Backend ทันที)
+
+| # | Frontend Field | Legacy Field | Data Source | เหตุผล |
+|---|---------------|-------------|-------------|--------|
+| 1 | id | id | LEGACY | PK, ไม่เคย null, แมป 1:1 |
+| 2 | title | filename | LEGACY | ไม่เคย null, แมปโดยตรง |
+| 3 | views | hit | LEGACY | ไม่เคย null, แมปโดยตรง |
+| 4 | is_published | publish | LEGACY | ไม่เคย null, 0/1 → boolean |
+| 5 | language | lang | LEGACY | ไม่เคย null, แมปโดยตรง |
+| 6 | created_at | created_at | LEGACY | ไม่เคย null, แปลงรูปวันที่ ASP.NET → ISO |
+| 7 | deleted_at | deleted_at | LEGACY | เป็น null ทั้งหมด (100%), Snapshot ณ วันที่ Export |
+
+3.2 READY WITH RULES (16 ฟิลด์ — ใช้งานได้เมื่อกำหนด Transformation หรือ Default ที่ชัดเจน)
+
+| # | Frontend Field | Legacy Field / Lookup | Data Source | เหตุผล |
+|---|---------------|----------------------|-------------|--------|
+| 8 | doc_no | number_file | LEGACY | 5,080 nulls, ห้ามสร้างจาก id |
+| 9 | doc_number | number_file | LEGACY | Alias ของ doc_no |
+| 10 | file_name | old_filename | LEGACY | 143 nulls |
+| 11 | file_size | size | LEGACY | 143 nulls, แปลงหน่วย bytes |
+| 12 | description | text | LEGACY | 9,055 nulls (56%) |
+| 13 | note | note | LEGACY | 16,157 nulls (99%) |
+| 14 | is_pinned | pin | LEGACY | 522 nulls, null → false |
+| 15 | doc_type | type | LEGACY | พบแค่ "file"/"link", ไม่มี "both" ใน Legacy |
+| 16 | updated_at | updated_at | LEGACY | 9,953 nulls, **คง NULL ถ้าไม่มีค่า ห้ามใช้ created_at แทน** |
+| 17 | category | tb_files_category (ผ่าน category_id) | LOOKUP | ต้องกำหนดกฎแปลง 57 → 4 หมวดหมู่, ได้รับการอนุมัติ |
+| 18 | department | tb_files_department (ผ่าน department_id) | LOOKUP | 7,655 nulls, ถ้า null ใช้ "ไม่ระบุส่วนงาน" |
+| 19 | date | date_file | LEGACY | \/Date(ts)\/ → ISO date, 4,074 nulls |
+| 20 | date_th | date_file | LEGACY | แปลงจาก date เป็นรูปแบบไทย (ปี+543) |
+| 21 | category_label | tb_files_category.title (ผ่าน category_id) | LOOKUP | เดียวกับ category (ผ่าน lookup) |
+| 22 | created_by | created_by | LEGACY | ไม่เคย null, อ้างอิงตาราง users (ไม่มีในสแนปช็อต) |
+| 23 | updated_by | updated_by | LEGACY | ไม่เคย null, อ้างอิงตาราง users (ไม่มีในสแนปช็อต) |
+
+3.3 PENDING APPROVAL (14 ฟิลด์ — ต้องได้รับการยืนยันจากผู้ใช้หรือผู้ดูแลระบบก่อน)
+
+| # | Frontend Field | ค่า default ที่เสนอ | เหตุผลที่ต้องรอการอนุมัติ |
+|---|---------------|---------------------|---------------------------|
+| 24 | urgency | "ปกติ" | Legacy ไม่มีคอลัมน์ urgency ต้องยืนยันว่าค่า "ปกติ" เหมาะสมหรือไม่ |
+| 25 | link_url | null | ต้องยืนยันความหมายของ source field ของ type=link ก่อน |
+| 26 | downloads | 0 | Legacy ไม่มีคอลัมน์นับดาวน์โหลด ต้องยืนยันว่าเริ่มนับที่ 0 |
+| 27 | display_scope | "all" | ต้องยืนยันพฤติกรรมการกรองเริ่มต้น |
+| 28 | period | (เว้นว่าง) | ต้องยืนยันว่าควรแสดงระยะเวลาหรือไม่ |
+| 29 | period_start | (เว้นว่าง) | Candidate mapping จาก publish_start ห้ามแมปโดยอัตโนมัติ |
+| 30 | period_end | (เว้นว่าง) | 同上 |
+| 31 | period_mode | "none" | ต้องยืนยันค่าเริ่มต้น |
+| 32 | deleted_by | null | ต้องยืนยันว่าระบบ Demo รองรับ soft delete หรือไม่ |
+| 33 | approval_status | — | ระบบอนุมัติใหม่ ต้องกำหนดค่าเริ่มต้น |
+| 34 | requires_approval | — | ระบบอนุมัติใหม่ ต้องกำหนดค่าเริ่มต้น |
+| 35 | director_note | null | ต้องยืนยันว่าควรเก็บหมายเหตุผู้อำนวยการหรือไม่ |
+| 36 | rejected_by | null | ระบบอนุมัติใหม่ |
+| 37 | rejected_at | null | ระบบอนุมัติใหม่ |
+
+3.4 BLOCKED (1 ฟิลด์ — ยังขาดข้อมูลสำคัญ ไม่ควร Implement)
+
+| # | Frontend Field | เหตุผลที่ติดขัด | เงื่อนไขการปลด Block |
+|---|---------------|------------------|----------------------|
+| 38 | file_url | File server base path ยังไม่ได้รับการยืนยัน path เป็น relative path (main/files/xxx.pdf) ไม่สามารถสร้าง URL เต็มรูปแบบได้ | ยืนยัน file server base path และสิทธิ์การเข้าถึง |
+
+3.5 NOT_AVAILABLE (1 ฟิลด์ — ไม่มีใน Legacy และไม่ใช่ค่า Demo Default)
+
+| # | Frontend Field | เหตุผล |
+|---|----------------|---------|
+| 39 | file_data_url | เป็นข้อมูลเฉพาะฝั่ง Frontend (สร้างจาก FileReader Base64 ตอนอัปโหลด) ไม่มีค่าเทียบใน Legacy |
+
+================================================================================
+4. ข้อขัดแย้งที่แก้ไขแล้ว (Resolved Contradictions)
+================================================================================
+
+| # | ข้อขัดแย้งใน Task 09 | การแก้ไขใน Task 09.1 |
+|---|----------------------|----------------------|
+| 1 | Section 10.1 missing created_by, updated_by | เพิ่มเข้าไปใน READY WITH RULES (ฟิลด์ที่ 22-23) |
+| 2 | Section 10.4 missing approval_status, requires_approval | เพิ่มเข้าไปใน PENDING APPROVAL (ฟิลด์ที่ 33-34) |
+| 3 | updated_at ระบุ "ถ้า null ใช้ created_at" | เปลี่ยนเป็น "คง NULL ถ้าไม่มีค่า ห้ามใช้ created_at แทน" |
+| 4 | Section 10.7 ระบุ Category Lookup 54 รายการ | เปลี่ยนเป็น **57 รายการ** |
+| 5 | Section 5.2 หมายเหตุ Department IDs ที่ขาด รวม 15 และ 30 | เหลือเฉพาะ (1, 2, 3, 7, 43, 44) เท่านั้น ไม่เดาว่าถูกลบ |
+| 6 | Section 11 ข้อ 10 สรุปว่า Legacy ไม่ใช้ Soft Delete | เปลี่ยนเป็น "Snapshot มี deleted_at เป็น NULL ทั้งหมด ไม่สามารถสรุปเพิ่มเติม" |
+
+================================================================================
+5. ประเด็นที่ยังรออนุมัติ (Items Pending Approval)
+================================================================================
+
+1. File Server base path — ต้องยืนยันก่อนจึงจะสร้าง file_url ได้ (BLOCKED)
+2. กฎการแปลง category ระหว่าง 57 Legacy categories กับ 4 Frontend categories — ต้องได้รับการอนุมัติจากทีมผู้ดูแลระบบเดิม ห้ามทำโดยพลการ
+3. source field ของ type=link — ต้องยืนยันว่าควรแมปเป็น link_url หรือไม่ (ยังไม่ชัดเจน UNKNOWN)
+4. urgency ค่าเริ่มต้น "ปกติ" — ต้องยืนยันว่าเหมาะสมสำหรับเอกสาร Legacy ทั้งหมดหรือไม่
+5. doc_no เมื่อ number_file เป็น NULL — ห้ามสร้างจาก id ต้องตัดสินใจว่าจะเว้นว่างหรือใช้รหัสอื่น
+6. date เมื่อ date_file เป็น NULL — ต้องได้รับการยืนยันว่าจะใช้ created_at แทนหรือไม่ (ห้ามโดยอัตโนมัติ)
+7. downloads เริ่มต้นที่ 0 — ต้องยืนยันสำหรับเอกสาร Legacy
+8. link_url สำหรับเอกสาร Legacy — ต้องยืนยันความหมายของ source field ก่อน
+9. ระบบอนุมัติ (approval_status, requires_approval, director_note, rejected_by, rejected_at) — ต้องกำหนดค่าเริ่มต้นในระบบ Demo
+10. Soft Delete ระบบ Demo — ต้องยืนยันว่ารองรับหรือไม่ (deleted_at, deleted_by)
+11. publish_start แมปกับ period_start หรือไม่ — ต้องยืนยันจากทีมผู้ดูแลระบบ ห้ามแมปโดยอัตโนมัติ
+12. ตาราง users สำหรับ created_by, updated_by — ไม่มีอยู่ใน Snapshot ปัจจุบัน ต้องยืนยันโครงสร้าง
+
+================================================================================
+6. ขอบเขตไฟล์ที่อ่านจริง (Scope of Files Actually Read)
+================================================================================
+
+รายงานนี้อ่านเฉพาะไฟล์ต่อไปนี้เท่านั้น (Read-Only):
+
+| # | ไฟล์ | วัตถุประสงค์ที่อ่าน |
+|---|------|---------------------|
+| 1 | Report/09-task08-correction-lookup-completeness-audit.txt | รายงานต้นฉบับ Task 09 ที่ต้องแก้ไข |
+| 2 | Report/08-final-data-mapping-demo-rules-review.txt | รายงาน Task 08 อ้างอิงสำหรับตรวจสอบ Mapping Count |
+
+ไม่ได้อ่าน:
+- Frontend Source Code (app.js, documents.json, index.html, admin.html, director.html, superadmin.html)
+- Backend Source Code (server.js)
+- Snapshot JSONL (tb_files_snapshot_20261118.jsonl, tb_files_category.jsonl, tb_files_department.jsonl) — ข้อมูลในรายงาน Task 09 เพียงพอแล้ว
+- node_modules, Git History หรือไฟล์อื่นที่ไม่เกี่ยวข้อง
+
+================================================================================
+7. การยืนยันความปลอดภัยและข้อจำกัด (Safety Confirmation & Constraints)
+================================================================================
+
+[x] ไม่มีการสร้างสคริปต์ใด ๆ (ไม่มี .py, .js, .ps1 หรือสคริปต์ช่วยประมวลผล)
+[x] ไม่มีการติดตั้ง Package ใด ๆ
+[x] ไม่มีการสร้างไฟล์ชั่วคราว
+[x] ไม่มีการสร้างหรือแก้ไขไฟล์อื่นนอกจาก Report/09.1-task09-final-report-correction.txt
+[x] ไม่มีการเขียนทับไฟล์รายงานเดิม (Task 09 report ยังคงอยู่ในสภาพเดิม)
+[x] ไม่มีการสร้างหรือแก้ไข report.txt
+[x] ไม่มีการแก้ไข Frontend หรือ Backend Source Code
+[x] ไม่มีการสร้างหรือแก้ไข PostgreSQL Schema
+[x] ไม่มีการเชื่อมต่อฐานข้อมูลใด ๆ (Legacy SQL Server หรือ PostgreSQL)
+[x] ไม่มีการแก้ไข ลบ ย้าย หรือเขียนทับไฟล์ Snapshot หรือ Export ใด ๆ
+[x] ไม่มีการแก้ไขไฟล์ .env หรือเปิดอ่านเนื้อหา
+[x] ไม่มีการเปิดเผยค่า token จากข้อมูล Snapshot
+[x] ไม่มีการเปิดเผย URL เต็มรูปแบบจาก source field
+[x] ไม่มีการ start, stop หรือ restart Service ใด ๆ
+[x] ไม่มีการแก้ไข CORS, Firewall, Network หรือ Server Configuration
+[x] ไม่มีการเปลี่ยนแปลงระบบ Production เดิม
+[x] รายงานนี้เป็นเอกสารวิเคราะห์อ่านอย่างเดียว (Read-Only Analysis)
+[x] ห้ามเริ่ม Implement จนกว่าจะได้รับการตรวจสอบและอนุมัติ Mapping ก่อน
+
+================================================================================
+สิ้นสุดรายงาน Task 09.1
+================================================================================

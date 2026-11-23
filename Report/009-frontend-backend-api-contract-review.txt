@@ -1,0 +1,559 @@
+================================================================================
+                    VAYUPAK BACKEND MIGRATION PROJECT
+          FRONTEND–BACKEND API CONTRACT REVIEW REPORT (TASK 10)
+          รายงานการทบทวนสัญญา API ระหว่าง Frontend และ Backend
+================================================================================
+วันที่จัดทำ: 18 พฤศจิกายน 2569 (2026-11-18)
+สถานะรายงาน: Read-Only Analysis (วิเคราะห์อ่านอย่างเดียว) — ไม่มีการแก้ไขโค้ด
+โปรเจกต์: Vayupak Backend (Express 5.x + pg + PostgreSQL, CommonJS, Node.js)
+ไฟล์เป้าหมาย: Report/10-frontend-backend-api-contract-review.txt (สร้างใหม่ ไม่ได้เขียนทับไฟล์เดิม)
+================================================================================
+
+--------------------------------------------------------------------------------
+สารบัญ (TABLE OF CONTENTS)
+--------------------------------------------------------------------------------
+1. Executive Summary
+2. Scope
+3. Frontend Data Model
+4. Frontend Feature / Data Flow
+5. Current Backend API Inventory
+6. Gap Analysis (Frontend จริง vs ข้อเสนอสถาปัตยกรรม vs Backend ที่มีอยู่จริง)
+7. Proposed Minimal API Contract (สัญญา API ขั้นต่ำที่แนะนำ)
+8. Request / Response Examples
+9. Legacy Data Mapping Constraints (ข้อจำกัดการแมปข้อมูลระบบเก่า)
+10. Pending Decisions / Blockers (ข้อรอการตัดสินใจและตัวขัดข้อง)
+11. Recommended Implementation Sequence (ลำดับการพัฒนาที่แนะนำ)
+12. Safety Confirmation (ยืนยันความปลอดภัย อ่านอย่างเดียว)
+================================================================================
+
+--------------------------------------------------------------------------------
+1. EXECUTIVE SUMMARY (สรุปผู้บริหาร)
+--------------------------------------------------------------------------------
+
+รายงานฉบับนี้ทบทวนสัญญา API (API Contract) ระหว่าง Frontend ของระบบ
+e-Circular / หนังสือเวียนราชการ (Vanilla JavaScript, Tailwind CSS v3 CDN,
+มีหน้าย่อย index / admin / director / superadmin) กับ Backend ของโครงการ
+Vayupak (Express 5.x + node-postgres/pg + PostgreSQL, รันบน 127.0.0.1:3000
+เฉพาะ localhost เท่านั้น)
+
+ข้อค้นพบสำคัญ (Key Findings):
+
+  1. Backend ที่มีอยู่จริงในวันนี้ ให้บริการเพียง 2 Endpoint เท่านั้น:
+       - GET /api/health
+       - GET /api/health/db (ทดสอบการเชื่อมต่อ PostgreSQL)
+     ยังไม่มี Endpoint ด้านเอกสาร, การยืนยันตัวตน, การอนุมัติของ ผอ.,
+     ถังขยะ/กู้คืน, หรือ Audit Log แม้แต่รายการเดียว
+
+  2. Frontend ใน Source Code ปัจจุบัน "มีคำสั่ง fetch() ไปยังเครือข่าย
+     เพียง Endpoint เดียวเท่านั้น":
+       - fetch('assets/data/documents.json') ใน assets/js/app.js บรรทัด 37
+     นอกจากนี้ไม่พบการเรียก HTTP fetch / axios / XMLHttpRequest ไปยัง
+     REST API ของ Backend 播放ใดๆ เลย
+
+  3. ระบบ Frontend ทั้งหมดทำงานแบบ Client-Side Simulation ผ่าน
+     Browser LocalStorage (คีย์หลัก 7 รายการ):
+       vayupak_admin_docs, vayupak_director_docs, vayupak_trash_docs,
+       vayupak_users, vayupak_audit_logs, vayupak_starred, preferred_font_size
+
+  4. Endpoint ทั้ง 18–22 รายการที่ระบุในไฟล์ BACKEND_HANDOFF.txt เดิม
+     "เป็นข้อเสนอการออกแบบสถาปัตยกรรม (API Design Proposal)" เพื่อให้
+     ทีม Backend พัฒนารองรับ มิใช่สัญญาที่ Frontend ผูกกับ Server อยู่แล้ว
+     (ยืนยันจากรายงาน BACKEND_HANDOFF_REVIEW.txt)
+
+  5. ช่องว่างใหญ่ที่สุด: Frontend ส่งไฟล์แนบเป็น Base64 Data URL
+     (FileReader.readAsDataURL) แนบใน JSON ขณะที่ BACKEND_HANDOFF.txt
+     เสนอให้ใช้ multipart/form-data — หากพัฒนา API ตามข้อเสนอเดิมจะ
+     ต้องแก้ไขโค้ด Frontend ฝั่งอัปโหลด หรือให้ Backend รับ Base64
+     แล้วถอดรหัสเป็นไฟล์จริงบนเซิร์ฟเวอร์แทน
+
+ข้อจำกัดของงานนี้: รายงานนี้เป็นงานอ่านอย่างเดียว (Read-Only)
+ไม่มีการแก้ไข Source Code ไม่มีการสร้าง API ไม่มีการเปลี่ยนแปลง
+ฐานข้อมูล และไม่มีการเขียนทับไฟล์รายงานเดิม
+
+--------------------------------------------------------------------------------
+2. SCOPE (ขอบเขตงาน)
+--------------------------------------------------------------------------------
+
+2.1 อยู่ในขอบเขต (In Scope):
+
+  - Frontend: c:\dev\vayupak-frontend
+      * index.html / admin.html / director.html / superadmin.html
+      * assets/js/app.js (ประมาณ 1,217 บรรทัด — ตรรกะธุรกิจหลัก)
+      * assets/data/documents.json (Seed Data Mock 14 รายการ)
+      * คีย์ LocalStorage ทั้ง 7 รายการ (ดูรายละเอียดในหัวข้อ 4)
+      * BACKEND_HANDOFF.txt (ข้อเสนอสัญญา API 22 รายการ)
+      * BACKEND_HANDOFF_REVIEW.txt (รายงานตรวจสอบความจริงของโค้ด)
+  - Backend: c:\dev\vayupak-backend
+      * server.js, src/app.js, src/config/database.js,
+        src/controllers/health.controller.js, src/routes/health.routes.js
+  - ข้อมูลอ้างอิงระบบเก่า (Legacy):
+      * C:\Vayupak-Migration-2026-11-17\SQL\Export\tb_files_snapshot_20261118.jsonl
+        (16,247-record snapshot, 29 ฟิลด์ — อ่านอย่างเดียว)
+      * tb_files_category.jsonl (57-record category lookup)
+      * tb_files_department.jsonl (54-record department lookup)
+
+2.2 ไม่อยู่ในขอบเขต (Out of Scope):
+
+  - การพัฒนา API endpoint ใดๆ (งานนี้ห้ามแก้โค้ดเด็ดขาด)
+  - ไฟล์ Wrapper ภาษา PHP (index.php/admin.php/director.php/superadmin.php)
+        — เป็นไฟล์กระจกของ .html ไม่อยู่ใน repo ของ Backend
+  - การเชื่อมต่อ Single Sign-On (SSO) ของกระทรวงการคลัง — ยังเป็นข้อ
+        รอการตัดสินใจเท่านั้น
+  - การสร้างไฟล์รายงานทับซ้อน Report/10-frontend-backend-api-contract-review.txt
+        (ไฟล์นี้ยังไม่มีอยู่ จึงสร้างใหม่เท่านั้น)
+
+2.3 สภาพแวดล้อมเทคนิคที่สังเกตจากโค้ดจริง:
+
+  - Node.js v24.22.3, Express 5.x, pg (node-postgres), CommonJS, dotenv
+  - Backend รันเฉพาะ localhost: app.listen(PORT, "127.0.0.1") , PORT เริ่มต้น 3000
+  - Middleware: helmet(), cors(), express.json({ limit: "2mb" })
+  - Centralized error handler + 404 handler อยู่ใน src/app.js
+  - pg Pool ถูกตั้งค่าแล้วใน src/config/database.js (max 10 connection,
+    connectionTimeoutMillis 5000) อ่านค่าจาก env: DB_HOST, DB_PORT, DB_NAME,
+    DB_USER, DB_PASSWORD — แต่ยังไม่มีตาราง, 마이그レーション, หรือ Seed Data
+
+--------------------------------------------------------------------------------
+3. FRONTEND DATA MODEL (โมเดลข้อมูลของ Frontend)
+--------------------------------------------------------------------------------
+
+ข้อสังเกตจาก assets/js/app.js และ assets/data/documents.json (14-record seed):
+
+3.1 ฟิลด์หลักของวัตถุเอกสาร (Document Object) ที่ Frontend ใช้งานจริง:
+
+  id, doc_no, title, category, date (ISO YYYY-MM-DD), date_th (รูปแบบไทย
+  เช่น "4 พ.ย. 2569"), department, urgency ("ปกติ" / "ด่วน" / "ด่วนมาก"
+  / "ด่วนที่สุด"), is_pinned (boolean), doc_type ("file" / "link"),
+  file_name, file_size, views (number), downloads (number), description
+
+3.2 ฟิลด์เสริม / มีเงื่อนไข (ปรากฏในบางรายการหรือในฟอร์มสร้าง):
+
+  link_url (ต้องมีเมื่อ doc_type = "link"), period / period_start /
+  period_end / period_mode ("range" / "single" / "none"), is_published
+  (boolean), display_scope ("both" / "category_only"), language ("TH" /
+  "EN" หรือในโค้ดจริงเป็น "ภาษาไทย" / "English"), category_label, note,
+  requires_approval (boolean), approval_status ("pending" / "approved" /
+  "revision"), director_note, file_data_url (Base64 Data URL), created_by,
+  updated_by, updated_at, approved_by, approved_at, deleted_at, deleted_by,
+  file_url
+
+3.3 พฤติกรรมฝั่ง Client ที่สังเกตจากโค้ด:
+
+  - Pagination: itemsPerPage = 8, คำนวณหน้าใน JavaScript Array ทั้งหมด
+  - Sorting: date-desc (ค่าเริ่มต้น), date-asc, views, downloads; รายการ
+    ปักหมุด (is_pinned) จะอยู่บนสุดเสมอ
+  - Filtering: category, department (ข้อความบางส่วน), urgency, search
+    (ค้นใน title, doc_no, department, description), starred-only, และ
+    display_scope = "category_only" จะถูกซ่อนเมื่อเลือกแท็บ "ทั้งหมด"
+  - Views/Downloads: เพิ่มค่าในหน่วยความจำ (doc.views++, doc.downloads++)
+    แล้วเรียก render() — ไม่มีการส่งไปยัง Server
+  - Starred (ติดดาว): เก็บเป็น Set ของ id ใน LocalStorage 'vayupak_starred'
+  - หมวดหมู่ที่ Frontend ใช้งานจริงมี 4 หมวด:
+      ประกาศ/คำสั่ง | แต่งตั้งคณะกรรมการ | ฝึกอบรม/สัมมนา | หนังสือเวียนทั่วไป
+  - อ้างอิงรายงาน Task 09.1: เอกสาร Frontend มี 39 ฟิลด์ แมปกับฟิลด์
+    snapshot ระบบเก่า 29 ฟิลด์ แบ่งเป็น READY 7, READY WITH RULES 16,
+    PENDING APPROVAL 14, BLOCKED 1 (file_url), NOT_AVAILABLE 1 (file_data_url)
+
+--------------------------------------------------------------------------------
+4. FRONTEND FEATURE / DATA FLOW (ฟีเจอร์และกระแสข้อมูลของ Frontend)
+--------------------------------------------------------------------------------
+
+4.1 หน้าหลัก / ประชาชน (index.html):
+  - โหลดเอกสารจาก LocalStorage 'vayupak_admin_docs' ถ้ามี ถ้าไม่มีใช้
+    fetch('assets/data/documents.json') เป็นข้อมูลสำรอง (fallback)
+  - แสดงผลแบบ List / Table / Grid, กรองตามหมวดหมู่ หน่วยงาน ความเร่งด่วน
+    ค้นหา และแบ่งหน้า (client-side)
+  - เปิดดูรายละเอียดผ่าน Modal (openDocModal) แล้วเพิ่มค่า views +1
+  - กดดาวน์โหลด (downloadDoc) เพิ่มค่า downloads + ใน RAM แล้วแสดง Toast
+    (จำลอง ไม่มีการเรียก Server จริง)
+  - ติดดาว / ถอนดาว (toggleStar) เขียนลง LocalStorage 'vayupak_starred'
+
+4.2 หน้าเจ้าหน้าที่สารบรรณ (admin.html):
+  - ฟอร์มสร้างเอกสาร มีตัวเลือก doc_type (file / link / both)
+  - อัปโหลดไฟล์ผ่าน drop zone ใช้ FileReader.readAsDataURL() แปลงเป็น
+    Base64 Data URL เก็บในฟิลด์ file_data_url โดยตรง (ไม่ใช้
+    multipart/form-data)
+  - สวิตช์เผยแพร่ (is_published) และปักหมุด (is_pinned) แก้ใน Array
+    แล้วบันทึกลง LocalStorage
+  - ลบเอกสาร (soft-delete) ย้ายไป 'vayupak_trash_docs', กู้คืน (recover),
+    ลบถาวร (permanent delete) จัดการผ่าน LocalStorage เหมือนกัน
+
+4.3 หน้าผู้อำนวยการ (director.html):
+  - คิวเอกสารรอพิจารณา รวมข้อมูลจาก 'vayupak_director_docs' และ
+    'vayupak_admin_docs' ที่ฝั่ง Client
+  - อนุมัติ (approve) / ส่งกลับแก้ไข (revision) กำหนด approval_status
+    บันทึก director_note ลง LocalStorage
+
+4.4 คอนโซลผู้ดูแลระบบสูงสุด (superadmin.html):
+  - จัดการผู้ใช้และสิทธิ์ (6 สิทธิ์: create_doc, approve_doc,
+    publish_direct, delete_doc, manage_users, view_audit)
+  - Master Documents, แผนก/หมวดหมู่, Audit Trail, ถังขยะส่วนกลาง
+    (กู้คืนทั้งหมด / ล้างถังขยะทั้งหมด) — ทำงานบน LocalStorage
+
+4.5 การยืนยันตัวตน (Auth):
+  - ไม่มีหน้า Login แยกต่างหาก ไม่มี Bearer Token ใน Request ใดๆ
+  - ไม่มีการตรวจจับ HTTP 401/403
+  - ข้อมูลผู้ใช้ถูกจำลองจาก LocalStorage 'vayupak_users' (มีผู้ใช้ตัวอย่าง
+    8 คน รวมบทบาท superadmin, director, officer, viewer)
+
+4.6 คำขอเครือข่ายจริงทั้งหมดของ Frontend (ยืนยันแล้วว่ามีเพียง 1 รายการ):
+  GET assets/data/documents.json (Static JSON, 14 รายการ)
+  assets/js/app.js บรรทัด 37
+  (อ้างอิงยังพบใน admin.php บรรทัด 1485 และ superadmin.php บรรทัด 2282
+  ในรูปของไฟล์ Mirror .php)
+
+--------------------------------------------------------------------------------
+5. CURRENT BACKEND API INVENTORY (สต็อก API ปัจจุบันของ Backend)
+--------------------------------------------------------------------------------
+
+5.1 Endpoint ที่มีอยู่จริงในวันนี้ (รวม 2 รายการ):
+
+  #  Method  Path                        Controller                      ไฟล์
+  -----------------------------------------------------------------------
+  1  GET    /api/health                  healthCheck                     src/controllers/health.controller.js
+  2  GET    /api/health/db               dbHealthCheck (query PostgreSQL) src/controllers/health.controller.js
+
+  - GET /api/health: ตอบ {success: true, message, timestamp (ISO 8601)}
+  - GET /api/health/db: คิวรี PostgreSQL
+    SELECT current_database(), current_user, NOW() ;
+    ตอบ 503 ถ้าเชื่อมต่อฐานข้อมูลล้มเหลว
+
+5.2 ไฟล์ประกอบ Backend (ทั้งหมดอยู่ใน c:\dev\vayupak-backend):
+
+  - server.js: เรียก dotenv, ตั้งค่า app = require("./src/app"),
+    ฟังที่ 127.0.0.1:3000 (localhost เท่านั้น)
+  - src/app.js: Express 5 app, ใช้ helmet(), cors(),
+    express.json({ limit: "2mb" }), มounted routes ภายใต้ /api,
+    error handler รวมศูนย์, 404 handler ตอบ {success: false, message: "Route not found"}
+  - src/config/database.js: pg Pool (max 10, timeout 5000ms) ตั้งค่าจาก
+    env DB_HOST/DB_PORT/DB_NAME/DB_USER/DB_password — มีการทดสอบการเชื่อมต่อ
+    เมื่อเริ่มต้นระบบผ่าน pool.on("error")
+  - src/routes/health.routes.js: ประกาศ GET /health และ GET /health/db
+    ภายใต้ prefix /api
+
+5.3 Endpoint ที่เสนอไว้ใน BACKEND_HANDOFF.txt แต่ยังไม่ได้สร้าง (22 รายการ):
+
+  กลุ่ม A — Auth & Users (7 รายการ):
+    POST   /api/v1/auth/login
+    GET    /api/v1/auth/me
+    PUT    /api/v1/users/profile
+    GET    /api/v1/superadmin/users
+    POST   /api/v1/superadmin/users
+    PUT    /api/v1/superadmin/users/{id}
+    POST   /api/v1/superadmin/users/{id}/reset-password
+
+  กลุ่ม B — Documents Management (7 รายการ):
+    GET    /api/v1/documents/public
+    GET    /api/v1/documents
+    GET    /api/v1/documents/{id}
+    POST   /api/v1/documents
+    PUT    /api/v1/documents/{id}
+    PATCH  /api/v1/documents/{id}/status
+    POST   /api/v1/documents/{id}/metrics
+
+  กลุ่ม C — Director Approval Workflow (2 รายการ):
+    GET    /api/v1/director/approvals
+    POST   /api/v1/director/approvals/{id}/action
+
+  กลุ่ม D — Trash & Recovery (6 รายการ):
+    GET    /api/v1/documents/trash
+    POST   /api/v1/documents/{id}/soft-delete
+    POST   /api/v1/documents/{id}/recover
+    DELETE /api/v1/documents/{id}/permanent
+    POST   /api/v1/superadmin/trash/recover-all
+    DELETE /api/v1/superadmin/trash/empty
+
+  กลุ่ม E — Audit Logs (2 รายการ):
+    GET    /api/v1/audit-logs
+    POST   /api/v1/audit-logs/export
+
+  ไฟล์อัปโหลด / ดาวน์โหลด (เพิ่มเติมจาก Checklist):
+    POST   /api/v1/files/upload
+    GET    /api/v1/documents/{id}/download
+    GET    /api/v1/documents/stats
+
+สรุปสถานะ: 0 จาก 22 Endpoint ตามข้อเสนอได้ถูกสร้างจริง มีเพียง
+/api/health และ /api/health/db (2 Endpoint) ซึ่งไม่อยู่ในกลุ่ม
+/api/v1 ตามข้อเสนอเลย
+
+--------------------------------------------------------------------------------
+6. GAP ANALYSIS (การวิเคราะห์ช่องว่าง)
+--------------------------------------------------------------------------------
+
+ตารางเปรียบเทียบ: Frontend ทำจริง vs ข้อเสนอสถาปัตยกรรม vs Backend มีอยู่จริง
+
+  ด้านที่พิจารณา   | Frontend (โค้ดจริง)              | ข้อเสนอ (BACKEND_HANDOFF.txt) | Backend (มีอยู่จริง) | ช่องว่าง
+  ----------------|-----------------------------------|-------------------------------|----------------------|----------
+  คำขอเครือข่าย   | fetch() เพียง 1 ครั้ง (documents.json) | 22 Endpoint REST              | 2 Endpoint (/api/health, /api/health/db) | ขาด 20 Endpoint
+  Auth            | LocalStorage mock, ไม่มี Token, ไม่มีหน้า Login | JWT Bearer, /api/v1/auth/*   | ยังไม่มี             | ต้องสร้างชั้น Auth ใหม่ทั้งหมด
+  เอกสารอ่าน      | LocalStorage array + filter/sort/分页 ด้าน Client | GET /documents/public + {id} | ยังไม่มี             | ขาด API อ่านเอกสาร
+  เอกสารเขียน    | LocalStorage push/unshift + เซฟไฟล์ย่อย | POST/PUT /documents           | ยังไม่มี             | ขาด API เขียนเอกสาร
+  ตัวชี้วัด views/downloads | เพิ่มใน RAM แล้ว render()     | POST /metrics                 | ยังไม่มี             | ขาด API บันทึกสถิติ
+  การอนุมัติ ผอ.   | รวม Array ด้าน Client เปลี่ยน approval_status | GET/POST /director/approvals | ยังไม่มี             | ขาด API workflow อนุมัติ
+  ถังขยะ/กู้คืน    | LocalStorage 'vayupak_trash_docs'   | 6 Endpoint trash              | ยังไม่มี             | ขาด API จัดการถังขยะ
+  ผู้ใช้/สิทธิ์    | LocalStorage 'vayupak_users' mock   | GET/POST/PUT /superadmin/users | ยังไม่มี             | ขาด API จัดการผู้ใช้
+  Audit Log       | LocalStorage 'vayupak_audit_logs'   | GET/POST /audit-logs          | ยังไม่มี             | ขาด API Audit Trail
+  อัปโหลดไฟล์     | FileReader Base64 Data URL (ไม่ใช่ multipart) | multipart/form-data /files/upload | ยังไม่มี        | ขาด API อัปโหลด + ความไม่ตรงของรูปแบบข้อมูล
+  ดาวน์โหลดไฟล์   | window.open(link_url) / จำลองใน RAM | file_url หรือ /documents/{id}/download | ยังไม่มี | ขาด API ดาวน์โหลด; base path ของที่จัดเก็บไฟล์ยังไม่ยืนยัน; โฟลเดอร์ Files ว่างเปล่า
+  CORS / UTF-8    | N/A (ยังไม่เรียก Server)           | CORS headers, Content-Type UTF-8 | cors() เปิดใช้งานแล้ว | บางส่วนครอบคลุมแล้ว
+  ฐานข้อมูล       | N/A (LocalStorage)                  | PostgreSQL schema 6 ตาราง     | pg Pool ตั้งค่าแล้ว แต่ยังไม่มีตาราง/マイกรレーション/Seed | ขาดสคีปฐานข้อมูลทั้งหมด
+
+6.1 ความไม่ตรงกันที่สำคัญ (Key Contract Mismatches):
+
+  (1) Base path: Backend ตั้ง prefix ไว้ที่ /api (health routes) แต่ข้อเสนอ
+      สมมติว่าใช้ /api/v1 — ต้องตกลง_version prefix ก่อนพัฒนา
+  (2) Body limit: express.json จำกัดที่ 2MB ในขณะที่ข้อเสนอระบุอัปโหลดไฟล์
+      สูงสุด 50MB — ไม่รองรับไฟล์ขนาดใหญ่ผ่าน JSON ต้องแก้ไขหรือใช้ multipart
+  (3) รูปแบบไฟล์: Frontend ส่ง Base64 file_data_url แนบใน JSON แต่ข้อเสนอ
+      ต้องการ multipart/form-data แยกส่วน — หากพัฒนาตามข้อเสนอเดิมจะต้อง
+      แก้โค้ด Frontend ฝั่งอัปโหลด หรือให้ Backend รับ Base64 แล้วถอดรหัส
+      เป็นไฟล์จริงเอง (ทางเลือกที่ไม่ต้องแก้ Frontend)
+  (4) Auth Token: Frontend ไม่มี Token/Bearer header ไม่มี interceptor จัด
+      การ 401/403 — การเติม JWT จะต้องมีงานฝั่ง Frontend เพิ่มเติม
+  (5) Pagination/Sort/Filter: ปัจจุบันคำนวณทั้งหมดบน Client-side จากข้อมูล
+      เต็มใน RAM — การย้ายไป Server-side ต้องออกแบบ query params
+      (page, limit, search, category, department, urgency, year, sort)
+  (6) ฐานข้อมูล: pg Pool พร้อมใช้งาน แต่ยังไม่มีตาราง, 마이กรレーション,
+      หรือข้อมูล Seed เลย
+
+--------------------------------------------------------------------------------
+7. PROPOSED MINIMAL API CONTRACT (สัญญา API ขั้นต่ำที่แนะนำ)
+--------------------------------------------------------------------------------
+
+เสนอสัญญา API ขั้นต่ำเพื่อเชื่อม Frontend เข้ากับ Backend โดยไม่เปลี่ยน
+หน้า UI ของ Frontend (กลยุทธ์ Zero-Frontend-Change ผ่านไฟล์ adapter
+ขนาดเล็ก เช่น assets/js/api-adapter.js ที่ดักจับการอ่าน/เขียน LocalStorage)
+
+7.1 เฟส 1 — อ่านเอกสารสำหรับประชาชน (อ่านอย่างเดียว):
+
+  1. GET /api/v1/documents/public
+     Query: page, limit (default 8), search, category, department, urgency, year, sort
+     Response: { success, pagination{total_items,total_pages,current_page,limit},
+       stats{total_docs,urgent_docs,categories{...}}, data:[document] }
+  2. GET /api/v1/documents/{id}
+     Response: { success, data: document detail }
+  3. POST /api/v1/documents/{id}/metrics
+     Body: { type: "view" } | { type: "download" }
+     Response: { success: true }
+
+7.2 เฟส 2 — เขียนเอกสารสำหรับเจ้าหน้าที่:
+
+  4. POST /api/v1/documents
+     Body: Document object (รวมฟิลด์ file_data_url แบบ Base64 ตามที่ Frontend ส่งจริง)
+     Backend ถอดรหัส Base64 บันทึกเป็นไฟล์จริง แล้วส่งคืน file_url
+     Response: { success, data: document with id and file_url }
+  5. PUT /api/v1/documents/{id}
+  6. PATCH /api/v1/documents/{id}/status
+     Body: { is_published?: boolean, is_pinned?: boolean }
+
+7.3 เฟส 3 — Workflow และระบบจัดการ:
+
+  7. GET /api/v1/director/approvals
+     Query: department, status ("pending"|"approved"|"revision")
+  8. POST /api/v1/director/approvals/{id}/action
+     Body: { action: "approve"|"revision", approval_note, signer_name, signer_position, is_published? }
+  9. GET /api/v1/documents/trash
+     POST /api/v1/documents/{id}/soft-delete
+     POST /api/v1/documents/{id}/recover
+     DELETE /api/v1/documents/{id}/permanent
+  10. GET/POST/PUT /api/v1/superadmin/users (+ reset-password)
+  11. GET /api/v1/audit-logs
+
+7.4 Auth (รอการตัดสินใจเรื่อง SSO):
+
+  12. POST /api/v1/auth/login
+  13. GET /api/v1/auth/me
+
+7.5 ข้อกำหนดทางเทคนิคของสัญญา:
+
+  - Response envelope: { success: boolean, data?, pagination?, stats?, message?,
+      error_code?, errors? }
+  - Encoding: UTF-8 ทั้งหมด, Content-Type: application/json; charset=utf-8
+  - Null handling: ฟิลด์ที่ไม่มีค่าให้ส่งเป็น null (ไม่ตัดทิ้ง) ตาม BACKEND_HANDOFF ข้อ 11.3
+  - File storage: backend รับ Base64 file_data_url → ถอดรหัส → บันทึกไฟล์ที่
+    /uploads/documents/{yyyy/mm/} → เก็บ path เป็น file_url ในฐานข้อมูล
+  - Thai text: รองรับอักขระภาษาไทยอย่างสมบูรณ์ (ชื่อเรื่อง เลขที่หนังสือ ชื่อหน่วยงาน)
+
+--------------------------------------------------------------------------------
+8. REQUEST / RESPONSE EXAMPLES (ตัวอย่างคำขอและคำตอบ)
+--------------------------------------------------------------------------------
+
+8.1 GET /api/v1/documents/public?page=1&limit=8&search=กค
+
+Response (ตัวอย่างย่อจากโครงสร้างจริงใน documents.json):
+
+{
+  "success": true,
+  "pagination": {
+    "total_items": 14,
+    "total_pages": 2,
+    "current_page": 1,
+    "limit": 8
+  },
+  "stats": {
+    "total_docs": 14,
+    "urgent_docs": 4,
+    "categories": {
+      "all": 14,
+      "ประกาศ/คำสั่ง": 3,
+      "แต่งตั้งคณะกรรมการ": 2,
+      "ฝึกอบรม/สัมมนา": 3,
+      "หนังสือเวียนทั่วไป": 4
+    }
+  },
+  "data": [
+    {
+      "id": 1,
+      "doc_no": "กค 0201.2/ว 1092",
+      "title": "ขอความอนุเคราะห์เผยแพร่ประชาสัมพันธ์รายละเอียดการรับสมัครบุคคลผู้สมควรได้รับการแต่งตั้งเป็นกรรมการป้องกันและปราบปรามการทุจริตแห่งชาติ (แทนตำแหน่งที่ว่าง)",
+      "category": "แต่งตั้งคณะกรรมการ",
+      "date": "2026-11-04",
+      "date_th": "4 พ.ย. 2569",
+      "department": "สำนักงาน ป.ป.ช.",
+      "urgency": "ด่วนที่สุด",
+      "is_pinned": true,
+      "is_published": true,
+      "doc_type": "file",
+      "file_name": "ว1092_รับสมัครกรรมการปปช.pdf",
+      "file_size": "2.4 MB",
+      "file_url": "/uploads/documents/2026/11/ว1092.pdf",
+      "views": 482,
+      "downloads": 195,
+      "description": "..."
+    }
+  ]
+}
+
+8.2 POST /api/v1/documents (สร้างเอกสารใหม่ — โครงสร้าง body ตามที่ Frontend ส่งจริงใน admin.php):
+
+{
+  "category": "ฝึกอบรม/สัมมนา",
+  "doc_type": "file",
+  "display_scope": "both",
+  "link_url": "",
+  "period": "20 พ.ย. 2569 - 22 พ.ย. 2569",
+  "period_start": "2026-11-20",
+  "period_end": "2026-11-22",
+  "period_mode": "range",
+  "doc_no": "กค 0201.2/ว 1150",
+  "title": "ขอความอนุเคราะห์ประชาสัมพันธ์กำหนดการจัดอบรมหลักสูตรการบริหารความเสี่ยงสำหรับผู้บริหารภาครัฐ รุ่นที่ 14",
+  "description": "จัดโดยสำนักบริหารทรัพยากรบุคคล สำหรับข้าราชการระดับชำนาญการขึ้นไป",
+  "note": "ส่งให้ ผอ. พิจารณาลงนามด่วน",
+  "language": "TH",
+  "date_th": "4 พ.ย. 2569",
+  "date": "2026-11-04",
+  "department": "สำนักบริหารทรัพยากรบุคคล",
+  "urgency": "ด่วนที่สุด",
+  "requires_approval": true,
+  "is_pinned": false,
+  "file_name": "ว1150_อบรมบริหารความเสี่ยง.pdf",
+  "file_size": "3.2 MB",
+  "file_data_url": "data:application/pdf;base64,JVBERi0xLjQK..."
+}
+
+Response:
+{
+  "success": true,
+  "data": {
+    "id": 1150,
+    "doc_no": "กค 0201.2/ว 1150",
+    "title": "...",
+    "file_url": "/uploads/documents/2026/11/ว1150_อบรมบริหารความเสี่ยง.pdf",
+    "file_data_url": null,
+    "approval_status": "pending",
+    "is_published": false,
+    "created_at": "2026-11-18T00:00:00Z",
+    "updated_at": "2026-11-18T00:00:00Z"
+  }
+}
+
+8.3 POST /api/v1/documents/{id}/metrics (นับการเข้าชม / ดาวน์โหลด):
+
+Request: { "type": "view" }  หรือ  { "type": "download" }
+Response: { "success": true }
+
+8.4 Error Response (มาตรฐานตาม BACKEND_HANDOFF ข้อ 4.3):
+
+{
+  "success": false,
+  "error_code": "VALIDATION_FAILED",
+  "message": "กรุณาระบุข้อมูลในฟิลด์ที่จำเป็นให้ครบถ้วน",
+  "errors": {
+    "title": "กรุณากรอกชื่อเรื่อง/ชื่อเอกสารอย่างเป็นทางการ",
+    "doc_no": "เลขที่หนังสือราชการซ้ำในระบบ"
+  }
+}
+
+--------------------------------------------------------------------------------
+9. LEGACY DATA MAPPING CONSTRAINTS (ข้อจำกัดการแมปข้อมูลระบบเก่า)
+--------------------------------------------------------------------------------
+
+อ้างอิงจากรายงาน Task 09.1 และ Task 08 รวมถึงไฟล์ lookup ที่อ่านจริง:
+
+  - เอกสาร Frontend มี 39 ฟิลด์ แมปกับฟิลด์ snapshot ระบบเก่า 29 ฟิลด์:
+        READY 7 | READY WITH RULES 16 | PENDING APPROVAL 14 | BLOCKED 1 (file_url) | NOT_AVAILABLE 1 (file_data_url)
+  - file_url: **BLOCKED** — ไม่สามารถแมปได้จนกว่าจะยืนยัน base path ของเซิร์ฟเวอร์จัดเก็บไฟล์ (ปัจจุบันยังไม่ยืนยัน และโฟลเดอร์ Files ว่างเปล่า)
+  - file_data_url: **NOT_AVAILABLE** — ระบบเก่าไม่มีแนวคิด Base64 Data URL จึงไม่มีค่าให้แมป
+  - รูปแบบวันที่ระบบเก่า: ASP.NET JSON \/Date(epoch_ms)\/ → ต้องแปลงเป็น ISO 8601; เขตเวลากรุงเทพฯ = UTC+7
+  - รูปแบบเส้นทางไฟล์ระบบเก่า: main/files/{32char_token}.{ext}
+  - หมวดหมู่: 57 หมวดในระบบเก่า vs 4 หมวดใน Frontend (ประกาศ/คำสั่ง, แต่งตั้งคณะกรรมการ, ฝึกอบรม/สัมมนา, หนังสือเวียนทั่วไป)
+  - แผนก: 54 แผนกใน lookup (อ้างอิง department_lookup.txt): อ้างอิงใน snapshot 53 แผนก ไม่มีการอ้างอิง 1 แผนก (id=48) ไม่มี snapshot ใดขาดจาก lookup และมีบันทึกที่ department_id เป็น NULL 7,655 รายการ
+  - ข้อมูล snapshot รวม 16,247 รายการ ตรงกับยอดที่คาดไว้
+
+--------------------------------------------------------------------------------
+10. PENDING DECISIONS / BLOCKERS (ข้อรอการตัดสินใจและตัวขัดข้อง)
+--------------------------------------------------------------------------------
+
+  1. File server base path ยังไม่ยืนยัน; โฟลเดอร์ Files ว่างเปล่า —
+     ขัดข้องการออกแบบ file_url และ Endpoint ดาวน์โหลด (จัดอยู่ในสถานะ BLOCKED ตาม Task 09.1)
+  2. กลไกการยืนยันตัวตน: JWT ถูกเสนอแต่ยังไม่ได้สร้าง; Frontend ไม่มี
+     หน้า Login และไม่มีการจัดการ Token — ยังไม่ตัดสินใจระบบ Login ภายใน
+     หรือ Single Sign-On (SSO) ของกระทรวงการคลัง
+  3. สัญญาอัปโหลดไฟล์: Frontend ส่ง Base64 (จริง) vs ข้อเสนอต้องการ
+     multipart/form-data — ต้องเลือกว่าจะแก้โค้ด Frontend ฝั่งอัปโหลด หรือ
+     ให้ Backend รับ Base64 แล้วถอดรหัสเป็นไฟล์เอง
+  4. Base path ของ API: ปัจจุบันใช้ /api แต่ข้อเสนอสมมติ /api/v1
+ 5. Body limit: express.json จำกัด 2MB ในขณะที่ข้อเสนอระบุอัปโหลดสูงสุด 50MB
+ 6. ฐานข้อมูล: pg Pool ตั้งค่าแล้ว แต่ยังไม่มีตาราง, 마이กรレーション,
+     หรือข้อมูล Seed ต้องสร้างสคีปก่อนพัฒนา Endpoint เอกสาร
+ 7. การย้าย Pagination/Sort/Filter จาก Client-side ไป Server-side ต้อง
+     ออกแบบ query-param สัญญาร่วมกันระหว่าง Frontend กับ Backend
+
+--------------------------------------------------------------------------------
+11. RECOMMENDED IMPLEMENTATION SEQUENCE (ลำดับการพัฒนาที่แนะนำ)
+--------------------------------------------------------------------------------
+
+  ขั้นที่ 1: ยืนยัน base path ของเซิร์ฟเวอร์จัดเก็บไฟล์และเตรียมโฟลเดอร์ Files (ปลดล็อก file_url / ดาวน์โหลด)
+  ขั้นที่ 2: สร้างสคีป PostgreSQL (departments, categories, users, documents, attachments, audit_logs)
+             พร้อมマイกรレーションและ Seed Data จาก documents.json และ snapshot ระบบเก่า
+  ขั้นที่ 3: พัฒนา GET /api/v1/documents/public และ GET /api/v1/documents/{id} (อ่านอย่างเดียว รองรับหน้า Public Portal)
+  ขั้นที่ 4: พัฒนา POST /api/v1/documents/{id}/metrics (นับ views/downloads)
+  ขั้นที่ 5: พัฒนา Auth (POST /api/v1/auth/login, GET /api/v1/auth/me) ตามข้อรอการตัดสินใจในข้อ 10
+  ขั้นที่ 6: พัฒนาเอกสารเขียน (POST/PUT /documents, PATCH /documents/{id}/status) รองรับ Base64 file_data_url
+  ขั้นที่ 7: พัฒนา Director Approvals, Trash & Recovery, Superadmin Users, Audit Logs
+  ขั้นที่ 8: สร้าง api-adapter.js ขนาดเล็กบน Frontend เพื่อแทนที่การอ่าน/เขียน LocalStorage ด้วยการเรียก Backend
+  ขั้นที่ 9: ยืนยันหัวเรื่อง CORS, UTF-8, error envelope มาตรฐานทั่วทุก Endpoint
+
+หมายเหตุ: ทุกขั้นข้างต้นเป็นคำแนะนำในการวางแผนเท่านั้น รายงานนี้ไม่ได้ดำเนินการใดๆ ตามขั้นเหล่านั้น
+
+--------------------------------------------------------------------------------
+12. SAFETY CONFIRMATION (ยืนยันความปลอดภัย อ่านอย่างเดียว)
+--------------------------------------------------------------------------------
+
+รายงานฉบับนี้จัดทำขึ้นภายใต้เงื่อนไข Read-Only เคร่งครัด:
+
+  - ไม่มีการแก้ไข Source Code ใดๆ ทั้งสิ้น (ไม่มีการสร้าง API endpoint
+    ไม่มีการเปลี่ยนแปลงเซิร์ฟเวอร์ และไม่มีการแก้ไขโค้ด Frontend)
+  - ไม่มีการเปลี่ยนแปลงฐานข้อมูล PostgreSQL (ไม่มีการสร้างตาราง ไม่มีマイกรレーション ไม่มีข้อมูล Seed)
+  - ไม่มีการเขียนทับไฟล์รายงานเดิม: ก่อนสร้างไฟล์นี้ได้ตรวจสอบแล้วว่า
+    Report/10-frontend-backend-api-contract-review.txt ยังไม่มีอยู่ในระบบ
+    จึงสร้างเป็นไฟล์ใหม่เท่านั้น
+  - ข้อเท็จจริงทั้งหมดในรายงานนี้มาจากการอ่านไฟล์จริงในระบบ:
+      server.js, src/app.js, src/config/database.js,
+      src/controllers/health.controller.js, src/routes/health.routes.js,
+      assets/js/app.js, assets/data/documents.json,
+      BACKEND_HANDOFF.txt, BACKEND_HANDOFF_REVIEW.txt,
+      department_lookup.txt และไฟล์อ้างอิงระบบเก่าอื่นๆ
+
+================================================================================
+                            END OF REPORT (TASK 10)
+================================================================================

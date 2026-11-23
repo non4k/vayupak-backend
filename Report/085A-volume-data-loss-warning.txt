@@ -1,0 +1,131 @@
+================================================================================
+85A — Vayupak Task 85A: Add PostgreSQL Volume Data-Loss Warning
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 85A — Add PostgreSQL Volume Data-Loss Warning
+Report number: 85A (follow-up to Report 85)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: TARGETED DOCUMENTATION CORRECTION — READ-ONLY EXCEPT DEPLOYMENT.md EDIT
+Verdict: PASS
+
+================================================================================
+1. Objective
+================================================================================
+
+Add a warning to DEPLOYMENT.md about the `docker compose down -v` command,
+which deletes the Docker Named Volume `vayupak_db_data` and all PostgreSQL
+data stored inside it. This addresses a documentation gap identified in
+Report 85 (Section 15.3): DEPLOYMENT.md documented `docker compose down`
+(volume-preserving) but did not explicitly warn about the destructive
+`docker compose down -v` variant.
+
+================================================================================
+2. File Modified
+================================================================================
+
+| File | Change |
+|------|--------|
+| C:\dev\ministry-monorepo\DEPLOYMENT.md | Added `docker compose down -v` data-loss warning in Section 11 |
+
+No other files were modified. Docker Compose, Dockerfile, Source Code, and
+`.env` files were not touched.
+
+================================================================================
+3. Content Added (Section 11 of DEPLOYMENT.md)
+================================================================================
+
+The warning was inserted after the existing `docker compose down` description
+and before Section 12 ("How to Preserve the Database Volume").
+
+All five required content points are covered:
+
+| # | Required content | Status |
+|---|------------------|--------|
+| 1 | `docker compose down` stops/removes containers but keeps Named Volume | Covered (existing text + warning bullet) |
+| 2 | `docker compose down -v` deletes Named Volumes including `vayupak_db_data` | Covered |
+| 3 | Using `down -v` may lose imported PostgreSQL data | Covered |
+| 4 | Do not use `down -v` if you want to keep database data | Covered |
+| 5 | Before deleting volume, back up and verify backup | Covered (references Section 13) |
+
+PowerShell example commands added:
+
+```powershell
+# หยุดระบบโดยเก็บ Database Volume
+docker compose down
+
+# คำสั่งอันตราย: ลบ Database Volume และข้อมูลภายใน
+# ห้ามใช้หากยังต้องการเก็บข้อมูล
+docker compose down -v
+```
+
+The warning uses a ⚠️ header for visibility and clear bullet-point contrast
+between `down` (volume-preserving) and `down -v` (volume-deleting).
+
+================================================================================
+4. Verification Results
+================================================================================
+
+| Check | Command | Result | Status |
+|-------|---------|--------|--------|
+| Whitespace check | `git diff --check` | Exit code 0, no errors | PASS |
+| Files changed by this task | `git status --short` | Only DEPLOYMENT.md edited (plus pre-existing `.gitignore` mod from Tasks 78-80) | PASS |
+| Warning visible in Section 11 | File read (lines 195-216) | ⚠️ Warning present before Section 12 | PASS |
+| Commands not confusing | Bullet contrast + code comments | `down` vs `down -v` clearly distinguished | PASS |
+| No containers started | — | None started | PASS |
+| No PostgreSQL connection | — | None made | PASS |
+| No migration/import | — | None run | PASS |
+| No storage/snapshot access | — | None accessed | PASS |
+| No commit/push | — | None performed | PASS |
+
+================================================================================
+5. Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| Edit only DEPLOYMENT.md | CONFIRMED |
+| No Docker Compose / Dockerfile / Source Code / `.env` modification | CONFIRMED |
+| No container opened/started | CONFIRMED |
+| No PostgreSQL connection | CONFIRMED |
+| No migration or import run | CONFIRMED |
+| No storage or snapshot access | CONFIRMED |
+| No commit or push | CONFIRMED |
+
+================================================================================
+6. Git Status
+================================================================================
+
+| Check | Result |
+|-------|--------|
+| Branch | feature/vayupak-monorepo |
+| Tracked files modified | .gitignore (pre-existing Task 78/80 scoped-rule change; NOT modified in this task) |
+| Changes introduced by this task | DEPLOYMENT.md edited (+ warning section) — DEPLOYMENT.md is untracked |
+| Commit / Push | None |
+
+The `.gitignore` modification is pre-existing from Tasks 78-80 and was not
+touched by this task. DEPLOYMENT.md is an untracked file (pre-existing from
+Task 82); this task added the warning section to it.
+
+================================================================================
+7. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+Task 85A completed successfully:
+
+- `docker compose down -v` data-loss warning added to DEPLOYMENT.md Section 11
+- All five required content points covered
+- PowerShell example commands included with Thai comments
+- `git diff --check` passes (no whitespace errors)
+- Only DEPLOYMENT.md was edited by this task
+- No containers started, no database connected, no commit/push
+
+No container started. No further task started. Report submitted for review.
+
+================================================================================
+END OF REPORT 85A
+================================================================================

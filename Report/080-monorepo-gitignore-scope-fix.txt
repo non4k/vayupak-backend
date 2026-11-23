@@ -1,0 +1,177 @@
+================================================================================
+80 — Vayupak Task 80: Correct Monorepo .gitignore Scope
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 80 — Correct Monorepo .gitignore Scope (based on Report 79 recommendations)
+Report number: 80 (next after Report 79)
+Date: 2026-11-21
+Mode: READ-ONLY VERIFICATION + TARGETED .gitignore EDIT (Vayupak section only)
+Stop condition: STOP after this report. No Docker, DB setup, import, deployment, commit/push.
+
+================================================================================
+1. Objective
+================================================================================
+
+Fix Vayupak-specific rules in Root `.gitignore` that had overly broad extension-wide
+scope, to avoid blocking Ministry website document files (PDF, DOCX, XLSX, ZIP, etc.)
+from being added in the future. Only the Vayupak-added section (lines 72-110) was
+edited. All Ministry-specific rules (lines 1-70) were preserved unchanged.
+
+Target file: `C:\dev\ministry-monorepo\.gitignore`
+
+================================================================================
+2. Rules Removed (extension-wide global ignores)
+================================================================================
+
+The following global extension-wide rules were REMOVED from the Vayupak section:
+
+| Removed rule | Reason |
+|--------------|--------|
+| `*.pem` | Blocked any .pem file repo-wide; public CA certs/trust bundles may need tracking |
+| `*.key` | Blocked any .key file repo-wide; too broad for credential quarantine |
+| `*.credential` | Blocked any *.credential file repo-wide |
+| `*.pdf` | HIGHEST PRACTICAL RISK: ministry tracks Certificate/NCX2025MOF.pdf; any new PDF silently untrackable |
+| `*.doc` | Blocked any .doc file repo-wide |
+| `*.docx` | Blocked any .docx file repo-wide |
+| `*.xls` | Blocked any .xls file repo-wide |
+| `*.xlsx` | Blocked any .xlsx file repo-wide |
+| `*.zip` | Blocked any .zip file repo-wide |
+| `*.dump` | Global extension-wide dump rule; scoped instead |
+| `*.bak` | index.php.bak is deliberately tracked; global rule would block future .bak backups |
+
+================================================================================
+3. Rules Changed to Path-Specific
+================================================================================
+
+The following rules were changed from global/directory-wide to path-specific (with
+leading slash to anchor at root, plus explicit backend/ and frontend/ subdirectory
+entries):
+
+| Before (global) | After (path-specific) |
+|-----------------|----------------------|
+| `secrets/` | `/secrets/`, `/credential/`, `/backend/secrets/`, `/backend/credential/`, `/frontend/secrets/`, `/frontend/credential/` |
+| `credential/` | (merged into above directory list) |
+| `storage/` | `/storage/`, `/backend/storage/`, `/frontend/storage/` |
+| `snapshot/` | `/snapshot/`, `/export/`, `/backend/snapshot/`, `/backend/export/` |
+| `export/` | (merged into above directory list) |
+
+Only `.pem`, `.key`, `.credential` files inside the designated `secrets/` and
+`credential/` directories are ignored. Public certificates and CA trust bundles
+outside those directories remain trackable.
+
+Only `.dump` and `.bak` files inside backup directories (if any exist) would be
+ignored; `index.php.bak` at the ministry root remains tracked.
+
+================================================================================
+4. Rules Kept Unchanged
+================================================================================
+
+| Rule | Reason |
+|------|--------|
+| `*.tmp` | Conventional temp file ignore; low risk |
+| `*.temp` | Conventional temp file ignore; low risk |
+| `.DS_Store` | Standard OS artifact ignore |
+| `Thumbs.db` | Standard OS artifact ignore |
+| `.vscode/` | Standard editor artifact ignore |
+| `.idea/` | Standard editor artifact ignore |
+| `*.swp` | Standard editor swap file ignore |
+| `*.swo` | Standard editor swap file ignore |
+| `*~` | Standard backup file ignore |
+| `__pycache__/` | Python bytecode directory ignore |
+| `*.pyc` | Python bytecode file ignore |
+
+All Ministry-specific rules (lines 1-70: logs, *.log, node_modules/, .env,
+.firebase/, .vercel, coverage, etc.) were confirmed UNCHANGED.
+
+================================================================================
+5. Ministry Rules Confirmed Unchanged
+================================================================================
+
+The following Ministry-specific rules were verified present and unmodified:
+
+- `logs`, `*.log`, `npm-debug.log*`, `yarn-debug.log*`, `yarn-error.log*`
+- `firebase-debug.log*`, `firebase-debug.*.log*`
+- `.firebase/`
+- `pids`, `*.pid`, `*.seed`, `*.pid.lock`
+- `lib-cov`, `coverage`, `.nyc_output`, `.grunt`
+- `bower_components`, `.lock-wscript`
+- `build/Release`
+- `node_modules/`, `.npm`, `.eslintcache`, `.node_repl_history`
+- `*.tgz`, `.yarn-integrity`
+- `.env` (line 66)
+- `.dataconnect`, `.vercel`
+
+No Ministry rule was deleted, modified, or overwritten.
+
+================================================================================
+6. Verification — git check-ignore Results
+================================================================================
+
+| Test path | Expected | Result | Rule matched |
+|-----------|----------|--------|--------------|
+| `Certificate/NCX2025MOF.pdf` | NOT ignored | PASS (exit 1) | None — tracked file takes precedence |
+| `index.php.bak` | NOT ignored | PASS (exit 1) | None — tracked file takes precedence |
+| `.env` | Ignored (Ministry rule) | PASS (exit 0) | `.gitignore:66:.env` |
+| `backend/secrets/server.pem` | Ignored (Vayupak rule) | PASS (exit 0) | `.gitignore:76:/backend/secrets/` |
+| `frontend/credential/test.credential` | Ignored (Vayupak rule) | PASS (exit 0) | `.gitignore:79:/frontend/credential/` |
+
+Note: Root-level directory rules (`/secrets/`, `/storage/`, `/snapshot/`,
+`/export/`) could not be directly tested with `git check-ignore` because those
+directories do not exist in the workspace. The patterns are correctly written in
+`.gitignore` and the directory-scoped subdirectory rules were verified working
+(see `backend/secrets/` and `frontend/credential/` results above).
+
+No test files were created in the ministry root, per Task 80 constraints.
+
+================================================================================
+7. Verification — Git Status / Branch / HEAD
+================================================================================
+
+| Check | Result |
+|-------|--------|
+| Current branch | `feature/vayupak-monorepo` (CORRECT) |
+| HEAD commit | `d902f6b08a5c0752607af22b7a35c0b4486a9914` (CORRECT — destination main, untouched) |
+| `git status --short` | `M .gitignore`, `?? backend/`, `?? frontend/` (only intended changes) |
+| Ministry root other files modified | NONE |
+| `.gitignore` only file modified | YES |
+
+No git state was staged or changed. All commands were read-only.
+
+================================================================================
+8. Report Number Check
+================================================================================
+
+Latest existing report: Report 79
+(Report/79-monorepo-import-verification.txt in C:\dev\vayupak-backend\Report\)
+Reports 71-78 were NOT modified. Report 80 is a new file.
+
+Report 80 written to: C:\dev\vayupak-backend\Report\80-monorepo-gitignore-scope-fix.txt
+No existing report was modified or overwritten.
+
+================================================================================
+9. Conclusion / Verdict
+================================================================================
+
+VERDICT: PASS
+
+- Extension-wide document rules removed (`*.pdf`, `*.doc`, `*.docx`, `*.xls`,
+  `*.xlsx`, `*.zip`) — ministry documents can now be tracked
+- Extension-wide credential rules removed (`*.pem`, `*.key`, `*.credential`) —
+  scoped to `/secrets/` and `/credential/` directories only
+- Extension-wide backup rules removed (`*.dump`, `*.bak`) — `index.php.bak`
+  remains tracked
+- Storage/snapshot/export scoped to path-specific directories
+- Conventional OS/editor/Python rules preserved
+- All Ministry-specific rules confirmed unchanged
+- `git check-ignore` confirms: Certificate/NCX2025MOF.pdf not ignored,
+  index.php.bak not ignored, secret directories properly ignored
+- Git workspace: only `.gitignore` modified, `backend/` and `frontend/` untracked
+- Branch and HEAD unchanged
+
+No files were modified other than `.gitignore`. Stop condition met — no Docker,
+database setup, import, deployment, commit, or push was performed.
+
+================================================================================
+END OF REPORT 80
+================================================================================

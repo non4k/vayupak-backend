@@ -1,0 +1,3 @@
+Total deleted_at values: 16247
+All null: True
+Non-null count: 0

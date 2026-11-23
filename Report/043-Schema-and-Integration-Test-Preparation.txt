@@ -1,0 +1,252 @@
+================================================================================
+TASK 12.0-B — ตรวจสอบ Schema และเตรียม PostgreSQL Integration Tests
+================================================================================
+วันที่: 2026-11-19
+โครงการ: Vayupak Backend (Express 5.x + PostgreSQL)
+เครื่อง: NON4K
+สถานะ: เตรียมการเสร็จสมบูรณ์ (ยังไม่สร้าง Database, ไม่ Execute Migration)
+
+================================================================================
+1. สรุปผลการตรวจสอบและเตรียมการ
+================================================================================
+
+| หัวข้อ | สถานะ |
+|---|---|
+| การตรวจสอบ Foreign Key จาก SQL จริง | เสร็จสมบูรณ์ |
+| รายการ Schema ที่รออนุมัติ | ระบุครบถ้วน |
+| ไฟล์ Integration Test ที่สร้าง | สร้างแล้ว 2 ไฟล์ |
+| Test Cases ที่เตรียมไว้ | 11 test cases |
+| คำสั่งสำหรับรัน Test | ระบุแล้ว |
+| ปัญหาที่ขัดขวางการทดสอบจริง | 4 ประเด็น |
+
+================================================================================
+2. ผลตรวจสอบ Foreign Key จาก SQL จริง (database/migrations/001_initial_schema.sql)
+================================================================================
+
+2.1 Foreign Key ที่มีอยู่จริงใน SQL
+------------------------------------
+มี Foreign Key Constraint เพียง 1 จุดเท่านั้น:
+
+| ตาราง | คอลัมน์ | อ้างอิงถึง | สถานะ |
+|---|---|---|---|
+| audit_logs | user_id | users(id) | มีอยู่จริงใน SQL (บรรทัดที่ 143) |
+
+คำสั่ง SQL:
+```sql
+user_id VARCHAR(50) REFERENCES users(id),
+```
+
+2.2 คอลัมน์ที่ดูเหมือน FK แต่ยังไม่มี Constraint
+---------------------------------------------------
+| ตาราง | คอลัมน์ | ตั้งใจจะอ้างอิง | สถานะ |
+|---|---|---|---|
+| documents | category_id | categories.id | ไม่มี FK Constraint (PENDING SCHEMA APPROVAL) |
+| documents | department_id | departments.id | ไม่มี FK Constraint (PENDING SCHEMA APPROVAL) |
+
+ทั้งสองคอลัมน์เป็น `INTEGER` ธรรมดา ไม่มี `REFERENCES` clause
+
+2.3 Primary Key ทุกตาราง
+--------------------------
+| ตาราง | Primary Key | ชนิดข้อมูล |
+|---|---|---|
+| departments | id | SERIAL |
+| categories | id | SERIAL |
+| users | id | VARCHAR(50) |
+| documents | id | SERIAL |
+| audit_logs | id | SERIAL |
+
+2.4 Unique Constraints
+----------------------
+| ตาราง | คอลัมน์ | หมายเหตุ |
+|---|---|---|
+| departments | legacy_id | UNIQUE |
+| categories | legacy_id | UNIQUE |
+| users | username | UNIQUE NOT NULL |
+| documents | legacy_id | UNIQUE |
+| documents | token | UNIQUE |
+
+2.5 ความสอดคล้องกับ Legacy Mapping (Task 11.3)
+--------------------------------------------------
+- Legacy 29 Fields จาก tb_files ถูกเก็บไว้ใน documents table ครบถ้วน
+- documents.legacy_id = Legacy ID (แยกจาก Surrogate PK documents.id)
+- documents.legacy_category_id = Legacy category_id (ก่อนแปลงเป็น Surrogate)
+- documents.legacy_department_id = Legacy department_id (ก่อนแปลงเป็น Surrogate)
+- documents.category_id เก็บ categories.id (Surrogate PK) ไม่ใช่ categories.legacy_id
+- documents.department_id เก็บ departments.id (Surrogate PK) ไม่ใช่ departments.legacy_id
+- การแปลง Legacy ID → Surrogate ID ต้องทำผ่าน JOIN กับ categories/departments โดยใช้ legacy_id
+
+================================================================================
+3. รายการ Schema ที่ยังต้องรออนุมัติ (PENDING SCHEMA APPROVAL)
+================================================================================
+
+| รายการ | รายละเอียด | เหตุผล |
+|---|---|---|
+| documents.category_id → categories.id | Foreign Key constraint | รอการยืนยันจากเจ้าของโครงการ |
+| documents.department_id → departments.id | Foreign Key constraint | รอการยืนยันจากเจ้าของโครงการ |
+| documents.category_id INDEX | idx_documents_category_id | pending schema approval for FK-related indexes |
+| documents.department_id INDEX | idx_documents_department_id | pending schema approval for FK-related indexes |
+
+หมายเหตุ: ไม่มีการเปลี่ยนแปลง Schema 或เพิ่ม Foreign Key ใด ๆ ในงานนี้ ตามข้อกำหนด
+
+================================================================================
+4. ไฟล์ Integration Test ที่สร้าง
+================================================================================
+
+4.1 ไฟล์ทดสอบทั้งหมด
+-----------------------
+| ไฟล์ | คำอธิบาย |
+|---|---|
+| test/integration/db-connection.test.js | ทดสอบการเชื่อมต่อฐานข้อมูลโดยตรงผ่าน pg Pool |
+| test/integration/api-endpoints.test.js | ทดสอบ HTTP API Endpoints ของ Backend |
+
+4.2 โครงสร้างไดเรกทอรี
+-------------------------
+```
+test/
+  integration/
+    db-connection.test.js
+    api-endpoints.test.js
+```
+
+4.3 คุณสมบัติของไฟล์ทดสอบ
+-----------------------------
+- ใช้ Node.js built-in `node:test` และ `node:assert` (ไม่ต้องติดตั้ง test framework เพิ่ม)
+- ใช้ `pg` Pool สำหรับการเชื่อมต่อฐานข้อมูล (มีอยู่ใน dependencies แล้ว)
+- อ่านรหัสผ่านจาก process.env.PGPASSWORD เท่านั้น (ไม่มีการ hardcode)
+- ไม่อ่านหรือแสดงไฟล์ .env
+- ไม่มีรหัสผ่านหรือ secrets ในเนื้อหาไฟล์ทดสอบ
+- ออกแบบให้ใช้ Port 5433 เท่านั้น (ไม่แตะ Port 5432)
+- แยก Integration Test ออกจาก Static/Mock Test (ไม่มี Mock Data ในทดสอบ)
+
+================================================================================
+5. Test Cases ที่เตรียมไว้
+================================================================================
+
+5.1 Database Connection Tests (db-connection.test.js)
+------------------------------------------------------
+| Test Case | คำอธิบาย | ผลลัพธ์ที่คาดหวัง |
+|---|---|---|
+| should connect to PostgreSQL on port 5433 | เชื่อมต่อฐานข้อมูลผ่าน pg Pool | สำเร็จ (SELECT 1 = 1) |
+| should report PostgreSQL version 18.x | ตรวจสอบเวอร์ชัน PostgreSQL | เวอร์ชันเริ่มต้นด้วย "PostgreSQL 18" |
+| should support parameterized queries | ทดสอบ query แบบ parameterized | คืนค่าพารามิเตอร์ที่ส่งไปถูกต้อง |
+| should fail with wrong password | ทดสอบการเชื่อมต่อด้วยรหัสผ่านผิด | ต้องเกิด error (connection failed) |
+
+5.2 API Endpoint Tests (api-endpoints.test.js)
+-----------------------------------------------
+| Test Case | คำอธิบาย | ผลลัพธ์ที่คาดหวัง |
+|---|---|---|
+| server should be running on 127.0.0.1 | ตรวจสอบว่า server เริ่มต้นทำงาน | server กำลัง listening |
+| GET /api/health should return success | ทดสอบ health check พื้นฐาน | status 200, success: true |
+| GET /api/health/db should return database status | ทดสอบ health check ฐานข้อมูล | status 200 หรือ 503 |
+| GET /api/documents should return documents list | ทดสอบดึงรายการเอกสาร | status 200 หรือ 500 (ขึ้นอยู่กับว่าตารางมีอยู่หรือไม่) |
+| GET /api/documents/:id with non-existent ID should return 404 | ทดสอบดึงเอกสารที่ไม่มีอยู่ | status 404 หรือ 500 |
+| GET /api/categories should return categories list | ทดสอบดึงรายการหมวดหมู่ | status 200 หรือ 500 |
+| GET /api/departments should return departments list | ทดสอบดึงรายการหน่วยงาน | status 200 หรือ 500 |
+| GET /api/documents should use parameterized queries | ทดสอบ parameterized query ผ่าน pg โดยตรง | คืนค่าพารามิเตอร์ถูกต้อง |
+
+หมายเหตุ: Test cases ที่สืบค้นตารางฐานข้อมูล (documents, categories, departments) จะ
+สำเร็จก็ต่อเมื่อได้สร้าง Database และ Execute Migration แล้วเท่านั้น เนื่องจากขณะนี้
+ยังไม่ได้ Execute Migration ตามข้อกำหนดของ Task 12.0-B
+
+================================================================================
+6. คำสั่งสำหรับรัน Test
+================================================================================
+
+6.1 เงื่อนไขก่อนรันทดสอบ
+---------------------------
+ก่อนรันทดสอบใด ๆ ต้องตั้งค่าตัวแปรสภาพแวดล้อม PGPASSWORD จาก Windows Credential Manager
+(ไม่ต้องแสดงหรือเขียนรหัสผ่านในคำสั่ง):
+
+```powershell
+# ตัวอย่างการตั้งค่า PGPASSWORD ก่อนรันทดสอบ (รหัสผ่านถูกดึงจาก Credential Manager)
+$env:PGPASSWORD = "<รหัสผ่านจาก Credential Manager>"
+```
+
+หมายเหตุ: ไม่อ่านหรือแสดงไฟล์ .env และไม่มีการ hardcode รหัสผ่านในคำสั่งหรือไฟล์ทดสอบ
+
+6.2 คำสั่งรัน Unit/Static Tests
+---------------------------------
+ปัจจุบันโปรเจกต์ยังไม่มี Unit/Static Test framework ติดตั้ง ใน package.json:
+```json
+"scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+}
+```
+หากต้องการรัน Unit/Static Test ในอนาคต ต้องติดตั้ง test framework (เช่น Jest, Mocha) และแก้ไขคำสั่งใน package.json
+
+6.3 คำสั่งรัน Integration Tests
+---------------------------------
+รันทดสอบแยกไฟล์โดยใช้ Node.js built-in test runner:
+
+```bash
+# รันทดสอบการเชื่อมต่อฐานข้อมูล
+node test/integration/db-connection.test.js
+
+# รันทดสอบ API Endpoints
+node test/integration/api-endpoints.test.js
+```
+
+6.4 คำสั่งรันเฉพาะ Test ที่ต้องใช้ PostgreSQL
+-------------------------------------------------
+ทั้งสองไฟล์ทดสอบต้องใช้ PostgreSQL ด้วยกันทั้งหมด รันทั้งสองไฟล์:
+
+```bash
+node test/integration/db-connection.test.js && node test/integration/api-endpoints.test.js
+```
+
+6.5 ข้อเสนอแนะสำหรับ package.json (ในอนาคต)
+-------------------------------------------------
+เมื่อพร้อมสำหรับการทดสอบจริง อาจเพิ่มสคริปต์ใน package.json:
+
+```json
+"scripts": {
+    "test": "node test/integration/db-connection.test.js && node test/integration/api-endpoints.test.js",
+    "test:db": "node test/integration/db-connection.test.js",
+    "test:api": "node test/integration/api-endpoints.test.js"
+}
+```
+
+================================================================================
+7. ปัญหาที่ยังขัดขวางการทดสอบจริง
+================================================================================
+
+| ปัญหา | รายละเอียด | ผลกระทบ | แนวทางแก้ไข |
+|---|---|---|---|
+| Database vayupak_dev_task12 ยังไม่มีอยู่ | ฐานข้อมูลมีแค่ `postgres` เท่านั้น | ทดสอบ endpoint ที่สืบค้นตารางจะล้มเหลว | ต้องสร้าง Database ก่อน (แต่ห้ามสร้างในงานนี้ ตามข้อกำหนด) |
+| Migration ยังไม่ได้ Execute | ตาราง departments, categories, users, documents, audit_logs ยังไม่มีอยู่ | GET /api/documents, /api/categories, /api/departments จะคืน error 500 | รอการอนุมัติ Schema แล้ว Execute Migration |
+| DB_PORT ค่าเริ่มต้นใน database.js คือ 5432 | Dev Instance ใช้ Port 5433 | Backend จะพยายามเชื่อมต่อ Port 5432 ซึ่งไม่มี dev instance | ตั้งค่า DB_PORT=5433 ใน .env (แต่ห้ามอ่านหรือแก้ .env ในงานนี้) |
+| ไม่มี Test Framework ติดตั้ง | package.json ไม่มี jest, mocha หรือ test framework อื่น ๆ | ไม่สามารถรัน `npm test` ได้ตามปกติ | ใช้ Node.js built-in `node:test` รันทดสอบแยกไฟล์ก่อน |
+| Foreign Key ยัง Pending | documents.category_id และ documents.department_id ยังไม่มี FK constraint | การทดสอบความสัมพันธ์ระหว่างตารางยังไม่สมบูรณ์ | รอการอนุมัติ Schema จากเจ้าของโครงการ |
+
+================================================================================
+8. ข้อปฏิบัติตามข้อกำหนด (COMPLIANCE CHECKLIST)
+================================================================================
+
+| ข้อกำหนด | สถานะ |
+|---|---|
+| ไม่สร้าง Database | PASS — ไม่มีการสร้าง Database |
+| ไม่ Execute Migration | PASS — ไม่มีการ Execute SQL ใด ๆ |
+| ไม่ Import Snapshot | PASS — ไม่มีการ Import ข้อมูล |
+| ไม่แก้ไข Legacy Data | PASS — ไม่มีการแตะต้องข้อมูล Legacy |
+| ไม่แตะ Port 5432 | PASS — ใช้ Port 5433 เท่านั้น |
+| ไม่ Stop/Start/Restart PostgreSQL | PASS — ไม่มีการหยุดหรือเริ่มระบบฐานข้อมูล |
+| ไม่แก้ไข .env | PASS — ไม่มีการอ่านหรือเขียน .env |
+| ไม่แสดง Secret | PASS — ไม่มีการแสดงรหัสผ่านหรือ secrets |
+| ไม่แก้ Schema โดยไม่ได้รับอนุมัติ | PASS — ไม่มีการเปลี่ยนแปลง Schema |
+| ไม่แก้ไขส่วนอื่นที่ไม่เกี่ยวข้องกับ Integration Test | PASS — เฉพาะไฟล์ทดสอบและรายงานเท่านั้น |
+| ไม่มีรหัสผ่านแบบ Plaintext ใน Script หรือ Test File | PASS — อ่าน PGPASSWORD จาก process.env เท่านั้น |
+
+================================================================================
+9. ข้อเสนอแนะขั้นตอนถัดไป
+================================================================================
+
+1. รอการอนุมัติ Schema จากเจ้าของโครงการ (สำหรับ Foreign Key constraints)
+2. ตั้งค่า .env: DB_HOST=127.0.0.1, DB_PORT=5433, DB_NAME=vayupak_dev_task12, DB_USER=postgres, DB_PASSWORD (จาก Credential Manager)
+3. สร้าง Database vayupak_dev_task12 ใน PostgreSQL Port 5433
+4. Execute Migration database/migrations/001_initial_schema.sql
+5. รันทดสอบ Integration Test ทั้งสองไฟล์เพื่อยืนยันการทำงาน
+6. พิจารณาติดตั้ง test framework (เช่น Jest) สำหรับการทดสอบที่ครอบคลุมยิ่งขึ้น
+
+================================================================================
+END OF REPORT
+================================================================================

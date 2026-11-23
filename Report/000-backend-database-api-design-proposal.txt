@@ -1,0 +1,1041 @@
+================================================================================
+VAYUPAK BACKEND — DATABASE & API ARCHITECTURE DESIGN PROPOSAL
+(ข้อเสนอการออกแบบฐานข้อมูลและสถาปัตยกรรม API ของโครงการแบ็กเอนด์ Vayupak)
+================================================================================
+
+โครงการ: Vayupak Backend (Node.js, Express 5, PostgreSQL 18)
+เส้นทางโครงการ: C:\dev\vayupak-backend
+วันที่จัดทำ: 2026-11-16
+สถานะ: READ-ONLY ANALYSIS AND DESIGN TASK ONLY (งานวิเคราะห์และออกแบบแบบอ่านอย่างเดียว)
+ไม่มีการแก้ไข โครงสร้าง ฐานข้อมูล หรือรหัสต้นทางใด ๆ
+ไฟล์รายงานใหม่เพียงไฟล์เดียว: Report/02-backend-database-api-design-proposal.txt
+หมายเหตุ: รายงานนี้เป็นงานออกแบบเบื้องต้น ยังไม่ได้นำไปใช้งานจริง
+
+================================================================================
+หมายเหตุการอ่านรายงาน
+---------------------
+- แต่ละส่วนแบ่งเป็นระดับความเชื่อมั่นดังนี้:
+  * [Verified] ข้อเท็จจริงที่ยืนยันจากซอร์ซโค้ดจริง
+  * [Documented] รายการที่ปรากฏในเอกสารที่มีอยู่แล้ว
+  * [Proposed] การออกแบบที่เสนอใหม่ ยังไม่ได้สร้าง
+  * [Inference] ข้อสรุปจากอ่านโค้ด ยังไม่ได้ทดสอบจริง
+  * [Unknown] สิ่งที่ยังไม่ทราบ ต้องยืนยันเพิ่มเติม
+- อ้างอิงตำแหน่งโค้ดเป็น `ไฟล์:บรรทัด`
+- ห้ามรหัสผ่าน โทเค็น หรือค่าลับใด ๆ ในรายงานนี้
+- ทุกเนื้อหาเขียนเป็นภาษาไทย (ยกเว้นศัพท์เทคนิคเป็นภาษาอังกฤษ)
+
+================================================================================
+1. สรุปผู้บริหาร (Executive Summary)
+================================================================================
+
+1) วัตถุประสงค์
+   รายงานนี้จัดทำขึ้นเพื่อเสนอการออกแบบฐานข้อมูล PostgreSQL, สถาปัตยกรรม
+   REST API, ระบบยืนยันตัวตน (Authentication), การให้สิทธิ์ (Authorization),
+   และการจัดเก็บไฟล์ (File Storage) สำหรับโครงการ Vayupak Backend ก่อนการ
+   พัฒนาจริง โดยอิงจากการตรวจสอบซอร์ซโค้ดฝั่ง frontend และเอกสารส่งมอบ
+   (BACKEND_HANDOFF.txt, BACKEND_HANDOFF_REVIEW.txt) ที่มีอยู่
+
+2) ข้อค้นพบสำคัญ
+   - Frontend ทั้งหมดทำงานบน Browser LocalStorage (7 คีย์) โดยมีการเรียก
+     เครือข่ายจริงเพียงครั้งเดียวคือ fetch assets/data/documents.json
+     [Verified — Report/01-frontend-audit-completion.txt, assets/js/app.js:37]
+   - Backend โครงสร้างพื้นฐานมีอยู่แล้ว (Express 5, pg.Pool, health endpoint)
+     แต่ยังไม่มีตารางฐานข้อมูลหรือ endpoint เอกสารใด ๆ
+     [Verified — server.js, src/app.js, src/config/database.js]
+   - BACKEND_HANDOFF.txt มีความไม่สอดคล้องเรื่องจำนวน API (18, 21, 22 เส้น)
+     [Documented — ตรวจสอบแล้วในเอกสาร]
+   - การอัปโหลดไฟล์ปัจจุบันใช้ Base64 Data URL ผ่าน FileReader.readAsDataURL()
+     ไม่ใช่ multipart/form-data
+     [Verified — Report/01, BACKEND_HANDOFF_REVIEW.txt ข้อ 4]
+
+3) ข้อเสนอหลัก
+   - ออกแบบฐานข้อมูล PostgreSQL 6 ตารางหลัก: departments, categories, users,
+     attachments, documents, audit_logs
+   - ใช้ JWT-based authentication ควบคู่กับ role-based authorization บนฝั่งเซิร์ฟเวอร์
+   - แนะนำ Option B (multipart/form-data) สำหรับการอัปโหลดไฟล์
+   - API contract ครอบคลุม 22 endpoint ตามเช็คลิสต์ใน BACKEND_HANDOFF.txt
+   - ทุกข้อเสนอในรายงานนี้ยังไม่ได้นำไปใช้งาน
+
+================================================================================
+2. ข้อเท็จจริงของโครงการที่ยืนยันแล้ว (Verified Project Facts)
+================================================================================
+
+2.1 โครงสร้างโครงการแบ็กเอนด์ (Verified from source code)
+   - เฟรมเวิร์ก: Express 5.x [Verified — package.json:17]
+   - ระบบโมดูล: CommonJS (require/module.exports) [Verified — server.js:1, src/app.js:1]
+   - Dependencies: cors ^2.8.6, dotenv ^18.0.10, express ^5.3.0, helmet ^8.3.0, pg ^8.23.1
+     [Verified — package.json:14-20]
+   - Entry point: server.js โหลด dotenv, require("./src/app"), app.listen() บน 127.0.0.1:3000
+     [Verified — server.js:1-9]
+   - Express app: src/app.js ใช้ helmet(), cors(), express.json({limit:"2MB"}),
+     ลงทะเบียน routes ภายใต้ "/api", มี error handling และ 404 handler
+     [Verified — src/app.js:1-41]
+   - Database: pg.Pool อ่านจาก env (DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD),
+     max connections = 10, connectionTimeoutMillis = 5000
+     [Verified — src/config/database.js:1-13]
+   - Endpoint ที่มีอยู่แล้ว: GET /api/health, GET /api/health/db (ทั้งสองทดสอบผ่าน HTTP 200)
+     [Verified — src/routes/health.routes.js, src/controllers/health.controller.js]
+   - ฐานข้อมูล: vayupak_db, ผู้ใช้: vayupak_app, ホสต์: 127.0.0.1, พอร์ต: 5432
+     [Verified — Report/report.txt ข้อ D, .env.example]
+   - server bind ที่ 127.0.0.1 เท่านั้น (localhost only) [Verified — server.js:8]
+   - .env มี DB_PASSWORD ว่างเปล่า (ไม่ควรเปิดเผยค่าจริงในรายงาน) [Verified — .env:5]
+   - .gitignore ครอบคลุม node_modules/, .env, .env.*, storage/, *.log [Verified — .gitignore]
+
+2.2 โครงสร้างโครงการฝั่งหน้า (Verified from source code)
+   - เทคโนโลยี: HTML5 + Vanilla JavaScript (ES6 async/await, Fetch API, DOM API, FileReader)
+     Tailwind CSS v3 (CDN), Font Awesome (CDN), Google Fonts
+     [Verified — Report/01-frontend-audit-completion.txt ข้อ A]
+   - ไม่มี build step, ไม่มี package.json/npm [Verified — Report/01 ข้อ A]
+   - หน้าเว็บ 4 หน้า (คู่ .html/.php): index, admin, director, superadmin
+     [Verified — Report/01 ข้อ B]
+   - การจัดเก็บข้อมูล: Browser LocalStorage 7 คีย์
+     [Verified — Report/01 ข้อ F]
+     1) vayupak_starred
+     2) vayupak_admin_docs
+     3) vayupak_director_docs
+     4) vayupak_trash_docs
+     5) vayupak_users
+     6) vayupak_audit_logs
+     7) preferred_font_size
+   - การอัปโหลดไฟล์: FileReader.readAsDataURL() → Base64 Data URL → file_data_url
+     ไม่ใช่ multipart/form-data [Verified — BACKEND_HANDOFF_REVIEW.txt ข้อ 4]
+   - ไม่มีหน้า login, ไม่มี JWT/Bearer token, ไม่มีการสกัด HTTP 401/403
+     [Verified — Report/01 ข้อ A, I]
+   - บทบาท: superadmin, director, officer (admin), viewer
+     [Verified — Report/01 ข้อ E]
+   - สิทธิ์: create_doc, approve_doc, publish_direct, delete_doc, manage_users, view_audit
+     [Verified — Report/01 ข้อ E]
+   - เวิร์กโฟลว์เอกสาร: draft → pending → approved/published → trash (soft delete)
+     → recover/permanent delete
+     [Verified — Report/01 ข้อ C, I]
+   - สถานะการอนุมัติ: pending, approved, revision [Verified — director.html:1412-1414]
+   - เอกสารเมล็ดพันธุ์ 14 รายการใน assets/data/documents.json [Verified — documents.json]
+   - ผู้ใช้เมล็ดพันธุ์ 8 รายการ (USR-001 ถึง USR-008) ใน superadmin.html
+     [Verified — Report/01 ข้อ D]
+   - บันทึกตรวจสอบเมล็ดพันธุ์ 5 รายการใน superadmin.html
+     [Verified — Report/01 ข้อ D]
+
+2.3 ความไม่สอดคล้องในเอกสารที่มีอยู่ (Documentation Inconsistencies)
+   - Report/00-frontend-full-audit.txt ระบุว่า director.html และ superadmin.html
+     "ยังไม่ได้อ่านทั้งหมด (เกิน 200 บรรทัดแรก)" [Documented — Report/00 ข้อ B]
+   - Report/01-frontend-audit-completion.txt ระบุว่า อ่านครบทุกบรรทัดของ
+     director.html (2,853 บรรทัด) และ superadmin.html (3,200 บรรทัด) แล้ว
+     [Documented — Report/01 ข้อ A, B]
+   - สรุป: director.html และ superadmin.html อ่านครบถ้วนแล้วในรายงานฉบับที่ 01
+     ความขัดแย้งนี้ได้รับการแก้ไขแล้วโดย Report/01
+   - BACKEND_HANDOFF.txt ระบุจำนวน API ไม่สอดคล้องกัน:
+     * บทนำ: 18 เส้น
+     * หัวข้อที่ 2 (Complete API Inventory): 18 รายการหลัก
+     * ตารางหัวข้อที่ 9 (Page-to-API Mapping): 21 แถว
+     * หัวข้อที่ 13 (Final API Checklist): 22 เส้น
+     [Documented — BACKEND_HANDOFF.txt, Report/01 ข้อ F]
+   - สาเหตุ: การรวมหลาย Method/Action ให้อยู่ในหัวข้อเดียวกัน แล้วกระจาย
+     ออกเป็น 21 และ 22 เส้นใน Mapping และ Checklist [Inference — Report/01 ข้อ F]
+   - ฟิลด์ที่ใช้จริงใน frontend แต่ตกไปจากเอกสาร BACKEND_HANDOFF:
+     category_label, director_note, approved_by/approved_at, deleted_at/deleted_by,
+     ภาษาไทย/อังกฤษ [Verified — Report/01 ข้อ H, BACKEND_HANDOFF_REVIEW.txt ข้อ 6.2]
+
+================================================================================
+3. สถาปัตยกรรมที่มีอยู่ (Existing Architecture)
+================================================================================
+
+3.1 สถาปัตยกรรมปัจจุบัน (Verified from source code)
+   - Frontend: Static HTML + Vanilla JS, ทำงานทั้งหมดในเบราว์เซอร์
+     ไม่มีเซิร์ฟเวอร์แอปในตัว
+   - Backend: Express 5 + pg (PostgreSQL client), รันบน 127.0.0.1:3000
+     มีเฉพาะ health endpoint 2 endpoint เท่านั้น
+   - การเชื่อมต่อระหว่าง frontend และ backend: ยังไม่มี (frontend ใช้ LocalStorage)
+   - การนำทางระหว่างหน้า: โหลดหน้า HTML ใหม่ (ไม่ใช่ Single-Page Application)
+   - การจัดเก็บสถานะ: LocalStorage ฝั่ง client เท่านั้น
+   - การอัปโหลดไฟล์: Base64 Data URL เก็บใน LocalStorage
+
+3.2 สถาปัตยกรรมที่เสนอ (Proposed design)
+   - Frontend: คงไว้เหมือนเดิม เปลี่ยนเฉพาะชั้นการเข้าถึงข้อมูลจาก LocalStorage
+     เป็นการเรียก REST API ผ่าน fetch
+   - Backend: Express 5 + PostgreSQL 18, REST API แบบ Stateless
+     ใช้ JWT token สำหรับการยืนยันตัวตน
+   - การเชื่อมต่อ: Frontend เรียก API ผ่าน HTTP fetch ไปยัง
+     http://127.0.0.1:3000/api/v1/...
+   - การจัดเก็บไฟล์: ระบบไฟล์ท้องถิ่น (local filesystem) ภายใต้โฟลเดอร์ storage/
+   - การจัดเก็บสถานะ: PostgreSQL แทนที่ LocalStorage
+
+================================================================================
+4. การออกแบบฐานข้อมูล (Database Design Proposal)
+================================================================================
+
+4.1 อินเตอร์ไปเรชันของตาราง (Proposed design)
+   ```
+   departments 1:N categories
+   departments 1:N users
+   users 1:N documents (created_by, updated_by, deleted_by)
+   users 1:N audit_logs
+   categories 1:N documents
+   attachments 1:1 documents (ผ่าน attachment_id)
+   documents 1:N audit_logs (ผ่าน document_id ในรายละเอียดการกระทำ)
+   ```
+
+4.2 รายละเอียดตารางแต่ละตาราง (Proposed design)
+
+4.2.1 ตาราง departments (หน่วยงาน)
+   | รายการ | รายละเอียด |
+   |--------|-------------|
+   | ชื่อตาราง | departments |
+   | วัตถุประสงค์ | เก็บข้อมูลหน่วยงาน/สำนัก/กองต่าง ๆ ในระบบ |
+   | คอลัมน์สำคัญ | id (SERIAL PK), code (VARCHAR UNIQUE), name (VARCHAR NOT NULL), created_at (TIMESTAMP) |
+   | Primary Key | id |
+   | Foreign Key | ไม่มี |
+   | Unique Constraints | code, name |
+   | NOT NULL | id, code, name |
+   | Default values | created_at = CURRENT_TIMESTAMP |
+   | Indexes ที่แนะนำ | idx_departments_code (code), idx_departments_name (name) |
+   | ความสัมพันธ์ | 1:N กับ categories (ผ่าน department_id), 1:N กับ users (ผ่าน department_id) |
+
+4.2.2 ตาราง categories (หมวดหมู่เอกสาร)
+   | รายการ | รายละเอียด |
+   |--------|-------------|
+   | ชื่อตาราง | categories |
+   | วัตถุประสงค์ | เก็บข้อมูลหมวดหมู่เอกสาร เช่น "ประกาศ/คำสั่ง", "ฝึกอบรม/สัมมนา" |
+   | คอลัมน์สำคัญ | id (SERIAL PK), name_th (VARCHAR NOT NULL), name_en (VARCHAR), department_id (INT FK), color_class (VARCHAR), is_active (BOOLEAN), sort_order (INT) |
+   | Primary Key | id |
+   | Foreign Key | department_id → departments(id) |
+   | Unique Constraints | name_th |
+   | NOT NULL | id, name_th |
+   | Default values | is_active = TRUE, sort_order = 0, color_class = NULL |
+   | Indexes ที่แนะนำ | idx_categories_department (department_id), idx_categories_active (is_active) |
+   | ความสัมพันธ์ | N:1 กับ departments, 1:N กับ documents (ผ่าน category_id) |
+
+4.2.3 ตาราง users (ผู้ใช้งานระบบ)
+   | รายการ | รายละเอียด |
+   |--------|-------------|
+   | ชื่อตาราง | users |
+   | วัตถุประสงค์ | เก็บข้อมูลบัญชีผู้ใช้ บทบาท สิทธิ์ และสถานะ |
+   | คอลัมน์สำคัญ | id (VARCHAR PK), username (VARCHAR UNIQUE NOT NULL), password_hash (VARCHAR NOT NULL), name (VARCHAR NOT NULL), position (VARCHAR), email (VARCHAR UNIQUE NOT NULL), phone (VARCHAR), department_id (INT FK), role (VARCHAR NOT NULL), permissions (JSONB), status (VARCHAR DEFAULT 'active'), last_login (TIMESTAMP), created_at (TIMESTAMP), updated_at (TIMESTAMP) |
+   | Primary Key | id |
+   | Foreign Key | department_id → departments(id) |
+   | Unique Constraints | username, email |
+   | NOT NULL | id, username, password_hash, name, email, role |
+   | Default values | permissions = '[]'::jsonb, status = 'active', created_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP |
+   | Indexes ที่แนะนำ | idx_users_role (role), idx_users_status (status), idx_users_department (department_id) |
+   | ความสัมพันธ์ | N:1 กับ departments, 1:N กับ documents, 1:N กับ audit_logs |
+
+4.2.4 ตาราง attachments (ไฟล์แนบ)
+   | รายการ | รายละเอียด |
+   |--------|-------------|
+   | ชื่อตาราง | attachments |
+   | วัตถุประสงค์ | เก็บเมตाडาตาของไฟล์ที่อัปโหลด (ไม่เก็บเนื้อหาไฟล์ใน DB) |
+   | คอลัมน์สำคัญ | id (SERIAL PK), file_name (VARCHAR NOT NULL), file_path (TEXT NOT NULL), file_size_text (VARCHAR), file_size_bytes (BIGINT), mime_type (VARCHAR), created_at (TIMESTAMP) |
+   | Primary Key | id |
+   | Foreign Key | ไม่มี (เชื่อมผ่าน documents.attachment_id) |
+   | Unique Constraints | ไม่มี |
+   | NOT NULL | id, file_name, file_path |
+   | Default values | created_at = CURRENT_TIMESTAMP |
+   | Indexes ที่แนะนำ | idx_attachments_mime (mime_type) |
+   | ความสัมพันธ์ | 1:1 กับ documents (ผ่าน documents.attachment_id) |
+
+4.2.5 ตาราง documents (เอกสาร / หนังสือเวียน) — Core Entity
+   | รายการ | รายละเอียด |
+   |--------|-------------|
+   | ชื่อตาราง | documents |
+   | วัตถุประสงค์ | เก็บข้อมูลเอกสารหลักทุกรายการ รวมสถานะเวิร์กโฟลว์และซอฟต์เดลีท |
+   | คอลัมน์สำคัญ | id (SERIAL PK), doc_no (VARCHAR NOT NULL), title (TEXT NOT NULL), description (TEXT), note (TEXT), category_id (INT FK), department_id (INT FK), urgency (VARCHAR DEFAULT 'ปกติ'), doc_type (VARCHAR DEFAULT 'file'), display_scope (VARCHAR DEFAULT 'both'), link_url (TEXT), period (VARCHAR), period_start (DATE), period_end (DATE), period_mode (VARCHAR DEFAULT 'none'), language (VARCHAR DEFAULT 'TH'), date_th (VARCHAR), doc_date (DATE NOT NULL), attachment_id (INT FK), requires_approval (BOOLEAN DEFAULT TRUE), approval_status (VARCHAR DEFAULT 'pending'), director_note (TEXT), is_published (BOOLEAN DEFAULT FALSE), is_pinned (BOOLEAN DEFAULT FALSE), views_count (INT DEFAULT 0), downloads_count (INT DEFAULT 0), created_by_user_id (VARCHAR FK), updated_by_user_id (VARCHAR FK), created_at (TIMESTAMP), updated_at (TIMESTAMP), deleted_at (TIMESTAMP), deleted_by_user_id (VARCHAR FK) |
+   | Primary Key | id |
+   | Foreign Keys | category_id → categories(id), department_id → departments(id), attachment_id → attachments(id), created_by_user_id → users(id), updated_by_user_id → users(id), deleted_by_user_id → users(id) |
+   | Unique Constraints | doc_no (แนะนำให้ unique ภายในแผนก หรือ global — ต้องยืนยัน) |
+   | NOT NULL | id, doc_no, title, doc_date |
+   | Default values | urgency = 'ปกติ', doc_type = 'file', display_scope = 'both', period_mode = 'none', language = 'TH', requires_approval = TRUE, approval_status = 'pending', is_published = FALSE, is_pinned = FALSE, views_count = 0, downloads_count = 0, created_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP |
+   | Indexes ที่แนะนำ | idx_documents_search (GIN on title, doc_no), idx_documents_dept (department_id), idx_documents_category (category_id), idx_documents_published (is_published) WHERE deleted_at IS NULL, idx_documents_approval (approval_status), idx_documents_deleted (deleted_at) |
+   | ความสัมพันธ์ | N:1 กับ categories, departments, attachments, users (หลายคอลัมน์) |
+
+4.2.6 ตาราง audit_logs (บันทึกประวัติการตรวจสอบ)
+   | รายการ | รายละเอียด |
+   |--------|-------------|
+   | ชื่อตาราง | audit_logs |
+   | วัตถุประสงค์ | บันทึกประวัติการกระทำของผู้ใช้ทุกประเภทในระบบ |
+   | คอลัมน์สำคัญ | id (SERIAL PK), user_id (VARCHAR FK), user_name (VARCHAR), action (VARCHAR NOT NULL), target (VARCHAR), target_id (VARCHAR), ip_address (VARCHAR), user_agent (VARCHAR), status (VARCHAR DEFAULT 'success'), changes (JSONB), created_at (TIMESTAMP) |
+   | Primary Key | id |
+   | Foreign Key | user_id → users(id) |
+   | Unique Constraints | ไม่มี |
+   | NOT NULL | id, action, created_at |
+   | Default values | status = 'success', created_at = CURRENT_TIMESTAMP |
+   | Indexes ที่แนะนำ | idx_audit_logs_user (user_id), idx_audit_logs_action (action), idx_audit_logs_created (created_at), idx_audit_logs_target (target, target_id) |
+   | ความสัมพันธ์ | N:1 กับ users |
+
+4.3 คำอธิบายการออกแบบสำคัญ (Proposed design + Inference)
+   - ใช้ soft delete (deleted_at, deleted_by_user_id) แทนการลบถาวรทันที
+     เพื่อรองรับฟีเจอร์ถังขยะและกู้คืนของ frontend
+   - ตาราง attachments แยกจาก documents เพื่อไม่ให้เอกสารที่ไม่มีไฟล์
+     (doc_type = 'link') ต้องมีแถวใน attachments
+   - คอลัมน์ permissions ใน users ใช้ JSONB เพื่อความยืดหยุ่นในการ
+     เพิ่ม/ลบสิทธิ์โดยไม่ต้องเปลี่ยนสคีมาฐานข้อมูล
+   - doc_no ควรมี unique constraint แต่ขอบเขต (global vs ภายในแผนก)
+     ยังต้องยืนยันจากผู้ใช้ [Unknown]
+   - เก็บไฟล์จริงในระบบไฟล์ท้องถิ่น ภายใต้ storage/uploads/documents/
+     ไม่เก็บ Base64 ในฐานข้อมูล [Proposed — ตามข้อ 9]
+
+4.4 สิ่งที่ยังไม่ทราบ (Unknown)
+   - ชนิดข้อมูลและข้อจำกัดที่แน่ชดของทุกคอลัมน์ใน PostgreSQL
+   - ว่าจะใช้ database schema อื่นนอกจาก public หรือไม่
+   - นโยบายการ backup และ retention ของฐานข้อมูล
+
+================================================================================
+5. การแมปฟิลด์เอกสาร (Document Field Mapping)
+================================================================================
+
+ตารางด้านล่างแสดงการแมประหว่างฟิลด์ในオブเอกสารของ frontend กับ
+คอลัมน์ในฐานข้อมูลที่เสนอ:
+
+| # | ฟิลด์ใน frontend | ตำแหน่งที่พบในโค้ด | คอลัมน์ใน DB | ชนิดข้อมูลใน DB | เก็บใน DB หรือไม่ | อนุพันธ์จาก entities อื่นหรือไม่ | คำถามที่ยังไม่ได้รับการแก้ไข |
+|---|-------------------|---------------------|---------------|-------------------|-------------------|--------------------------------|--------------------------|
+| 1 | id | documents.json, admin.html | id | SERIAL PK | ใช่ | ไม่ | — |
+| 2 | doc_no | documents.json | doc_no | VARCHAR NOT NULL | ใช่ | ไม่ | Unique scope: global หรือ ภายในแผนก? |
+| 3 | title | documents.json | title | TEXT NOT NULL | ใช่ | ไม่ | — |
+| 4 | category | documents.json | category_id (FK) | INT FK → categories.id | ใช่ | ใช่ (จาก categories) | — |
+| 5 | category_label | admin.html, superadmin.html | (เก็บใน categories.name_th) | VARCHAR | ใช่ | ใช่ (จาก categories) | — |
+| 6 | date | documents.json | doc_date | DATE NOT NULL | ใช่ | ไม่ | — |
+| 7 | date_th | documents.json | date_th | VARCHAR | ใช่ | ไม่ | — |
+| 8 | department | documents.json | department_id (FK) | INT FK → departments.id | ใช่ | ใช่ (จาก departments) | — |
+| 9 | urgency | documents.json | urgency | VARCHAR DEFAULT 'ปกติ' | ใช่ | ไม่ | — |
+| 10 | is_pinned | documents.json | is_pinned | BOOLEAN DEFAULT FALSE | ใช่ | ไม่ | — |
+| 11 | doc_type | documents.json | doc_type | VARCHAR DEFAULT 'file' | ใช่ | ไม่ | — |
+| 12 | period | documents.json | period | VARCHAR | ใช่ | ไม่ | — |
+| 13 | period_start | documents.json | period_start | DATE | ใช่ | ไม่ | — |
+| 14 | period_end | documents.json | period_end | DATE | ใช่ | ไม่ | — |
+| 15 | period_mode | documents.json | period_mode | VARCHAR DEFAULT 'none' | ใช่ | ไม่ | — |
+| 16 | file_name | documents.json | (ผ่าน attachments.file_name) | VARCHAR | ใช่ | ใช่ (จาก attachments) | — |
+| 17 | file_size | documents.json | (ผ่าน attachments.file_size_bytes) | BIGINT | ใช่ | ใช่ (จาก attachments) | — |
+| 18 | file_data_url | admin.html, director.html | (ไม่เก็บใน DB — แปลงเป็น file_path) | — | ไม่ (เก็บเป็นไฟล์จริง) | — | เก็บ Base64 หรือแปลงเป็นไฟล์จริง? |
+| 19 | file_url | BACKEND_HANDOFF.txt | (ผ่าน attachments.file_path) | TEXT | ใช่ | ใช่ (จาก attachments) | — |
+| 20 | views | app.js, documents.json | views_count | INT DEFAULT 0 | ใช่ | ไม่ | — |
+| 21 | downloads | app.js, documents.json | downloads_count | INT DEFAULT 0 | ใช่ | ไม่ | — |
+| 22 | description | documents.json | description | TEXT | ใช่ | ไม่ | — |
+| 23 | link_url | documents.json | link_url | TEXT | ใช่ | ไม่ | — |
+| 24 | display_scope | admin.html | display_scope | VARCHAR DEFAULT 'both' | ใช่ | ไม่ | — |
+| 25 | note | admin.html | note | TEXT | ใช่ | ไม่ | — |
+| 26 | language | documents.json | language | VARCHAR DEFAULT 'TH' | ใช่ | ไม่ | — |
+| 27 | requires_approval | BACKEND_HANDOFF.txt | requires_approval | BOOLEAN DEFAULT TRUE | ใช่ | ไม่ | — |
+| 28 | approval_status | director.html | approval_status | VARCHAR DEFAULT 'pending' | ใช่ | ไม่ | — |
+| 29 | is_published | admin.html, director.html | is_published | BOOLEAN DEFAULT FALSE | ใช่ | ไม่ | — |
+| 30 | created_by | admin.html, director.html | created_by_user_id (FK) | VARCHAR FK → users.id | ใช่ | ใช่ (จาก users) | — |
+| 31 | updated_by | admin.html, director.html | updated_by_user_id (FK) | VARCHAR FK → users.id | ใช่ | ใช่ (จาก users) | — |
+| 32 | updated_at | admin.html | updated_at | TIMESTAMP | ใช่ | ไม่ | — |
+| 33 | approved_by | director.html | (เก็บใน approved_by_user_id — เพิ่มคอลัมน์) | VARCHAR FK → users.id | ใช่ | ใช่ (จาก users) | เพิ่มคอลัมน์ approved_by_user_id หรือไม่? |
+| 34 | approved_at | director.html | (เก็บใน approved_at — เพิ่มคอลัมน์) | TIMESTAMP | ใช่ | ไม่ | เพิ่มคอลัมน์ approved_at หรือไม่? |
+| 35 | rejected_by | director.html | (เก็บใน rejected_by_user_id — เพิ่มคอลัมน์) | VARCHAR FK → users.id | ใช่ | ใช่ (จาก users) | เพิ่มคอลัมน์ rejected_by_user_id หรือไม่? |
+| 36 | rejected_at | director.html | (เก็บใน rejected_at — เพิ่มคอลัมน์) | TIMESTAMP | ใช่ | ไม่ | เพิ่มคอลัมน์ rejected_at หรือไม่? |
+| 37 | deleted_by | admin.html, superadmin.html | deleted_by_user_id (FK) | VARCHAR FK → users.id | ใช่ | ใช่ (จาก users) | — |
+| 38 | deleted_at | admin.html, superadmin.html | deleted_at | TIMESTAMP | ใช่ | ไม่ | — |
+| 39 | director_note | director.html, BACKEND_HANDOFF.txt | director_note | TEXT | ใช่ | ไม่ | — |
+
+หมายเหตุ:
+- ฟิลด์หมายเลข 33-36 (approved_by, approved_at, rejected_by, rejected_at) ปัจจุบัน
+  backend DDL draft ใน BACKEND_HANDOFF.txt ยังไม่มี ต้องเพิ่มเข้าไปในตาราง documents
+- ฟิลด์หมายเลข 5 (category_label) ถูกเก็บในตาราง categories แทนที่จะเก็บซ้ำใน documents
+- ฟิลด์หมายเลข 18 (file_data_url) ไม่ควรเก็บในฐานข้อมูล ควรแปลงเป็นไฟล์จริงแล้วเก็บ path
+- ฟิลด์หมายเลข 16-17 (file_name, file_size) เก็บในตาราง attachments แยกต่างหาก
+
+================================================================================
+6. การออกแบบเวิร์กโฟลว์เอกสาร (Document Workflow Design)
+================================================================================
+
+6.1 เวิร์กโฟลว์มาตรฐาน (Verified from source code + Proposed design)
+   draft → pending → approved/published → trash → recover/permanent delete
+
+   | ขั้นตอน | สถานะก่อน | สถานะหลัง | การกระทำ | ตาราง/คอลัมน์ที่เกี่ยวข้อง | Endpoint ที่เสนอ |
+   |---------|-----------|-----------|---------|--------------------------|----------------|
+   | สร้างเอกสารใหม่ | — | draft (approval_status='pending', is_published=false) | เจ้าหน้าที่สร้างเอกสาร | documents: approval_status, is_published, created_by, created_at | POST /api/v1/documents |
+   | ส่งขออนุมัติ | draft | pending (approval_status='pending') | เจ้าหน้าที่กดส่งขออนุมัติ | documents: approval_status='pending', requires_approval=TRUE | POST /api/v1/documents |
+   | ผู้อำนวยการอนุมัติ | pending | approved/published (approval_status='approved', is_published=true) | ผอ. กดอนุมัติ | documents: approval_status='approved', is_published=TRUE, approved_by, approved_at | POST /api/v1/director/approvals/{id}/action |
+   | ผู้อำนวยการส่งคืนแก้ไข | pending | revision (approval_status='revision', is_published=false) | ผอ. กดส่งคืนแก้ไข | documents: approval_status='revision', is_published=FALSE, rejected_by, rejected_at, director_note | POST /api/v1/director/approvals/{id}/action |
+   | เผยแพร่โดยตรง | draft/revision | approved/published (is_published=true) | เจ้าหน้าที่ที่มี publish_direct | documents: is_published=TRUE, approval_status='approved' | PATCH /api/v1/documents/{id}/status |
+   | ลบเอกสาร (ซอฟต์) | approved/revision | trash (deleted_at, deleted_by ตั้งค่า) | เจ้าหน้าที่/ผอ. กดลบ | documents: deleted_at, deleted_by_user_id | POST /api/v1/documents/{id}/soft-delete |
+   | กู้คืนจากถังขยะ | trash | approved/revision (deleted_at=null) | เจ้าหน้าที่/ผอ./superadmin กดกู้คืน | documents: deleted_at=NULL, deleted_by_user_id=NULL | POST /api/v1/documents/{id}/recover |
+   | ลบถาวร | trash | — (ลบแถวจาก documents) | superadmin กดลบถาวร | ลบแถวจาก documents | DELETE /api/v1/documents/{id}/permanent |
+
+6.2 การแทนสถานะในฐานข้อมูล (Proposed design)
+   - approval_status: ENUM-like VARCHAR ค่า 'pending', 'approved', 'revision'
+   - is_published: BOOLEAN ควบคุมการแสดงบนหน้าเว็บสาธารณะ
+   - requires_approval: BOOLEAN ควบคุมว่าต้องรอผอ. อนุมัติหรือไม่
+   - deleted_at: TIMESTAMP NULL สำหรับ soft delete (ถ้ามีค่า = อยู่ในถังขยะ)
+   - director_note: TEXT เก็บหมายเหตุของผอ. เมื่ออนุมัติหรือส่งคืนแก้ไข
+
+6.3 การเปลี่ยนผ่านสถานะ (State transitions) — ต้องไม่ข้ามขั้น
+   - pending → approved (ผอ. อนุมัติ) ✅
+   - pending → revision (ผอ. ส่งคืนแก้ไข) ✅
+   - revision → pending (เจ้าหน้าที่แก้ไขแล้วส่งใหม่) ✅
+   - draft → pending (เจ้าหน้าที่ส่งขออนุมัติครั้งแรก) ✅
+   - approved/revision → trash (ลบซอฟต์) ✅
+   - trash → approved/revision (กู้คืน) ✅
+   - trash → permanent delete (ลบถาวร) ✅
+   - published → draft (แก้ไขเอกสารที่เผยแพร่แล้ว) — [Unknown] ต้องยืนยันว่าอนุญาตหรือไม่
+
+6.4 ประวัติการตรวจสอบ (Audit history)
+   - ทุกการเปลี่ยนสถานะต้องบันทึกลง audit_logs พร้อม user_id, action, target,
+     target_id, ip_address, created_at, และ changes (JSONB)
+   - การอนุมัติ/ปฏิเสธต้องบันทึก approved_by, approved_at, rejected_by, rejected_at
+     ในตาราง documents
+
+6.5 สิ่งที่ยังไม่ทราบ (Unknown)
+   - ผู้อำนวยการสามารถอนุมัติเอกสารของแผนกใดได้บ้าง (จำกัดแผนกหรือไม่)?
+   - เอกสารที่เผยแพร่แล้วแก้ไขได้หรือไม่ (ต้องส่งอนุมัติใหม่หรือไม่)?
+   - มีกระบวนการลงนามดิจิทัลหรือไม่?
+
+================================================================================
+7. การยืนยันตัวตนและการให้สิทธิ์ (Authentication and Authorization)
+================================================================================
+
+7.1 การเปรียบเทียบแนวทางการยืนยันตัวตน (Proposed design)
+
+| เกณฑ์ | Session-based | JWT-based |
+|--------|--------------|-----------|
+| ความซับซ้อนในการติดตั้ง | ต้องจัดการ session store (Redis/DB) | ไม่ต้องจัดการ session state |
+| การขยายตัว (Scalability) | ติดขัดเมื่อมีหลายเซิร์ฟเวอร์ | ขยายตัวได้ง่าย (stateless) |
+| ความเข้ากันได้กับ frontend ปัจจุบัน | ต้องมี cookie/session management | ต้องเก็บ token ใน localStorage/memory |
+| การเพิกถอนสิทธิ์ทันที | ทำได้ง่าย (ลบ session) | ทำได้ยาก (ต้องมี blacklist หรืออายุโทเค็นสั้น) |
+| ความเหมาะสมกับโครงการนี้ | เหมาะหาก frontend และ backend อยู่บนโดเมนเดียวกัน | เหมาะหากอาจแยกโดเมนในอนาคต |
+
+7.2 ข้อเสนอแนะ: ใช้ JWT-based authentication (Proposed design)
+   เหตุผล:
+   - Frontend และ backend เป็นโครงการแยกกัน อาจรันบนพอร์ต/โดเมนต่างกัน
+   - Express 5 ไม่มี session middleware ในตัว ต้องติดตั้งเพิ่ม
+   - JWT ไม่ต้องจัดการ session state ฝั่งเซิร์ฟเวอร์ เหมาะกับสถาปัตยกรรม stateless
+   - สามารถฝัง role และ permissions ไว้ใน token payload ได้
+   - ตั้งอายุโทเค็นสั้น (เช่น 1-8 ชั่วโมง) และใช้ refresh token หากจำเป็น
+
+7.3 โครงสร้าง JWT payload ที่เสนอ (Proposed design)
+   ```json
+   {
+     "sub": "USR-001",
+     "username": "wittawat.p",
+     "role": "superadmin",
+     "department": "ศูนย์เทคโนโลยีสารสนเทศและการสื่อสาร",
+     "permissions": ["create_doc", "approve_doc", "publish_direct", "delete_doc", "manage_users", "view_audit"],
+     "exp": 1737000000
+   }
+   ```
+
+7.4 สิ่งที่ยังไม่ทราบ (Unknown)
+   - จะใช้ SSO ของกระทรวงการคลัง (MOF Central SSO / OAuth2 / OpenID Connect) หรือไม่?
+   - อายุโทเค็น JWT ควรเป็นเท่าใด?
+   - จะใช้ refresh token หรือไม่?
+
+================================================================================
+8. แมทริกซ์สิทธิ์ (Permission Matrix)
+================================================================================
+
+| สิทธิ์ | superadmin | director | officer | viewer | หมายเหตุ |
+|--------|-----------|----------|---------|--------|----------|
+| create_doc | ✅ Allowed | ✅ Allowed | ✅ Allowed | ❌ Denied | officer/ต้องมีสิทธิ์ในแผนกตนเอง |
+| approve_doc | ✅ Allowed | ✅ Allowed (แผนกตนเอง) | ❌ Denied | ❌ Denied | director ต้องจำกัดแผนกที่รับผิดชอบ [Unknown] |
+| publish_direct | ✅ Allowed | ❌ Denied | ✅ Conditional | ❌ Denied | officer ต้องมีสิทธิ์ publish_direct ในระดับผู้ใช้ |
+| delete_doc | ✅ Allowed | ✅ Allowed (แผนกตนเอง) | ✅ Allowed (แผนกตนเอง) | ❌ Denied | soft delete เท่านั้น permanent delete เฉพาะ superadmin |
+| manage_users | ✅ Allowed | ❌ Denied | ❌ Denied | ❌ Denied | เฉพาะ superadmin เท่านั้น |
+| view_audit | ✅ Allowed | ❌ Denied | ❌ Denied | ❌ Denied | เฉพาะ superadmin เท่านั้น |
+
+หมายเหตุ:
+- ✅ Allowed = อนุญาตโดยไม่มีเงื่อนไขเพิ่มเติม
+- ✅ Conditional = อนุญาตภายใต้เงื่อนไขบางประการ (เช่น officer ต้องมี publish_direct ใน permissions)
+- ✅ Allowed (แผนกตนเอง) = อนุญาตเฉพาะเอกสารในแผนกที่ผู้ดูแลระบบรับผิดชอบ
+- ❌ Denied = ไม่อนุญาตเด็ดขาด
+- การจำกัดการเข้าถึงข้อมูลระดับแผนก (department-level data access) ยังต้องยืนยัน
+  ว่าผู้อำนวยการและเจ้าหน้าที่สามารถเข้าถึงเอกสารของแผนกอื่นได้หรือไม่ [Unknown]
+
+8.1 สิ่งที่ยังไม่ทราบ (Unknown)
+   - ผู้อำนวยการสามารถอนุมัติเอกสารของแผนกใดได้บ้าง?
+   - เจ้าหน้าที่สามารถแก้ไขเอกสารหลังจากส่งขออนุมัติแล้วหรือไม่?
+   - เอกสารที่เผยแพร่แล้วแก้ไขได้โดยตรงหรือไม่?
+
+================================================================================
+9. ข้อเสนอสัญญา REST API (REST API Contract Proposal)
+================================================================================
+
+รูปแบบการตอบกลับมาตรฐาน (Proposed design):
+```json
+// ความสำเร็จ
+{ "success": true, "data": {... }, "pagination": {... }, "message": "..." }
+
+// ความล้มเหลว
+{ "success": false, "error_code": "VALIDATION_FAILED", "message": "...", "errors": {... } }
+```
+
+รหัสสถานะ HTTP ที่ใช้: 200, 201, 204, 400, 401, 403, 404, 409, 500, 503
+
+9.1 กลุ่มที่ 1: การยืนยันตัวตน (Authentication)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 1 | POST | /api/v1/auth/login | ยืนยันตัวตน รับ JWT token | ไม่ต้อง | — |
+| 2 | GET | /api/v1/auth/me | ดึงโปรไฟล์ผู้ใช้ปัจจุบัน | ต้อง | — |
+| 3 | PUT | /api/v1/users/profile | แก้ไขโปรไฟล์ส่วนตัว | ต้อง | — |
+
+ตัวอย่าง request/login:
+```json
+{ "username": "wittawat.p", "password": "..." }
+```
+ตัวอย่าง response/login:
+```json
+{ "success": true, "data": { "token": "JWT_TOKEN", "user": { "id": "USR-001", "role": "superadmin", "name": "ดร.วิทวัส พัฒนพงศ์", "permissions": [...] } } }
+```
+
+9.2 กลุ่มที่ 2: รายการเอกสารสาธารณะและการค้นหา (Public Documents)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 4 | GET | /api/v1/documents/public | ดึงเอกสารที่เผยแพร่แล้ว พร้อมค้นหา/กรอง/แบ่งหน้า | ไม่ต้อง | — |
+| 5 | GET | /api/v1/documents/stats | สถิติเอกสารแยกตามหมวดหมู่ | ไม่ต้อง | — |
+
+Query parameters: page, limit, search, category, department, urgency, year, sort
+
+9.3 กลุ่มที่ 3: รายละเอียดเอกสาร (Document Details)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 6 | GET | /api/v1/documents/{id} | ดึงรายละเอียดเอกสารฉบับเต็ม | ต้อง (ถ้าไม่เผยแพร่) | view_audit หรือเป็นเจ้าของเอกสาร |
+
+9.4 กลุ่มที่ 4: สร้างและแก้ไขเอกสาร (Document Creation & Editing)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 7 | POST | /api/v1/documents | สร้างเอกสารใหม่ | ต้อง | create_doc |
+| 8 | PUT | /api/v1/documents/{id} | แก้ไขข้อมูลเอกสาร | ต้อง | create_doc หรือเป็นเจ้าของเอกสาร |
+
+ตัวอย่าง request/create document:
+```json
+{
+  "category": "ฝึกอบรม/สัมมนา",
+  "doc_type": "file",
+  "display_scope": "both",
+  "link_url": "",
+  "period": "20 พ.ย. 2569 - 22 พ.ย. 2569",
+  "period_start": "2026-11-20",
+  "period_end": "2026-11-22",
+  "period_mode": "range",
+  "doc_no": "กค 0201.2/ว 1150",
+  "title": "...",
+  "description": "...",
+  "note": "ส่งให้ ผอ. พิจารณาลงนามด่วน",
+  "language": "TH",
+  "date_th": "4 พ.ย. 2569",
+  "date": "2026-11-04",
+  "department": "สำนักบริหารทรัพยากรบุคคล",
+  "urgency": "ด่วนที่สุด",
+  "requires_approval": true,
+  "is_pinned": false,
+  "file_name": "ว1150.pdf",
+  "file_size": "3.2 MB",
+  "file_data_url": "data:application/pdf;base64,..."
+}
+```
+
+9.5 กลุ่มที่ 5: การส่งขออนุมัติ (Document Submission)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 9 | POST | /api/v1/documents/{id}/submit | ส่งเอกสารขออนุมัติจากผู้อำนวยการ | ต้อง | create_doc |
+
+หมายเหตุ: การสร้างเอกสาร (POST /api/v1/documents) หาก requires_approval=true
+จะสร้างเอกสารในสถานะ pending โดยอัตโนมัติ จึงอาจไม่จำเป็นต้องมี endpoint submit แยก
+[Unknown — ต้องยืนยันกับทีม frontend]
+
+9.6 กลุ่มที่ 6: การอนุมัติของผู้อำนวยการ (Director Approval)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 10 | GET | /api/v1/director/approvals | ดึงคิวเอกสารรอพิจารณา | ต้อง | approve_doc |
+| 11 | POST | /api/v1/director/approvals/{id}/action | ผอ. อนุมัติหรือส่งคืนแก้ไข | ต้อง | approve_doc |
+
+ตัวอย่าง request/approve:
+```json
+{ "action": "approve", "approval_note": "อนุมัติให้เผยแพร่ได้", "signer_name": "นายปริญญา ศิริวัฒน์", "is_published": true }
+```
+ตัวอย่าง request/revision:
+```json
+{ "action": "revision", "approval_note": "ขอแก้ไขกำหนดการรับสมัคร", "signer_name": "นายปริญญา ศิริวัฒน์" }
+```
+
+9.7 กลุ่มที่ 7: การเผยแพร่ (Publication)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 12 | PATCH | /api/v1/documents/{id}/status | สลับ is_published / is_pinned | ต้อง | publish_direct |
+
+9.8 กลุ่มที่ 8: สถิติการเข้าชมและดาวน์โหลด (Metrics)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 13 | POST | /api/v1/documents/{id}/metrics | นับ views / downloads | ไม่ต้อง | — |
+
+ตัวอย่าง request body: `{ "type": "view" }` หรือ `{ "type": "download" }`
+
+9.9 กลุ่มที่ 9: อัปโหลดและดาวน์โหลดไฟล์ (File Upload & Download)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 14 | POST | /api/v1/files/upload | อัปโหลดไฟล์เอกสาร | ต้อง | create_doc |
+| 15 | GET | /api/v1/documents/{id}/download | ดาวน์โหลดไฟล์เอกสาร | ต้อง (ถ้าไม่เผยแพร่) | — |
+
+9.10 กลุ่มที่ 10: ถังขยะและการกู้คืน (Trash & Recovery)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 16 | GET | /api/v1/documents/trash | ดึงรายการเอกสารในถังขยะ | ต้อง | — |
+| 17 | POST | /api/v1/documents/{id}/soft-delete | ย้ายเอกสารเข้าถังขยะ | ต้อง | delete_doc |
+| 18 | POST | /api/v1/documents/{id}/recover | กู้คืนเอกสารจากถังขยะ | ต้อง | delete_doc |
+| 19 | DELETE | /api/v1/documents/{id}/permanent | ลบเอกสารถาวร | ต้อง | delete_doc (เฉพาะ superadmin สำหรับถาวร) |
+| 20 | POST | /api/v1/superadmin/trash/recover-all | กู้คืนเอกสารทั้งหมด | ต้อง | manage_users (superadmin) |
+| 21 | DELETE | /api/v1/superadmin/trash/empty | ล้างถังขยะทั้งหมด | ต้อง | manage_users (superadmin) |
+
+9.11 กลุ่มที่ 11: จัดการผู้ใช้ (User Management)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 22 | GET | /api/v1/superadmin/users | ดึงรายชื่อผู้ใช้ทั้งหมด | ต้อง | manage_users |
+| 23 | POST | /api/v1/superadmin/users | สร้างผู้ใช้ใหม่ | ต้อง | manage_users |
+| 24 | PUT | /api/v1/superadmin/users/{id} | แก้ไขข้อมูลผู้ใช้และสิทธิ์ | ต้อง | manage_users |
+| 25 | POST | /api/v1/superadmin/users/{id}/reset-password | รีเซ็ตรหัสผ่าน | ต้อง | manage_users |
+
+9.12 กลุ่มที่ 12: จัดการแผนก (Department Management)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 26 | GET | /api/v1/departments | ดึงรายชื่อแผนกทั้งหมด | ต้อง | — |
+| 27 | POST | /api/v1/departments | สร้างแผนกใหม่ | ต้อง | manage_users |
+| 28 | PUT | /api/v1/departments/{id} | แก้ไขข้อมูลแผนก | ต้อง | manage_users |
+| 29 | DELETE | /api/v1/departments/{id} | ลบแผนก | ต้อง | manage_users |
+
+หมายเหตุ: เหตุใดจึงเพิ่ม endpoint แผนกที่ไม่ได้อยู่ใน BACKEND_HANDOFF checklist?
+เพราะ frontend superadmin.html มีเมนู "จัดการแผนกและหมวดหมู่" [Verified — Report/01 ข้อ D]
+
+9.13 กลุ่มที่ 13: จัดการหมวดหมู่ (Category Management)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 30 | GET | /api/v1/categories | ดึงรายชื่อหมวดหมู่ทั้งหมด | ต้อง | — |
+| 31 | POST | /api/v1/categories | สร้างหมวดหมู่ใหม่ | ต้อง | manage_users |
+| 32 | PUT | /api/v1/categories/{id} | แก้ไขข้อมูลหมวดหมู่ | ต้อง | manage_users |
+| 33 | DELETE | /api/v1/categories/{id} | ลบหมวดหมู่ | ต้อง | manage_users |
+
+9.14 กลุ่มที่ 14: บันทึกตรวจสอบ (Audit Logs)
+
+| # | Method | URL | วัตถุประสงค์ | Auth Required | Permission |
+|---|--------|-----|-------------|---------------|------------|
+| 34 | GET | /api/v1/audit-logs | ดึงประวัติ audit log | ต้อง | view_audit |
+| 35 | POST | /api/v1/audit-logs/export | ส่งออก audit log เป็น CSV/Excel | ต้อง | view_audit |
+
+9.15 การตรวจสอบความครบถ้วนของ API (API Completeness Check)
+
+เปรียบเทียบกับฟังก์ชัน frontend จริง:
+
+| ฟังก์ชัน frontend | Endpoint ที่ครอบคลุม | สถานะ |
+|------------------|---------------------|--------|
+| loadDocuments() (app.js) | GET /api/v1/documents/public | ✅ |
+| openDocModal() (app.js) | GET /api/v1/documents/{id} | ✅ |
+| downloadDoc() (app.js) | POST /api/v1/documents/{id}/metrics + GET /api/v1/documents/{id}/download | ✅ |
+| toggleStar() (app.js) | [Unknown] — ปัจจุบันเก็บใน LocalStorage vayupak_starred ต้องตัดสินใจว่าจะย้ายไป backend หรือไม่ | [Unknown] |
+| submitCreateDocForm() (admin.html) | POST /api/v1/documents | ✅ |
+| saveDirectorEdit() (director.html) | PUT /api/v1/documents/{id} | ✅ |
+| approveDocument() (director.html) | POST /api/v1/director/approvals/{id}/action | ✅ |
+| rejectDocument() (director.html) | POST /api/v1/director/approvals/{id}/action | ✅ |
+| executeDelete() (admin.html) | POST /api/v1/documents/{id}/soft-delete | ✅ |
+| recoverDoc() (admin.html) | POST /api/v1/documents/{id}/recover | ✅ |
+| permanentDeleteDoc() (admin.html) | DELETE /api/v1/documents/{id}/permanent | ✅ |
+| loadUsersData() (superadmin.html) | GET /api/v1/superadmin/users | ✅ |
+| saveUserForm() (superadmin.html) | POST, PUT /api/v1/superadmin/users | ✅ |
+| toggleUserStatus() (superadmin.html) | PUT /api/v1/superadmin/users/{id} | ✅ |
+| deleteUser() (superadmin.html) | DELETE /api/v1/superadmin/users/{id} | [Missing] — ไม่มีใน checklist เดิม ต้องเพิ่ม |
+| confirmResetPassword() (superadmin.html) | POST /api/v1/superadmin/users/{id}/reset-password | ✅ |
+| renderAuditLogsTable() (superadmin.html) | GET /api/v1/audit-logs | ✅ |
+| exportAuditLog() (superadmin.html) | POST /api/v1/audit-logs/export | ✅ |
+| renderSuperRecoveryView() (superadmin.html) | POST /api/v1/superadmin/trash/recover-all, DELETE /api/v1/superadmin/trash/empty | ✅ |
+| renderMasterDocsTable() (superadmin.html) | GET /api/v1/superadmin/documents | [Missing] — ต้องเพิ่มสำหรับควบคุมเอกสารทุกสำนัก |
+| saveSuperAdminEditDoc() (superadmin.html) | PUT /api/v1/documents/{id} | ✅ |
+| confirmDeleteMasterDoc() (superadmin.html) | POST /api/v1/documents/{id}/soft-delete | ✅ |
+| initApprovalData() (director.html) | GET /api/v1/director/approvals | ✅ |
+| renderPendingCards() (director.html) | GET /api/v1/director/approvals | ✅ |
+| renderPublicDocsTable() (director.html) | GET /api/v1/documents/public | ✅ |
+
+ขาดไป (Missing operations):
+- DELETE /api/v1/superadmin/users/{id} — สำหรับลบผู้ใช้ (มีในฟังก์ชัน deleteUser แต่ไม่มีใน checklist)
+- GET /api/v1/superadmin/documents — สำหรับควบคุมเอกสารทุกสำนัก (มีใน superadmin.html)
+- POST /api/v1/documents/{id}/submit — สำหรับส่งขออนุมัติ (อาจรวมใน POST /api/v1/documents แล้ว)
+- Starred documents endpoint — ปัจจุบันเก็บใน LocalStorage เท่านั้น
+
+ซ้ำซ้อน (Duplicated operations):
+- POST /api/v1/documents ใช้ทั้งสร้างใหม่และแก้ไข (กรณีมี editId) — backend ต้องแยกตรวจสอบว่าเป็นสร้างใหม่หรือแก้ไข
+- PATCH /api/v1/documents/{id}/status ใช้ทั้ง publish และ pin — backend ต้องแยกตรวจสอบจาก request body
+
+ไม่สอดคล้อง (Inconsistencies):
+- BACKEND_HANDOFF.txt ระบุ 18 API แต่ checklist มี 22 เส้น — แก้ไขโดยนับแยกตาม method+path จริงได้ 35 endpoint ตามตารางข้างต้น
+- ฟิลด์ file_data_url ใน request create document — frontend ส่ง Base64 แต่ backend ควรแปลงเป็นไฟล์จริง [ต้องตัดสินใจ Option A หรือ B]
+
+================================================================================
+10. การออกแบบการจัดเก็บไฟล์ (File Storage Design)
+================================================================================
+
+10.1 การเปรียบเทียบสองแนวทาง (Proposed design)
+
+| เกณฑ์ | Option A: Base64 JSON Upload | Option B: Multipart Upload |
+|--------|------------------------------|----------------------------|
+| รูปแบบ request | application/json พร้อม file_data_url (Base64 string) | multipart/form-data พร้อมไฟล์ไบนารี |
+| ความเข้ากันได้กับ frontend ปัจจุบัน | สูง (frontend ส่ง Base64 อยู่แล้ว ไม่ต้องแก้โค้ด frontend) | ต่ำ (ต้องแก้ frontend ให้ส่ง FormData แทน) |
+| การใช้หน่วยความจำ | สูงมาก (Base64 ขยายขนาดประมาณ 33% เก็บใน JSON string) | ต่ำ (สตรีมไฟล์ directement ไปยัง disk) |
+| ข้อจำกัดขนาดไฟล์ | จำกัดโดย express.json limit (ปัจจุบัน 2MB) เหมาะกับไฟล์เล็กเท่านั้น | จำกัดโดย middleware multipart (สามารถตั้งค่าได้หลายร้อย MB) |
+| ความซับซ้อนในการ implement backend | ต่ำ (รับ JSON แล้วถอดรหัส Base64) | ปานกลาง (ต้องใช้ multer หรือเทียบเท่า) |
+| การจัดเก็บไฟล์ | ถอดรหัส Base64 แล้วเขียนไฟล์ลง disk | เขียนไฟล์จาก stream ลง disk โดยตรง |
+| ข้อแนะนำ | ใช้กรณีห้ามแก้ frontend โดยเด็ดขาด | **แนะนำสำหรับ production** |
+
+10.2 ข้อเสนอแนะ: ใช้ Option B (Multipart Upload) (Proposed design)
+   เหตุผล: เหมาะสมสำหรับ production เพราะไม่เก็บ Base64 ในฐานข้อมูล
+   รองรับไฟล์ขนาดใหญ่ และใช้หน่วยความจำอย่างมีประสิทธิภาพ
+
+   อย่างไรก็ตาม หากมีเงื่อนไขห้ามแก้ frontend โดยเด็ดขาด
+   Backend API ต้องรองรับฟิลด์ file_data_url ในรูปแบบ Base64 String
+   แล้ว backend ต้องถอดรหัสและบันทึกเป็นไฟล์บน disk เอง
+
+10.3 โครงสร้างโฟลเดอร์เก็บไฟล์ (Proposed design)
+   ```
+   storage/
+   └── uploads/
+       └── documents/
+           └── 2026/
+               └── 11/
+                   └── ว1150_อบรมบริหารความเสี่ยง.pdf
+   ```
+
+10.4 กลยุทธ์ตั้งชื่อไฟล์ (Proposed design)
+   - ใช้รูปแบบ: `{original_name}_{timestamp}_{random}.{ext}`
+   - ตัวอย่าง: ว1150_อบรมบริหารความเสี่ยง_20261116_abc123.pdf
+   - ป้องกันการทับไฟล์เดิมและปัญหาชื่อไฟล์ภาษาไทยกับระบบไฟล์
+
+10.5 เมตाडาตาของไฟล์ (Proposed design)
+   ตาราง attachments เก็บ: file_name, file_path, file_size_text, file_size_bytes,
+   mime_type, created_at
+
+10.6 นามสกุลไฟล์ที่อนุญาต (Proposed design)
+   - .pdf (application/pdf)
+   - .doc (application/msword)
+   - .docx (application/vnd.openxmlformats-officedocument.wordprocessingml.document)
+
+10.7 การตรวจสอบ MIME type (Proposed design)
+   - ตรวจสอบทั้งนามสกุลไฟล์และ magic bytes ของไฟล์จริง
+   - ไม่เชื่อถือเฉพาะ Content-Type จาก client เท่านั้น
+
+10.8 ขีดจำกัดขนาดไฟล์ (Proposed design)
+   - แนะนำ: 50 MB ต่อไฟล์ (ตามที่ระบุใน BACKEND_HANDOFF.txt ข้อ 8.1)
+   - ตั้งค่าใน multer หรือ middleware ที่เทียบเท่า
+
+10.9 การจัดการชื่อไฟล์ซ้ำ (Proposed design)
+   - เพิ่ม timestamp และ random string ต่อท้ายชื่อไฟล์ก่อนนามสกุล
+   - เก็บชื่อไฟล์ต้นฉบับใน attachments.file_name แยกจาก file_path
+
+10.10 กลไกดาวน์โหลดที่ปลอดภัย (Proposed design)
+   - ใช้ endpoint GET /api/v1/documents/{id}/download
+   - ตรวจสอบสิทธิ์ก่อนส่งไฟล์
+   - ส่ง header Content-Disposition: attachment; filename="<file_name>"
+   - ตรวจสอบ path traversal (ไม่ใช้ path จากผู้ใช้โดยตรง ใช้ file_path จาก DB)
+
+10.11 การป้องกัน path traversal (Proposed design)
+   - ไม่อนุญาตให้ผู้ใช้ระบุ path สำหรับอ่านไฟล์
+   - ใช้ file_path ที่เก็บในฐานข้อมูลเท่านั้น
+   - ตรวจสอบว่า path ที่เข้าถึงอยู่ภายใต้ storage/uploads/ เท่านั้น
+
+10.12 การลบและกู้คืนไฟล์ (Proposed design)
+   - เมื่อ soft-delete เอกสาร: ไม่ลบไฟล์จริง (เก็บไว้สำหรับกู้คืน)
+   - เมื่อ recover เอกสาร: ไม่ต้องทำอะไรเพิ่ม (ไฟล์ยังอยู่)
+   - เมื่อ permanent-delete เอกสาร: ลบไฟล์จริงจาก disk พร้อมกับลบแถวใน attachments
+   - เมื่อ empty trash: ลบไฟล์จริงของเอกสารทั้งหมดในถังขยะ
+
+================================================================================
+11. บันทึกตรวจสอบและความสมบูรณ์ของข้อมูล (Audit Log & Data Integrity)
+================================================================================
+
+11.1 การออกแบบตาราง audit_logs (Proposed design)
+   ดูรายละเอียดในหัวข้อ 4.2.6
+
+   คอลัมน์สำคัญ:
+   - id (SERIAL PK)
+   - user_id (VARCHAR FK → users.id)
+   - user_name (VARCHAR) — เก็บชื่อผู้ใช้ ณ เวลาที่กระทำ (สำหรับกรณีผู้ใช้ถูกลบในภายหลัง)
+   - action (VARCHAR NOT NULL) — เช่น "สร้างเอกสาร", "อนุมัติเอกสาร", "ส่งคืนแก้ไข", "ลบเอกสาร", "กู้คืนเอกสาร", "ลบถาวร", "สร้างผู้ใช้", "แก้ไขผู้ใช้"
+   - target (VARCHAR) — เช่น "เอกสาร", "ผู้ใช้", "แผนก", "หมวดหมู่"
+   - target_id (VARCHAR) — รหัสของเป้าหมาย
+   - ip_address (VARCHAR) — IP ของผู้ใช้
+   - user_agent (VARCHAR) — ข้อมูล browser ของผู้ใช้
+   - status (VARCHAR DEFAULT 'success') — 'success' หรือ 'failed'
+   - changes (JSONB) — การเปลี่ยนแปลงก่อนและหลัง (เช่น {"approval_status": {"from": "pending", "to": "approved"}})
+   - created_at (TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
+
+11.2 การทำงานร่วมกับ database transactions (Proposed design)
+   - การบันทึก audit log ควรทำใน transaction เดียวกับการเปลี่ยนแปลงข้อมูลหลัก
+   - ตัวอย่าง: เมื่ออนุมัติเอกสาร ให้เริ่ม transaction → อัปเดต documents → INSERT audit_logs → COMMIT
+   - หาก transaction ล้มเหลว audit log จะไม่ถูกบันทึก ทำให้ข้อมูลไม่ขาดตก
+
+11.3 การบันทึกสำหรับการดำเนินการสำคัญ (Proposed design)
+
+| การดำเนินการ | action | target | target_id | changes |
+|-------------|--------|--------|-----------|---------|
+| สร้างเอกสาร | สร้างเอกสาร | เอกสาร | document_id | {"approval_status": null, "to": "pending"} |
+| อนุมัติเอกสาร | อนุมัติและลงนาม | เอกสาร | document_id | {"approval_status": {"from": "pending", "to": "approved"}, "is_published": {"from": false, "to": true}} |
+| ส่งคืนแก้ไข | ส่งคืนแก้ไข | เอกสาร | document_id | {"approval_status": {"from": "pending", "to": "revision"}} |
+| ลบเอกสาร (ซอฟต์) | ลบเอกสาร | เอกสาร | document_id | {"deleted_at": null, "to": "<timestamp>"} |
+| กู้คืนเอกสาร | กู้คืนเอกสาร | เอกสาร | document_id | {"deleted_at": "<timestamp>", "to": null} |
+| ลบถาวร | ลบถาวร | เอกสาร | document_id | {"deleted_at": "<timestamp>", "action": "permanent_delete"} |
+| สร้างผู้ใช้ | สร้างผู้ใช้ | ผู้ใช้ | user_id | {"role": null, "to": "officer"} |
+| แก้ไขผู้ใช้ | แก้ไขผู้ใช้ | ผู้ใช้ | user_id | {"status": {"from": "active", "to": "suspended"}} |
+
+11.4 มาตรการป้องกันการลบถาวรโดยบังเอิญ (Proposed design)
+   - soft delete เป็นค่าเริ่มต้น (deleted_at ตั้งค่าแทนการลบแถว)
+   - permanent delete อนุญาตเฉพาะ superadmin เท่านั้น
+   - ก่อน permanent delete ต้องมี confirmation รหัสผ่านหรือการยืนยันสองชั้น
+   - audit log ต้องบันทึกการลบถาวรทุกครั้ง พร้อมผู้ใช้ที่กระทำและเวลา
+   - พิจารณาทำระบบ backup ก่อนทำ permanent delete เป็นประจำ
+
+================================================================================
+12. กลยุทธ์การย้ายข้อมูลและข้อมูลเริ่มต้น (Migration Strategy)
+================================================================================
+
+12.1 แหล่งข้อมูลเริ่มต้นที่เป็นไปได้ (Proposed design + Inference)
+   - assets/data/documents.json — 14 เอกสารเมล็ดพันธุ์ สามารถใช้เป็น seed data
+     สำหรับตาราง documents ได้ทันที
+   - DEFAULT_USERS ใน superadmin.html — 8 ผู้ใช้เมล็ดพันธุ์ สามารถใช้เป็น seed data
+     สำหรับตาราง users ได้
+   - DEFAULT_APPROVAL_DOCS ใน director.html — ข้อมูลตัวอย่างคิวรอลงนาม
+   - DEFAULT_AUDIT_LOGS ใน superadmin.html — 5 บันทึกตัวอย่าง
+   - LocalStorage โครงสร้าง 7 คีย์ — สามารถสคริปต์อ่านแล้วนำเข้าไปยัง PostgreSQL
+
+12.2 กลยุทธ์การนำเข้าที่ปลอดภัย (Proposed design)
+   - แยกข้อมูลตัวอย่าง (sample/mock data) ออกจากข้อมูลจริง (verified real data)
+   - ใช้ตารางแยกหรือคอลัมน์ is_sample_data เพื่อทำเครื่องหมายข้อมูลตัวอย่าง
+   - ไม่ควรนำเข้าข้อมูล LocalStorage โดยตรงโดยไม่ผ่านการทำความสะอาด (data cleansing)
+   - IDs ต้องถูก map ใหม่ (frontend ใช้ id ตัวเลข เช่น 1-14, backend อาจใช้ SERIAL)
+   - ความสัมพันธ์ระหว่างตารางต้องถูกสร้างใหม่หลังจากนำเข้าข้อมูลแล้ว
+   - ฟิลด์ที่ขาดหายไป (เช่น category_label, approved_by) ให้กำหนดค่าเริ่มต้นหรือ null
+
+12.3 การจัดการไฟล์ระหว่างย้ายข้อมูล (Proposed design)
+   - ไฟล์ใน documents.json ไม่มีเนื้อหาจริง (มีแต่ file_name และ file_size)
+   - ไม่สามารถนำเข้าไฟล์จริงได้จาก frontend ต้องสร้างไฟล์ตัวอย่างหรือขอให้ผู้ใช้ระบุ
+   - file_data_url (Base64) ใน frontend ไม่ควรนำเข้าไปยัง PostgreSQL โดยตรง
+
+12.4 สิ่งที่ยังไม่ทราบ (Unknown)
+   - ตาราง departments และ categories ควรมีข้อมูลเริ่มต้นอะไรบ้าง?
+   - จะนำเข้าข้อมูลจาก LocalStorage ของผู้ใช้จริงหรือไม่?
+   - รหัสผ่านของผู้ใช้เมล็ดพันธุ์จะกำหนดอย่างไร (ต้อง hash ก่อนเก็บใน DB)?
+
+================================================================================
+13. แผนการบูรณาการกับฝั่งหน้า (Frontend Integration Plan)
+================================================================================
+
+13.1 การปรับเปลี่ยน frontend ที่จำเป็น (Proposed design)
+   - เปลี่ยนการอ่าน/เขียน LocalStorage เป็นการเรียก fetch API
+   - เพิ่ม JWT token ใน header Authorization ของทุกคำขอที่ต้องสิทธิ์
+   - เปลี่ยนการอัปโหลดไฟล์จาก Base64 Data URL เป็น multipart/form-data (ถ้าเลือก Option B)
+   - เพิ่มการจัดการข้อผิดพลาด HTTP 401 (ยังไม่ได้ยืนยันตัวตน) และ 403 (ไม่มีสิทธิ์)
+   - เพิ่มหน้า login สำหรับยืนยันตัวตนกับ backend
+
+13.2 ฟังก์ชัน frontend ที่ต้องปรับให้ใช้ API (Proposed design)
+
+| LocalStorage Key | การแนะนำ | เหตุผล |
+|-----------------|----------|--------|
+| vayupak_starred | คงไว้ฝั่ง client หรือย้ายไป backend | ถ้าต้องการซิงก์ข้ามอุปกรณ์ ต้องย้ายไป backend (ตาราง starred_documents) |
+| vayupak_admin_docs | ย้ายไป backend storage | แทนที่ด้วยตาราง documents |
+| vayupak_director_docs | ย้ายไป backend storage | แทนที่ด้วยสถานะ approval_status ในตาราง documents |
+| vayupak_trash_docs | ย้ายไป backend storage | แทนที่ด้วย deleted_at ในตาราง documents |
+| vayupak_users | ย้ายไป backend storage | แทนที่ด้วยตาราง users |
+| vayupak_audit_logs | ย้ายไป backend storage | แทนที่ด้วยตาราง audit_logs |
+| preferred_font_size | คงไว้ฝั่ง client | เป็น UI preference ของ client ไม่จำเป็นต้องเก็บใน DB |
+
+13.3 หน้าที่ต้องปรับปรุงและฟังก์ชันที่เกี่ยวข้อง (Proposed design)
+
+| หน้า | ฟังก์ชันที่ต้องปรับ | การเปลี่ยนแปลงหลัก |
+|------|-------------------|-------------------|
+| index.html | loadDocuments(), openDocModal(), downloadDoc(), toggleStar() | เรียก API แทน LocalStorage |
+| admin.html | submitCreateDocForm(), executeDelete(), recoverDoc(), permanentDeleteDoc(), loadInitialData(), saveToStorage() | เรียก API แทน LocalStorage |
+| director.html | initApprovalData(), approveDocument(), rejectDocument(), syncToPublicDocs(), dirRecoverDoc(), dirPermanentDelete() | เรียก API แทน LocalStorage |
+| superadmin.html | loadUsersData(), saveUsersToStorage(), saveUserForm(), deleteUser(), confirmResetPassword(), renderAuditLogsTable(), superRecoverAllDocs(), superEmptyTrashConfirm() | เรียก API แทน LocalStorage |
+
+13.4 สิ่งที่ควรคงไว้ (Proposed design)
+   - UI และธีมสีของแต่ละบทบาท (officer = สีน้ำเงิน, director = สีส้ม, superadmin = สีม่วง)
+   - เมนูข้างและแท็บการนำทาง
+   - การแสดงผลเอกสารผ่าน iframe (สำหรับ PDF)
+   - การแจ้งเตือน toast
+   - การปรับขนาดตัวอักษร (preferred_font_size)
+
+13.5 สิ่งที่ยังไม่ทราบ (Unknown)
+   - frontend จะยอมให้แก้ไขโค้ดเพื่อรองรับ API หรือไม่?
+   - จะสร้างหน้า login ใหม่หรือใช้วิธีอื่นในการยืนยันตัวตน?
+   - Starred documents จะซิงก์ข้ามอุปกรณ์หรือไม่?
+
+================================================================================
+14. ข้อพิจารณาด้านความปลอดภัย (Security Considerations)
+================================================================================
+
+14.1 ความเสี่ยงที่พบในระบบปัจจุบัน (Verified from source code)
+   - ไม่มีระบบยืนยันตัวตนที่แท้จริง ไม่มีหน้า login, ไม่มี JWT/Bearer token
+     [Verified — Report/01 ข้อ K]
+   - ไม่มีการบังคับสิทธิ์บนฝั่งเซิร์ฟเวอร์ ทุกอย่างบังคับเฉพาะฝั่ง client
+     [Verified — Report/01 ข้อ K]
+   - ผู้ใช้สามารถแก้ไขข้อมูลใน LocalStorage ได้โดยตรงผ่าน DevTools
+     [Verified — Report/01 ข้อ K]
+   - ไม่มีการตรวจสอบหรือล้างข้อมูลนำเข้า (input sanitization) ก่อนบันทึกลง LocalStorage
+     [Verified — Report/01 ข้อ K]
+   - ไม่มีการป้องกัน CSRF
+     [Verified — Report/01 ข้อ K]
+   - audit log ฮาร์ดคoded IP เป็น "10.240.12.88" และผู้ใช้ "ดร.วิทวัส พัฒนพงศ์"
+     [Verified — superadmin.html:~1795–1800]
+   - การเก็บไฟล์เป็น Base64 ใน LocalStorage อาจทำให้ขนาดเกินขีดจำกัดและเปิดเผยเนื้อหาไฟล์
+     [Verified — Report/01 ข้อ K]
+   - การแสดงตัวอย่าง PDF ผ่าน iframe อาจมีความเสี่ยง clickjacking หากไม่ตั้งค่า
+     X-Frame-Options / Content-Security-Policy
+     [Verified — Report/01 ข้อ K]
+
+14.2 มาตรการรักษาความปลอดภัยที่แนะนำ (Proposed design)
+   - สร้างระบบยืนยันตัวตน (login, JWT/session) และตรวจสอบสิทธิ์บนฝั่งเซิร์ฟเวอร์ทุก endpoint
+   - ไม่เชื่อถือข้อมูลจากฝั่ง client ต้องตรวจสอบและล้างข้อมูลนำเข้าทั้งหมดบนเซิร์ฟเวอร์
+   - เก็บไฟล์ใน storage แยกต่างหากและควบคุมการเข้าถึงผ่าน signed URL หรือ endpoint ที่ตรวจสอบสิทธิ์
+   - เพิ่มหัวข้อคำตอบด้านความปลอดภัย: Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, Strict-Transport-Security
+   - บันทึกการตรวจสอบควรบันทึก user_id, ip จริง, user-agent, เวลา และการดำเนินการบนฝั่งเซิร์ฟเวอร์
+   - จำกัด CORS origin ให้ตรงกับ frontend domain เท่านั้น (ปัจจุบันเปิดกว้าง)
+   - เพิ่ม rate limiting middleware
+   - ตั้งค่า NODE_ENV = "production" ในสภาพแวดล้อมจริง
+
+14.3 สิ่งที่ยังไม่ทราบ (Unknown)
+   - ข้อกำหนดด้านความปลอดภัยและการปฏิบัติตามกฎระเบียบของภาครัฐไทยที่ระบบต้องเป็นไปตาม?
+
+================================================================================
+15. สิ่งที่ยังไม่ทราบและข้อตัดสินใจ (Unresolved Questions)
+================================================================================
+
+คำถามที่ต้องได้รับคำตอบก่อนเริ่มการพัฒนา (เรียงตามลำดับความสำคัญ):
+
+1. ผู้อำนวยการสามารถอนุมัติเอกสารของแผนกใดได้บ้าง (จำกัดแผนกที่รับผิดชอบหรือไม่)?
+   [สนับสนุนโดยความไม่แน่ชัดในการออกแบบการกรองแผนกของ director]
+
+2. เจ้าหน้าที่สามารถแก้ไขเอกสารหลังจากส่งขออนุมัติแล้วหรือไม่?
+   [สนับสนุนโดยเวิร์กโฟลว์ revision ที่อาจต้องการการแก้ไขแล้วส่งใหม่]
+
+3. เอกสารที่เผยแพร่แล้วแก้ไขโดยตรงได้หรือไม่ (ต้องส่งอนุมัติใหม่หรือไม่)?
+   [สนับสนุนโดยสถานะ is_published และ approval_status]
+
+4. เมื่อเอกสารถูกย้ายไปถังขยะ ไฟล์แนบจะเกิดอะไรขึ้น (เก็บไว้หรือลบพร้อมกัน)?
+   [สนับสนุนโดยการออกแบบตาราง attachments และ documents]
+
+5. การลบถาวรสามารถทำได้โดยบทบาทใดบ้าง (เฉพาะ superadmin หรือหลายบทบาท)?
+   [สนับสนุนโดยแมทริกซ์สิทธิ์ delete_doc]
+
+6. หมวดหมู่เป็นส่วนกลางหรือเฉพาะแผนก (categories global หรือ per-department)?
+   [สนับสนุนโดยตาราง categories ที่มี department_id เป็น FK]
+
+7. ผู้ใช้สามารถอยู่ในหลายแผนกพร้อมกันหรือไม่?
+   [สนับสนุนโดยตาราง users ที่มี department_id เดียว (N:1) — ถ้าต้องการหลายแผนกต้องมีตารางกลาง]
+
+8. เลขที่หนังสือ (doc_no) ไม่ซ้ำกันทั่วระบบหรือไม่ซ้ำภายในแผนก?
+   [สนับสนุนโดย unique constraint ของ doc_no ในตาราง documents]
+
+9. Starred documents จะซิงก์ข้ามอุปกรณ์หรือไม่ (ถ้าต้องการ ต้องสร้างตาราง starred_documents ใน backend)?
+   [สนับสนุนโดย LocalStorage vayupak_starred ที่เป็นฝั่ง client เท่านั้น]
+
+10. จะใช้ SSO ของกระทรวงการคลัง (MOF Central SSO / OAuth2 / OpenID Connect) หรือใช้ JWT แยกต่างหาก?
+    [สนับสนุนโดยข้อ 7.1 การเปรียบเทียบแนวทางการยืนยันตัวตน]
+
+11. อายุโทเค็น JWT ควรเป็นเท่าใด และจะใช้ refresh token หรือไม่?
+    [สนับสนุนโดยข้อ 7.2 ข้อเสนอแนะการใช้ JWT]
+
+12. ขีดจำกัดขนาดไฟล์สูงสุดควรเป็นเท่าใด (BACKEND_HANDhoff.txt แนะนำ 50 MB)?
+    [สนับสนุนโดยข้อ 10.8]
+
+13. ข้อกำหนดด้านความปลอดภัยและการปฏิบัติตามกฎระเบียบของภาครัฐไทยที่ระบบต้องเป็นไปตาม?
+    [สนับสนุนโดยข้อ 14.3]
+
+================================================================================
+16. เฟสการพัฒนาที่แนะนำ (Recommended Implementation Phases)
+================================================================================
+
+เฟสที่ 1: โครงสร้างพื้นฐานและฐานข้อมูล (สัปดาห์ที่ 1-2)
+   - สร้างตารางฐานข้อมูลทั้ง 6 ตาราง (departments, categories, users, attachments, documents, audit_logs)
+   - สร้าง seed data จาก documents.json, DEFAULT_USERS, DEFAULT_AUDIT_LOGS
+   - ตั้งค่า database connection pool และ migrations
+   - สร้าง middleware การยืนยันตัวตน (JWT) และการให้สิทธิ์ (role-based)
+
+เฟสที่ 2: API ด้านเอกสารและการค้นหา (สัปดาห์ที่ 3-4)
+   - สร้าง endpoint GET /api/v1/documents/public, GET /api/v1/documents/{id}
+   - สร้าง endpoint POST /api/v1/documents, PUT /api/v1/documents/{id}
+   - สร้าง endpoint PATCH /api/v1/documents/{id}/status
+   - สร้าง endpoint POST /api/v1/documents/{id}/metrics
+   - เชื่อมต่อกับ frontend index.html (หน้าสาธารณะ)
+
+เฟสที่ 3: API ด้านการอนุมัติของผู้อำนวยการ (สัปดาห์ที่ 5-6)
+   - สร้าง endpoint GET /api/v1/director/approvals
+   - สร้าง endpoint POST /api/v1/director/approvals/{id}/action
+   - เชื่อมต่อกับ frontend director.html
+
+เฟสที่ 4: API ด้านถังขยะและการกู้คืน (สัปดาห์ที่ 7-8)
+   - สร้าง endpoint GET /api/v1/documents/trash
+   - สร้าง endpoint POST /api/v1/documents/{id}/soft-delete, /recover
+   - สร้าง endpoint DELETE /api/v1/documents/{id}/permanent
+   - สร้าง endpoint POST /api/v1/superadmin/trash/recover-all, DELETE /api/v1/superadmin/trash/empty
+
+เฟสที่ 5: API ด้านการจัดการผู้ใช้และตรวจสอบ (สัปดาห์ที่ 9-10)
+   - สร้าง endpoint GET/POST/PUT /api/v1/superadmin/users
+   - สร้าง endpoint POST /api/v1/superadmin/users/{id}/reset-password
+   - สร้าง endpoint DELETE /api/v1/superadmin/users/{id}
+   - สร้าง endpoint GET /api/v1/audit-logs, POST /api/v1/audit-logs/export
+   - เชื่อมต่อกับ frontend superadmin.html
+
+เฟสที่ 6: การอัปโหลดไฟล์และไฟล์แนบ (สัปดาห์ที่ 11-12)
+   - สร้าง endpoint POST /api/v1/files/upload (multipart/form-data)
+   - สร้าง endpoint GET /api/v1/documents/{id}/download
+   - ตั้งค่าโฟลเดอร์ storage/uploads/documents/
+   - เชื่อมต่อกับ frontend form สร้างและแก้ไขเอกสาร
+
+เฟสที่ 7: การจัดการแผนกและหมวดหมู่ (สัปดาห์ที่ 13)
+   - สร้าง endpoint departments และ categories CRUD
+   - เชื่อมต่อกับ frontend superadmin.html เมนูจัดการแผนกและหมวดหมู่
+
+เฟสที่ 8: การทดสอบและการปรับปรุง (สัปดาห์ที่ 14-16)
+   - ทดสอบ integration ระหว่าง frontend และ backend
+   - ทดสอบความปลอดภัย (authentication, authorization, input validation)
+   - ทดสอบประสิทธิภาพ (pagination, search, file upload)
+   - ปรับปรุงตามข้อค้นพบจากการทดสอบ
+
+================================================================================
+17. การตัดสินใจขั้นสุดท้ายที่ต้องรอการอนุมัติจากผู้ใช้ (Final Design Decisions Requiring User Approval)
+================================================================================
+
+1. เลือก Option A (Base64 JSON) หรือ Option B (Multipart) สำหรับการอัปโหลดไฟล์?
+   [แนะนำ: Option B สำหรับ production]
+
+2. เลือก JWT-based authentication หรือ Session-based authentication?
+   [แนะนำ: JWT-based เนื่องจาก frontend และ backend แยกโครงการกัน]
+
+3. doc_no ควรไม่ซ้ำกันทั่วระบบ (global unique) หรือไม่ซ้ำภายในแผนก?
+   [ต้องยืนยันก่อนออกแบบ unique constraint]
+
+4. ผู้อำนวยการสามารถอนุมัติเอกสารของแผนกใดได้บ้าง?
+   [ต้องยืนยันก่อนออกแบบการกรองแผนกใน endpoint approvals]
+
+5. จะสร้างหน้า login ใหม่สำหรับ backend หรือไม่?
+   [ต้องยืนยันก่อนออกแบบ authentication flow]
+
+6. Starred documents จะย้ายไปเก็บใน backend หรือคงไว้ที่ LocalStorage?
+   [ต้องยืนยันก่อนออกแบบตาราง starred_documents]
+
+7. ชื่อไฟล์รายงานนี้ถูกต้องหรือไม่ (02-backend-database-api-design-proposal.txt)?
+   [backend Report/ มีเฉพาะ report.txt ไม่มีไฟล์ที่ขึ้นต้นด้วยตัวเลข]
+
+8. อนุญาตให้ดำเนินการสร้างฐานข้อมูลและ endpoint ตามข้อเสนอนี้หรือไม่?
+   [งานนี้เป็น READ-ONLY ยังไม่ได้สร้างอะไรทั้งสิ้น]
+
+================================================================================
+การยืนยันการอ่านอย่างเดียว (Read-Only Verification)
+================================================================================
+
+- รายงานนี้ถูกสร้างขึ้นเป็นไฟล์ใหม่เพียงไฟล์เดียวใน Report/ ของ backend
+- ไม่มีการแก้ไข, เพิ่ม, ลบ, หรือเขียนทับไฟล์ซอร์ซโค้ดหรือไฟล์กำหนดค่าใด ๆ
+- ไม่มีการเปลี่ยนแปลง dependency, package.json, หรือการติดตั้งไลบรารีใหม่
+- ไม่มีการสร้างฐานข้อมูล, ตาราง, migration files, หรือ seed files
+- ไม่มีการเชื่อมต่อระบบจริง (production) และไม่มีการเปิดเผยรหัสผ่านหรือข้อมูลลับใด ๆ
+- ไม่มีการหยุดกระบวนการ, รีสตาร์ทบริการ, หรือเปลี่ยนการตั้งค่าเครือข่าย/ファイร์วอลล์
+- ไม่มีการแก้ไข frontend source code หรือ backend source code ที่มีอยู่
+
+================================================================================
+สิ้นสุดรายงาน
+================================================================================

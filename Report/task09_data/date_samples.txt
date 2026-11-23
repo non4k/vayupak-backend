@@ -1,0 +1,12 @@
+
+created_at:
+  /Date(1543856400000)/
+
+updated_at:
+  /Date(1576651368177)/
+
+date_file:
+  /Date(1543899600000)/
+
+publish_start:
+  /Date(1576651368177)/

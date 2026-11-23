@@ -1,0 +1,32 @@
+Total records: 16247
+Total unique fields: 29
+Field names (sorted):
+  category_id
+  created_at
+  created_by
+  date_file
+  deleted_at
+  department_id
+  ext
+  filename
+  filename_en
+  hit
+  id
+  lang
+  note
+  number_file
+  number_new
+  old_filename
+  path
+  pin
+  publish
+  publish_start
+  site_id
+  size
+  source
+  text
+  text_en
+  token
+  type
+  updated_at
+  updated_by

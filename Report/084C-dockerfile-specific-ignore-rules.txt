@@ -1,0 +1,256 @@
+================================================================================
+84C — Vayupak Task 84C: Add Effective Dockerfile-Specific Ignore Rules
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 84C — Add Effective Dockerfile-Specific Ignore Rules
+Report number: 84C (follow-up to Reports 82, 82A, 82B, 83, 83A, 84, 84A, 84B)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: TARGETED CONFIGURATION CORRECTION — IGNORE FILES ONLY
+Report directory: C:\dev\vayupak-backend\Report
+
+================================================================================
+1. Workspace / Branch
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| Working directory | PASS | C:\dev\ministry-monorepo |
+| Git branch | PASS | feature/vayupak-monorepo |
+| Build context | PASS | `.` (monorepo root) per docker-compose.yml lines 40-41, 81-82 |
+
+================================================================================
+2. Existing Ignore File Assessment
+================================================================================
+
+| File | Exists | Active for Docker? | Notes |
+|------|--------|-------------------|-------|
+| backend/.dockerignore | YES | NO (dead/unused) | Lives next to Dockerfile, not at build context root. Docker resolves .dockerignore against context root (monorepo root), so this file is never consulted. 10 patterns: node_modules/, .env, .env.*, *.log, storage/, Report/, *.md, test/, __pycache__/, *.pyc |
+| ./.dockerignore (root) | NO | N/A | Not created per Task 84C Section 6 instruction |
+| backend/Dockerfile.dockerignore | NO (before) | N/A | Created in this task |
+| frontend/Dockerfile.dockerignore | NO (before) | N/A | Created in this task |
+
+Conclusion: Before this task, no effective .dockerignore was active for either build. The pre-existing backend/.dockerignore is preserved unchanged and remains dead/unused.
+
+================================================================================
+3. Backend Ignore Rules
+================================================================================
+
+File created: backend/Dockerfile.dockerignore
+
+| Pattern | Purpose |
+|---------|---------|
+| backend/.env | Ignore environment file with potential credentials |
+| backend/.env.* | Ignore all .env.* variant files |
+| backend/node_modules/ | Ignore Node.js dependencies directory |
+| backend/**/node_modules/ | Ignore node_modules at any depth under backend |
+| backend/storage/ | Ignore storage directory (mounted at runtime, not in image) |
+| backend/**/storage/ | Ignore storage at any depth |
+| backend/Report/ | Ignore report directory |
+| backend/**/Report/ | Ignore reports at any depth |
+| backend/test/ | Ignore test directory |
+| backend/**/test/ | Ignore tests at any depth |
+| backend/**/*.log | Ignore log files at any depth |
+| backend/**/*.md | Ignore markdown files at any depth |
+| backend/.git/ | Ignore git metadata within backend |
+
+NOT ignored (preserved):
+- backend/package.json — required for npm install
+- backend/package-lock.json — required for reproducible npm ci
+- backend/server.js — backend entry point
+- backend/src/** — application source code
+- backend/database/migrations/001_initial_schema.sql — required migration
+- backend/import-snapshot.js — snapshot import script
+
+================================================================================
+4. Frontend Ignore Rules
+================================================================================
+
+File created: frontend/Dockerfile.dockerignore
+
+| Pattern | Purpose |
+|---------|---------|
+| frontend/.env | Ignore environment file with potential credentials |
+| frontend/.env.* | Ignore all .env.* variant files |
+| frontend/node_modules/ | Ignore Node.js dependencies (if any) |
+| frontend/.git/ | Ignore git metadata within frontend |
+| frontend/into.mp4 | Unnecessary media file (~30 MB bloat) |
+| frontend/BACKEND_HANDOFF.txt | Development handoff doc, not needed at runtime |
+| frontend/BACKEND_HANDOFF_REVIEW.txt | Development handoff review doc, not needed at runtime |
+| frontend/README.md | Documentation, not needed at runtime |
+| frontend/Dockerfile | Dockerfile itself, not needed in web root |
+| frontend/docker/ | Docker-related files not needed in web root |
+| !frontend/docker/apache-vhost.conf | EXCEPTION: preserved — required by COPY command in frontend/Dockerfile line 42 |
+
+NOT ignored (preserved):
+- frontend/index.html, frontend/index.php — web entry points
+- frontend/admin.html, frontend/admin.php — admin pages
+- frontend/director.html, frontend/director.php — director pages
+- frontend/superadmin.html, frontend/superadmin.php — superadmin pages
+- frontend/assets/ — CSS, JS, images, data
+- frontend/img/ — images including Ministry.webp
+
+================================================================================
+5. Pattern Matching Verification
+================================================================================
+
+Static pattern matching performed using fnmatch against the source directory
+inventory from Report 84B (64 items: 36 backend, 28 frontend). Docker image
+build was NOT performed per Task 84C restrictions.
+
+Backend — Preserved files verified:
+| File | Status |
+|------|--------|
+| backend/package.json | PRESERVED (not ignored) |
+| backend/package-lock.json | PRESERVED (not ignored) |
+| backend/server.js | PRESERVED (not ignored) |
+| backend/src/app.js | PRESERVED (not ignored) |
+| backend/src/config/database.js | PRESERVED (not ignored) |
+| backend/src/database/migrations/001_initial_schema.sql | PRESERVED (not ignored) |
+
+Backend — Ignored files verified:
+| Pattern | Status |
+|---------|--------|
+| backend/.env | IGNORED |
+| backend/node_modules/ | IGNORED |
+| backend/test/ | IGNORED |
+| backend/Report/ | IGNORED |
+| backend/storage/ | IGNORED |
+
+Frontend — Preserved files verified:
+| File | Status |
+|------|--------|
+| frontend/index.html | PRESERVED (not ignored) |
+| frontend/index.php | PRESERVED (not ignored) |
+| frontend/admin.html | PRESERVED (not ignored) |
+| frontend/admin.php | PRESERVED (not ignored) |
+| frontend/director.html | PRESERVED (not ignored) |
+| frontend/admin.php | PRESERVED (not ignored) |
+| frontend/director.php | PRESERVED (not ignored) |
+| frontend/superadmin.html | PRESERVED (not ignored) |
+| frontend/superadmin.php | PRESERVED (not ignored) |
+| frontend/assets/css/custom.css | PRESERVED (not ignored) |
+| frontend/assets/js/app.js | PRESERVED (not ignored) |
+| frontend/img/Ministry.webp | PRESERVED (not ignored) |
+
+Frontend — Ignored files verified:
+| Pattern | Status |
+|---------|--------|
+| frontend/into.mp4 | IGNORED |
+| frontend/BACKEND_HANDOFF.txt | IGNORED |
+| frontend/BACKEND_HANDOFF_REVIEW.txt | IGNORED |
+| frontend/README.md | IGNORED |
+| frontend/Dockerfile | IGNORED |
+| frontend/docker/ | IGNORED |
+| !frontend/docker/apache-vhost.conf | PRESERVED (exception) |
+
+Note: Pattern matching performed statically without Docker build. Docker build
+would be required to confirm end-to-end ignore behavior at runtime.
+
+================================================================================
+6. Required Source Preservation
+================================================================================
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| backend/package.json not ignored | PASS | No pattern matches package.json |
+| backend/package-lock.json not ignored | PASS | No pattern matches package-lock.json |
+| Backend application source not ignored | PASS | No pattern matches backend/src/**/*.js |
+| Database migration SQL not ignored | PASS | No pattern matches backend/database/migrations/001_initial_schema.sql |
+| Backend runtime files not ignored | PASS | backend/server.js, backend/import-snapshot.js preserved |
+| Frontend index.html/index.php not ignored | PASS | No pattern matches frontend/index.* |
+| Frontend admin/director/superadmin not ignored | PASS | No pattern matches frontend/*.html, frontend/*.php |
+| Frontend assets/ not ignored | PASS | No pattern matches frontend/assets/** |
+| Frontend img/ not ignored | PASS | No pattern matches frontend/img/** |
+
+================================================================================
+7. Git Status Before / After
+================================================================================
+
+| Check | Before | After | Changed |
+|-------|--------|-------|---------|
+| Git branch | feature/vayupak-monorepo | feature/vayupak-monorepo | No |
+| Git status | M .gitignore; ?? .env.example, DEPLOYMENT.md, backend/, docker-compose.import.yml, docker-compose.yml, frontend/ | Same + 2 new files inside untracked backend/ and frontend/ directories | Only 2 new ignore files added |
+| Source files modified | None | None | No |
+| Existing .dockerignore modified | N/A | N/A | No — preserved unchanged |
+| Commit/Push | None | None | No |
+
+The two new files (backend/Dockerfile.dockerignore, frontend/Dockerfile.dockerignore)
+are inside the already-untracked backend/ and frontend/ directories (pre-existing
+from Tasks 78-82B). No existing files were modified, deleted, or moved.
+
+================================================================================
+8. Files Changed
+================================================================================
+
+| File | Action | Reason |
+|------|--------|--------|
+| backend/Dockerfile.dockerignore | Created | New Dockerfile-specific ignore rules for backend build |
+| frontend/Dockerfile.dockerignore | Created | New Dockerfile-specific ignore rules for frontend build |
+
+No other files were created, modified, or deleted.
+
+================================================================================
+9. Safety Confirmation
+================================================================================
+
+| Check | Result | Evidence |
+|-------|--------|----------|
+| No Dockerfile modified | CONFIRMED | backend/Dockerfile and frontend/Dockerfile unchanged |
+| No docker-compose.yml modified | CONFIRMED | Unchanged |
+| No application source modified | CONFIRMED | All .js, .php, .html, .sql files unchanged |
+| No .env or credential modified | CONFIRMED | Unchanged |
+| No file deleted or moved | CONFIRMED | No remove/move operations |
+| No image build performed | CONFIRMED | Per Task 84C Section 5 restriction |
+| No image pull performed | CONFIRMED | Per Task 84C Section 2 restriction |
+| No container start/stop | CONFIRMED | Per Task 84C Section 2 restriction |
+| No migration/import | CONFIRMED | Per Task 84C Section 2 restriction |
+| No database connection | CONFIRMED | Per Task 84C Section 2 restriction |
+| No storage/snapshot access | CONFIRMED | Per Task 84C Section 2 restriction |
+| No commit or push | CONFIRMED | Per Task 84C Section 2 restriction |
+| No security bypass | CONFIRMED | Per Task 84C Section 2 restriction |
+
+================================================================================
+10. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+Task 84C completed successfully:
+
+1. backend/Dockerfile.dockerignore created with 13 patterns covering .env, .env.*,
+   node_modules, storage, Report, test, *.log, *.md, and .git — all relative to
+   build context root (monorepo root). Required files (package.json,
+   package-lock.json, application source, migration SQL, runtime files) preserved.
+
+2. frontend/Dockerfile.dockerignore created with 11 patterns covering .env, .env.*,
+   node_modules, .git, into.mp4, BACKEND_HANDOFF*.txt, README.md, Dockerfile,
+   docker/ — with negation exception !frontend/docker/apache-vhost.conf to preserve
+   the file required by frontend/Dockerfile COPY command. Required web files
+   (index.*, admin.*, director.*, superadmin.*, assets/, img/) preserved.
+
+3. Pattern matching verification statically confirmed all preserve/ignore
+   requirements are met. No existing backend inventory files are incorrectly
+   ignored. Frontend inventory files correctly ignored: BACKEND_HANDOFF.txt,
+   BACKEND_HANDOFF_REVIEW.txt, Dockerfile, README.md.
+
+4. Git integrity verified: branch unchanged, only 2 new ignore files added inside
+   already-untracked directories, no existing files modified, no commit/push.
+
+5. All Task 84C safety restrictions honored: no Dockerfile changes, no
+   docker-compose.yml changes, no application source changes, no .env/credential
+   changes, no build/pull/container/database/storage operations, no commit/push.
+
+Pre-existing note: backend/.dockerignore (10 patterns) remains dead/unused because
+Docker resolves .dockerignore against the build context root, not the Dockerfile
+directory. This is a pre-existing condition from Tasks 78-82B and was not modified
+in this task. No root .dockerignore was created per Task 84C Section 6.
+
+No images were built. No commit or push was performed. Stopping per Task 84C
+stop condition — awaiting review before the next task.
+
+================================================================================
+END OF REPORT 84C
+================================================================================

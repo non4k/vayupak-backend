@@ -1,0 +1,226 @@
+================================================================================
+84D1 — Vayupak Task 84D1: Verify Migration Integrity and Exclude Docker Configuration from Runtime Images
+================================================================================
+
+Project: Vayupak e-Circular Portal
+Reference: Task 84D1 — Verify Migration Integrity and Exclude Docker Configuration from Runtime Images
+Report number: 84D1 (follow-up to Reports 82, 82A, 82B, 83, 83A, 84, 84A, 84B, 84C, 84C1, 84D, 84D-retry)
+Date: 2026-11-21
+Branch: feature/vayupak-monorepo (base commit d902f6b)
+Workspace: C:\dev\ministry-monorepo
+Mode: READ-ONLY VERIFICATION + TARGETED IGNORE-RULE CORRECTION — NO BUILD, NO CONTAINER
+Verdict: PASS
+
+================================================================================
+1. Objective
+================================================================================
+
+Address two review items from Report 84D-Retry:
+1. Verify migration integrity: confirm source migration SQL matches the file
+   inside the current backend image, and explain the size discrepancy between
+   Report 84C1 (197,609 bytes) and Report 84D-Retry (13,312 bytes).
+2. Exclude Dockerfile and Dockerfile-specific ignore files from being copied
+   into runtime images (unnecessary at runtime).
+
+No full audit re-run. No build performed in this task.
+
+================================================================================
+2. Migration Integrity Verification (READ ONLY)
+================================================================================
+
+Target file: backend/database/migrations/001_initial_schema.sql
+Image target path: /app/database/migrations/001_initial_schema.sql (backend WORKDIR /app, COPY backend/ .)
+
+--------------------------------------------------------------------------------
+2.1 Source file (host)
+--------------------------------------------------------------------------------
+
+| Attribute | Value |
+|-----------|-------|
+| Path | backend/database/migrations/001_initial_schema.sql |
+| Size (bytes) | 13,576 |
+| Size (human) | 13.3 KB |
+| Last modified | 2026-11-19 15:11:31 +0700 |
+| SHA256 | ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900 |
+
+Method: `wc -c` (exact bytes) and `sha256sum`. Read-only; file not modified.
+
+--------------------------------------------------------------------------------
+2.2 File inside backend image
+--------------------------------------------------------------------------------
+
+Image inspected: ministry-monorepo-backend:latest
+(sha256:912865d8f2cbd319e3853153b2d3d1e524fef7f8404c5e1c2bdf3bead1bb0ed6)
+
+Method: `docker image save` → OCI layout archive → in-memory layer traversal
+(whiteout/opaque-dir aware) → extracted `app/database/migrations/001_initial_schema.sql`
+content → `sha256sum`. NO files extracted to disk. Temp archive deleted after use.
+
+| Attribute | Value |
+|-----------|-------|
+| Path inside image | app/database/migrations/001_initial_schema.sql |
+| Found in image | YES (layer index 9) |
+| Deleted by whiteout | NO |
+| Size (bytes) | 13,576 |
+| SHA256 | ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900 |
+
+--------------------------------------------------------------------------------
+2.3 Hash comparison result
+--------------------------------------------------------------------------------
+
+| Comparison | Source | Image | Match? |
+|------------|--------|-------|--------|
+| Size (bytes) | 13,576 | 13,576 | YES |
+| SHA256 | ff6b5f12...d0e900 | ff6b5f12...d0e900 | YES |
+
+Result: MATCH. Migration integrity confirmed — the file inside the backend image
+is byte-identical to the source. NOT BLOCKED.
+
+================================================================================
+3. Explanation of Report 84C1 vs Report 84D-Retry Size Discrepancy
+================================================================================
+
+| Report | Reported size | Accuracy | Basis |
+|--------|---------------|----------|-------|
+| 84C1 | 197,609 bytes | INACCURATE | No source/image file matches this size; appears to be a transcription/error in the report. |
+| 84D-Retry | 13,312 bytes | NEAR-BUT-OFF | Derived from rounded/human-readable `ls` output ("13.3 K") rather than exact `wc -c`; off by 264 bytes from actual. |
+| 84D1 (this task) | 13,576 bytes | ACCURATE | Exact `wc -c` + `sha256sum` on source; exact extraction + hash on image. |
+
+Conclusion: The discrepancy was purely a reporting error in the two prior
+reports, NOT an actual difference between source and image files. Both source
+and image contain the identical 13,576-byte migration SQL (SHA256
+ff6b5f12...d0e900). No migration content was altered, created, or run.
+
+================================================================================
+4. Exclude Docker Configuration from Runtime Images
+================================================================================
+
+Added ignore rules so Dockerfile and Dockerfile-specific ignore files are NOT
+copied into runtime images (they are build configuration, not runtime files).
+
+--------------------------------------------------------------------------------
+4.1 backend/Dockerfile.dockerignore (edited)
+--------------------------------------------------------------------------------
+
+Added section (lines 31-33):
+
+| Pattern | Purpose |
+|---------|---------|
+| backend/Dockerfile | Build config — not needed at runtime; prevent COPY into /app/ |
+| backend/Dockerfile.dockerignore | Ignore rules — not needed at runtime; prevent COPY into /app/ |
+
+--------------------------------------------------------------------------------
+4.2 frontend/Dockerfile.dockerignore (edited)
+--------------------------------------------------------------------------------
+
+Added rule (line 22):
+
+| Pattern | Purpose |
+|---------|---------|
+| frontend/Dockerfile.dockerignore | Ignore rules — not needed at runtime; prevent COPY into /var/www/html/ |
+
+Note: `frontend/Dockerfile` was already ignored (line 21). `frontend/docker/apache-vhost.conf`
+remains preserved via negation `!frontend/docker/apache-vhost.conf` (line 24) and is
+still copied to `/etc/apache2/sites-available/000-default.conf` by frontend/Dockerfile.
+
+--------------------------------------------------------------------------------
+4.3 Preservation verification (static, no build)
+--------------------------------------------------------------------------------
+
+| Required item | Preserved? | Evidence |
+|---------------|------------|----------|
+| Application source (.js, .php, .html) | YES | No pattern matches source files |
+| backend/package.json | YES | No ignore pattern matches |
+| backend/package-lock.json | YES | No ignore pattern matches |
+| Migration SQL (backend/database/migrations/001_initial_schema.sql) | YES | No `.sql` / `migrations` path pattern in backend ignore rules |
+| Frontend pages (index.*, admin.*, director.*, superadmin.*) | YES | No matching pattern |
+| frontend/assets/, frontend/img/ | YES | No matching pattern |
+| Apache config (frontend/docker/apache-vhost.conf) | YES | Negation rule `!frontend/docker/apache-vhost.conf` |
+
+Not ignored (correctly excluded at runtime): backend/Dockerfile,
+backend/Dockerfile.dockerignore, frontend/Dockerfile.dockerignore, plus all
+previously ignored items (.env*, node_modules, storage, Report, test, .git*,
+into.mp4, BACKEND_HANDOFF*.txt, README.md, etc.).
+
+No Dockerfile or Compose file was modified. backend/.dockerignore (pre-existing,
+dead/unused) was not deleted or modified.
+
+================================================================================
+5. Git Status
+================================================================================
+
+| Check | Result |
+|-------|--------|
+| Branch | feature/vayupak-monorepo |
+| Tracked files modified | .gitignore (pre-existing Task 78/80 scoped-rule change; not modified in this task) |
+| Changes introduced by this task | backend/Dockerfile.dockerignore edited (+2 rules); frontend/Dockerfile.dockerignore edited (+1 rule) — both inside already-untracked backend/ and frontend/ directories |
+| Untracked entries | .env.example, DEPLOYMENT.md, backend/, docker-compose.import.yml, docker-compose.yml, frontend/ (pre-existing from Tasks 78-82) |
+| `.env` file created? | NO |
+| Migration SQL modified? | NO |
+| Dockerfile / Compose modified? | NO |
+| Commit / Push | None (per Task 84D1 restriction) |
+
+git status --short shows only ` M .gitignore` and untracked `backend/`, `frontend/`,
+etc. No new tracked-file modifications.
+
+================================================================================
+6. Restrictions Honor Check
+================================================================================
+
+| Restriction | Status |
+|-------------|--------|
+| No application source modification | CONFIRMED |
+| No migration SQL modification / creation / execution | CONFIRMED |
+| No Dockerfile or Compose modification | CONFIRMED |
+| No container start/stop/create/run/exec | CONFIRMED |
+| No `docker compose up/run/exec` | CONFIRMED |
+| No PostgreSQL connection (ports 5432/5433) | CONFIRMED |
+| No storage / snapshot payload access | CONFIRMED |
+| No commit or push | CONFIRMED |
+| No Credentials / PATH / Registry / Docker settings modification | CONFIRMED |
+| No security bypass | CONFIRMED |
+| No image build performed in this task | CONFIRMED (image inspected from existing build) |
+
+================================================================================
+7. Limitations / NOT VERIFIED
+================================================================================
+
+| Item | Status | Reason |
+|------|--------|--------|
+| Docker build with new ignore rules | NOT VERIFIED | Task 84D1 explicitly: "ยังไม่ต้อง Build ใน Task นี้" (no build in this task). Rule correctness verified statically only. |
+| Runtime behavior of image (server start, migration apply at runtime) | NOT VERIFIED | No container started (prohibited). |
+| Image size impact of new exclusions | NOT VERIFIED | No rebuild performed; Dockerfile/Dockerfile.dockerignore files are small, so impact expected minimal. |
+
+================================================================================
+8. Final Verdict
+================================================================================
+
+VERDICT: PASS
+
+Task 84D1 completed successfully:
+
+1. Migration integrity VERIFIED: source and image SHA256 match exactly
+   (ff6b5f127cbf01dbd1e21f9425be297cf35b7a2a9e71ba836d3a575371d0e900),
+   size 13,576 bytes both sides, at /app/database/migrations/001_initial_schema.sql.
+   NOT BLOCKED.
+2. Size discrepancy explained: 84C1's 197,609 bytes was inaccurate; 84D-Retry's
+   13,312 bytes was rounded from "13.3 K"; actual is 13,576 bytes. Reporting
+   error only — no actual file difference.
+3. Docker configuration exclusions added: backend/Dockerfile +
+   backend/Dockerfile.dockerignore (backend), frontend/Dockerfile.dockerignore
+   (frontend). All required runtime files preserved; apache config preserved via
+   negation.
+4. Git status clean apart from the two intended dockerignore edits (inside
+   untracked dirs) and pre-existing changes. No commit/push.
+5. All restrictions honored: no build, no container, no DB, no source/migration/
+   Dockerfile/Compose/.env changes, no credential/PATH/registry changes, no
+   security bypass.
+
+NOT VERIFIED: actual rebuild with new rules, runtime behavior, image size impact
+(per task scope — no build performed).
+
+No container started. No Task 85 started. Awaiting review.
+
+================================================================================
+END OF REPORT 84D1
+================================================================================
