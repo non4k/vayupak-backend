@@ -16,7 +16,7 @@ const { Pool } = require("pg");
 const fs = require("fs");
 const path = require("path");
 
-const SNAPSHOT_DIR = "C:\\Vayupak-Migration-2026-11-17\\SQL\\Export";
+const SNAPSHOT_DIR = process.env.SNAPSHOT_DIR || "C:\\xampp2\\htdocs\\dev\\Vayupak-Migration-2026-11-17\\SQL\\Export";
 
 const pool = new Pool({
     host: process.env.DB_HOST,

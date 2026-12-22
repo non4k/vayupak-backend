@@ -1,7 +1,6 @@
-﻿require("dotenv").config();
-
 const fs = require("fs");
 const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, ".env") });
 const pool = require("./src/config/database");
 const app = require("./src/app");
 
