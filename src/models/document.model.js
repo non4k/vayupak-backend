@@ -153,6 +153,8 @@ async function findAll({ page = 1, limit = 8, search = "", category = "all", dep
     // Vayupak external portal filter (หน้า circular.php / vayupak.net)
     if (vayupak_only === true) {
         query += ` AND d.publish_vayupak = TRUE`;
+    } else if (!viewer) {
+        query += ` AND COALESCE(d.vayupak_only_page, FALSE) = FALSE`;
     } else if (vayupak_only === false) {
         query += ` AND d.publish_vayupak = FALSE`;
     }
