@@ -28,6 +28,76 @@ app.use("/api", categoryRoutes);
 app.use("/api", departmentRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api", auditRoutes);
+
+// ThaiLLM AI + Official data.go.th DB endpoint: resolve ministry & department
+app.post("/api/ai/resolve-ministry", async (req, res) => {
+  try {
+    const query = String(req.body?.query || "").trim();
+    if (!query || query.length < 2) {
+      return res.status(400).json({ success: false, message: "กรุณาระบุชื่อหน่วยงาน" });
+    }
+
+    // 1. Check official data.go.th government_agencies table first
+    const dbRes = await pool.query(
+      `SELECT org_name_thai, ministry_name_thai
+       FROM government_agencies
+       WHERE org_name_thai ILIKE $1 OR org_name_abbr ILIKE $2
+       ORDER BY (org_name_thai = $3) DESC, LENGTH(org_name_thai) ASC
+       LIMIT 1`,
+      [`%${query}%`, query, query]
+    );
+    if (dbRes.rows.length > 0) {
+      return res.json({
+        success: true,
+        data: {
+          ministry: dbRes.rows[0].ministry_name_thai,
+          department: dbRes.rows[0].org_name_thai,
+          source: "data.go.th"
+        }
+      });
+    }
+
+    // 2. Fallback to ThaiLLM AI if not found in official table
+    const apiKey = process.env.THAILLM_API_KEY || "xH2WgLhouokERmgezawErzVglmHZ5pyH";
+    const resp = await fetch("http://thaillm.or.th/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: "openthaigpt-thaillm-8b-instruct-v7.2",
+        messages: [
+          {
+            role: "system",
+            content: "คุณคือผู้เชี่ยวชาญโครงสร้างระบบราชการไทย ตอบเป็น JSON เท่านั้นในรูปแบบ {\"ministry\": \"ชื่อกระทรวงหรือหน่วยงานอิสระ\", \"department\": \"ชื่อกรมหรือหน่วยงานหลักที่สังกัด\"} โดยไม่ต้องมีคำอธิบายอื่น"
+          },
+          {
+            role: "user",
+            content: `หน่วยงาน "${query}" สังกัดกระทรวงและกรมใดในประเทศไทย? ตอบเป็น JSON เท่านั้น`
+          }
+        ],
+        max_tokens: 1024,
+        temperature: 0
+      })
+    });
+    const data = await resp.json();
+    const rawText = String(data?.choices?.[0]?.message?.content || "")
+      .replace(/<think>[\s\S]*?<\/think>/gi, "")
+      .trim();
+    let parsed = null;
+    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+    if (jsonMatch) {
+      try { parsed = JSON.parse(jsonMatch[0]); } catch (_) {}
+    }
+    return res.json({
+      success: true,
+      data: parsed || { ministry: "", department: "", raw: rawText }
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || "AI lookup failed" });
+  }
+});
 app.use("/api/v1", healthRoutes);
 app.use("/api/v1", documentRoutes);
 app.use("/api/v1", categoryRoutes);
